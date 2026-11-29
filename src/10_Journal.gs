@@ -52,6 +52,17 @@ function journalFixIfDue_(ss) {
   return journalFormulasFix_(ss);
 }
 
+/**
+ * Бюджетний місяць витрати на дату x (версія 0.5.12). Дохід з дня «Налаштувань» B5 іде в наступний місяць; витрати теж,
+ * але лише після того, як цей дохід прийшов: з дати першого такого надходження в журналі цього місяця. Тоді те, що
+ * заплатили з зарплати 30-го, рахується в «мої» наступного місяця разом з нею. x: клітинка дати («A{r}», «$A5»).
+ */
+function budgetMonthF_(x) {
+  const A = J_RANGE(JC.date), m = 'DATE(YEAR(' + x + '),MONTH(' + x + '),1)', bday = SET_REF('bday');
+  const sw = 'MINIFS(' + A + ',' + J_RANGE(JC.mineKind) + ',"' + MINE_IN + '",' + A + ',">="&DATE(YEAR(' + x + '),MONTH(' + x + '),' + bday + '),' + A + ',"<="&EOMONTH(' + x + ',0))';
+  return 'IF(DAY(' + x + ')<' + bday + ',' + m + ',IF(AND(' + sw + '>0,' + x + '>=' + sw + '),EDATE(' + m + ',1),' + m + '))';
+}
+
 /** Формули рядка {r} (порядок не важливий: Таблиці рахують залежності самі). */
 function journalFormulas_() {
   const dict = (c) => D_RANGE(c);
@@ -59,7 +70,8 @@ function journalFormulas_() {
   const inList = (cell, list) => 'OR(' + list.map(t => cell + '="' + t + '"').join(',') + ')';
   return {
     I: '=IF(C{r}="","",IF(C{r}="' + CAT_TRANSFER + '","↔ уточніть",IFERROR(VLOOKUP(C{r},\'' + DICT_SHEET + '\'!$A$' + D_FIRST + ':$B$' + D_LAST + ',2,FALSE),"⚠ невідома категорія")))',
-    J: '=IF(M{r}>=1,"",IF(U{r}="","",U{r}))',
+    // «до старту»: рядок раніше «Старту обліку» з «Налаштувань» (у «мої» не йде), щоб не дивуватись порожнечі (версія 0.5.12)
+    J: '=IF(M{r}>=1,"",IF(U{r}<>"",U{r},IF(AND(Q{r}<>"",N(Q{r})<' + start + '),"' + J_BEFORE + '","")))',
     // чернетка з банку (без категорії, червоний переказ, «⏳ в обробці»): гроші вже рухались, тож на картці сума банку (версія 24)
     AH: '=IF(B{r}="","",IF(AND(M{r}=2,Y{r}<>""),N(AA{r}),IF(I{r}="","",IF(I{r}="' + T_RESERVE + '",0,IF(' + inList('I{r}', TYPES_IN) + ',O{r},-O{r})))))',
     AG: '=IF(AF{r}="","' + K_MAIN + '",IFERROR(VLOOKUP(AF{r},\'' + ACC_SHEET + '\'!$A$' + ACC_FIRST + ':$D$' + ACC_LAST + ',4,FALSE)&"","' + K_MAIN + '"))',
@@ -70,8 +82,8 @@ function journalFormulas_() {
     O: '=IF(B{r}="","",IF(M{r}>=1,0,B{r}))',
     P: '=IF(OR(A{r}="",B{r}=""),"",IF(F{r}<>"",F{r},IFERROR(INDEX(' + dict('D') + ',MATCH(C{r},' + dict('A') + ',0))&"","")))',
     R: '=IF(C{r}="","",IFERROR(INDEX(' + dict('E') + ',MATCH(C{r},' + dict('A') + ',0))&"",""))',
-    Q: '=IF(OR(A{r}="",B{r}=""),"",IF(AND(OR(R{r}="' + MINE_IN + '",R{r}="' + MINE_SET_ASIDE + '"),DAY(A{r})>=' + SET_REF('bday') +
-      '),EDATE(DATE(YEAR(A{r}),MONTH(A{r}),1),1),DATE(YEAR(A{r}),MONTH(A{r}),1)))',
+    Q: '=IF(OR(A{r}="",B{r}=""),"",IF(OR(R{r}="' + MINE_IN + '",R{r}="' + MINE_SET_ASIDE + '"),IF(DAY(A{r})>=' + SET_REF('bday') +
+      ',EDATE(DATE(YEAR(A{r}),MONTH(A{r}),1),1),DATE(YEAR(A{r}),MONTH(A{r}),1)),' + budgetMonthF_('A{r}') + '))',
     S: '=IF(OR(Q{r}="",N(Q{r})<' + start + ',AG{r}="' + K_FOP + '"),0,IF(R{r}="' + MINE_IN + '",O{r},IF(R{r}="' + MINE_SET_ASIDE + '",-O{r},0)))',
     // списання з «моїх»: витрата (зі знаком мінус для рахунку) або повернення за покупку (мінус у витратах: від'ємне списання, гроші назад)
     T: '=IF(OR(Q{r}="",N(Q{r})<' + start + ',AG{r}="' + K_FOP + '"),0,IF(OR(N(AH{r})<0,AND(N(O{r})<0,N(AH{r})>0)),O{r},0))',
@@ -126,6 +138,7 @@ function buildJournal_(ss) {
  * Кольори рядків. Формули умовного форматування без ком (лише * і +): так вони працюють у таблиці з будь-яким
  * регіоном (в українському між аргументами «;»).
  */
+const J_BEFORE = 'до старту';
 const J_CF = [
   { f: '=($B5<>"")*(($C5="' + CAT_TRANSFER + '")+($C5=""))*($E5<>"' + STATUS_DRAFT + '")', bg: '#f8cfcb', fc: '#a50e0e', cols: 'A:H' },
   { f: '=($A5="")*(N($A4)>TODAY())', bg: '#fbbc04', cols: 'A:H' },
@@ -135,6 +148,7 @@ const J_CF = [
   { f: '=($W5>0)*($H5="")', bg: '#f9b26c', fc: '#5c2500', cols: 'H:H' },
   { f: '=N($W5)>0', bg: '#fde3cf', fc: '#8a3d00', cols: 'B:C' },
   { f: '=($J5<>"")*(N($J5)<0)', fc: '#c5221f', cols: 'J:J' },
+  { f: '=$J5="' + J_BEFORE + '"', fc: '#9aa0a6', cols: 'J:J' },
 ];
 
 function journalColors_(sh) {

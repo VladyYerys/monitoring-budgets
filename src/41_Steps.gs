@@ -64,6 +64,8 @@ const STEPS = [
     auto: ss => stepJournalFix26_(ss), done: ss => !ss.getSheetByName(JOURNAL) || !!PropertiesService.getDocumentProperties().getProperty('jfix_v26') },
   { v: 27, title: '💳 Комісія за переказ з ліміту за видом картки Mono: Platinum 3,5 %, інші 4 % (якщо ви не міняли «Налаштування», B10)',
     auto: ss => stepRate27_(ss), done: ss => !ss.getSheetByName(SETTINGS_SHEET) || !!PropertiesService.getDocumentProperties().getProperty('rate_v27') },
+  { v: 28, title: '📅 Витрати після зарплати наступного місяця йдуть у «мої» цього наступного місяця; «Мої після операції» видно в кожному рядку («до старту» для давніших)',
+    auto: ss => stepBudgetMonth28_(ss), done: ss => !ss.getSheetByName(JOURNAL) || (journalColOk_(ss, JC.bmonth) && journalColOk_(ss, 'J')) },
 ];
 /** Остання версія таблиці в цьому коді. */
 function schemaLast_() { return STEPS[STEPS.length - 1].v; }
@@ -311,6 +313,22 @@ function stepCard24_(ss) {
   if (ss.getSheetByName(REG_SHEET)) regColors_(ss, true);
   return ['«На картці» тепер з чернетками з банку: операція без категорії вже змінила залишок картки. «Мої» й статистика, як і раніше, чекають категорію.',
     '«' + REG_SHEET + '»: кольори рядків поставлено знову (увімкнені: колір групи, вимкнені сірі).'];
+}
+
+/** Версія 28: формули Q (бюджетний місяць) і J («Мої після операції»), кольори журналу, «Дні», підпис «Налаштувань» B5. Ваші записи не змінюються. */
+function stepBudgetMonth28_(ss) {
+  const sh = ss.getSheetByName(JOURNAL), fs = journalFormulas_();
+  [JC.bmonth, 'J'].forEach(c => {
+    const rows = [];
+    for (let r = J_FIRST; r <= J_LAST; r++) rows.push([rowF_(fs[c], r)]);
+    setF_(sh.getRange(J_FIRST, colNum_(c), rows.length, 1), rows);
+  });
+  journalColors_(sh);
+  if (ss.getSheetByName(DAYS_SHEET)) buildDays_(ss);
+  const set = ss.getSheetByName(SETTINGS_SHEET);
+  if (set && /^Дохід з цього числа йде в бюджет наступного місяця/.test(String(set.getRange('A5').getValue()))) set.getRange('A5').setValue(SET_BDAY_LABEL);
+  return ['Витрати після зарплати, що йде в наступний місяць (з дня «Налаштувань» B5), тепер рахуються в «мої» того ж місяця: заплатили з неї 30-го, і «вільно» це бачить.',
+    '«Мої після операції» видно в кожному рядку; давніші за «Старт обліку» мають «' + J_BEFORE + '».'];
 }
 
 /** Версія 27: підпис «Налаштувань» A10 і ставка за видом основної картки Mono (якщо ви її не міняли). */

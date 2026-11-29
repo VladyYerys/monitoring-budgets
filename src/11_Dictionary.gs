@@ -105,6 +105,7 @@ function dictUpgrade_(ss) {
   return out;
 }
 
+const SET_BDAY_LABEL = 'Бюджетний місяць: дохід з цього числа йде в наступний, а з ним і витрати після нього';
 function buildSettings_(ss) {
   const sh = sheetOf_(ss, SETTINGS_SHEET), tz = ss.getSpreadsheetTimeZone();
   const now = new Date(), first = Utilities.parseDate(Utilities.formatDate(now, tz, 'yyyy-MM') + '-01', tz, 'yyyy-MM-dd');
@@ -112,7 +113,7 @@ function buildSettings_(ss) {
   sh.getRange(3, 1, 1, 2).setValues([['Що', 'Значення']]).setFontWeight('bold');
   sh.getRange(4, 1, 6, 2).setValues([
     ['Старт обліку «моїх грошей» (перше число місяця)', first],
-    ['Дохід з цього числа йде в бюджет наступного місяця', 25],
+    [SET_BDAY_LABEL, 25],
     ['Орієнтир погашення ліміту на місяць, ₴', 0],
     ['Картка (кредитна з лімітом / дебетова)', CARD_CREDIT],
     ['Тривога в Telegram, якщо прогноз «доступно з лімітом» нижчий за, ₴', 5000],

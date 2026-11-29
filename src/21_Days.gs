@@ -14,7 +14,8 @@ const DAYS_HEAD = ['Дата', 'Надходження', 'Списання', 'К
 function daysFormulas_(r, first) {
   const L = J_RANGE(JC.signed), A = J_RANGE(JC.date), N = J_RANGE(JC.plan), I = J_RANGE(JC.type);
   const cpA = CP_RANGE('A'), cpB = CP_RANGE('B'), cpC = CP_RANGE('C');
-  const start = 'DATE(YEAR(' + SET_REF('start') + '),MONTH(' + SET_REF('start') + '),1)', m1 = 'DATE(YEAR($A' + r + '),MONTH($A' + r + '),1)';
+  // m1: бюджетний місяць дня (після надходження з дня B5 «Налаштувань»: уже наступний), версія 0.5.12
+  const start = 'DATE(YEAR(' + SET_REF('start') + '),MONTH(' + SET_REF('start') + '),1)', m1 = budgetMonthF_('$A' + r);
   const blank = f => '=IF($A' + r + '="","",' + f + ')';
   const prev = r - 1;
   return [

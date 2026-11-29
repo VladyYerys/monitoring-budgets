@@ -567,4 +567,25 @@ t('комісія за переказ з ліміту за видом картк
   assert.strictEqual(K(o.ctx, 'STEPS').find(x => x.v === 27).done(o.ss), true);
 });
 
+t('бюджетний місяць (0.5.12): витрати після доходу з дня B5 ідуть у наступний місяць (MINIFS дати першого такого доходу); «до старту» в J; «Дні» так само; крок 28', () => {
+  const env = setup(), c = env.ctx, j = env.ss.getSheetByName('Журнал'), d = env.ss.getSheetByName('Дні');
+  const q = j.getRange('Q5').getFormula(), jj = j.getRange('J5').getFormula();
+  assert.ok(/IF\(OR\(R5="надходження",R5="відкладення"\),IF\(DAY\(A5\)>='Налаштування'!\$B\$5,EDATE/.test(q), q);
+  assert.ok(/IF\(DAY\(A5\)<'Налаштування'!\$B\$5,DATE\(YEAR\(A5\),MONTH\(A5\),1\),IF\(AND\(MINIFS\('Журнал'!\$A\$5:\$A\$3004,'Журнал'!\$R\$5:\$R\$3004,"надходження",'Журнал'!\$A\$5:\$A\$3004,">="&DATE\(YEAR\(A5\),MONTH\(A5\),'Налаштування'!\$B\$5\),'Журнал'!\$A\$5:\$A\$3004,"<="&EOMONTH\(A5,0\)\)>0,A5>=MINIFS/.test(q), q);
+  assert.ok(/"до старту"/.test(jj) && /IF\(U5<>"",U5,/.test(jj), jj);
+  assert.ok(j.cf.some(x => x.spec.formula === '=$J5="до старту"'));
+  const di = d.getRange('I7').getFormula();
+  assert.ok(/IF\(DAY\(\$A7\)<'Налаштування'!\$B\$5,DATE\(YEAR\(\$A7\),MONTH\(\$A7\),1\),IF\(AND\(MINIFS\(/.test(di), di);
+  assert.ok(/Бюджетний місяць: дохід з цього числа/.test(env.ss.getSheetByName('Налаштування').getRange('A5').getValue()));
+  // стара таблиця: старі Q, J, «Дні», підпис
+  j.getRange('Q5').setFormula('=1'); j.getRange('J3004').setFormula('=1');
+  env.ss.getSheetByName('Налаштування').getRange('A5').setValue('Дохід з цього числа йде в бюджет наступного місяця');
+  env.docProps.setProperty('schema_v', '27');
+  assert.strictEqual(K(c, 'STEPS').find(x => x.v === 28).done(env.ss), false);
+  assert.strictEqual(c.schemaTick_(env.ss), true);
+  assert.strictEqual(j.getRange('Q5').getFormula(), q); assert.ok(/"до старту"/.test(j.getRange('J3004').getFormula()));
+  assert.ok(/Бюджетний місяць/.test(env.ss.getSheetByName('Налаштування').getRange('A5').getValue()));
+  assert.strictEqual(K(c, 'STEPS').find(x => x.v === 28).done(env.ss), true);
+});
+
 console.log(n + ' tests passed');
