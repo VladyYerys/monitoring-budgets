@@ -44,7 +44,7 @@ details{margin:8px 0}summary{cursor:pointer;color:#5f6368}
 <p class="hint">Виписка: CSV чи Google Таблиця в папці «Monitoring Budgets: виписки» на Диску.</p>
 <p class="t">Картка й дохід</p>
 <div class="row">Картка: <select id="card" onchange="setCard()"><option value="1">кредитна з лімітом</option><option value="0">дебетова</option></select></div>
-<div class="row">Дохід з <input type="number" id="bday" min="1" max="31" style="width:56px"> числа йде в наступний місяць <button onclick="setBday()">OK</button></div>
+<p class="hint" id="bdayst"></p>
 <label class="row"><input type="checkbox" id="sched" onchange="setSched()"> Імпорт з банку щодня (12:45, 18:45, 23:45)</label>
 <button class="pri" onclick="go(2)">Далі</button></div></div>
 
@@ -135,7 +135,9 @@ details{margin:8px 0}summary{cursor:pointer;color:#5f6368}
       return '<label class="mod"><input type="checkbox"' + (m.on ? ' checked' : '') + ' onchange="mod(\'' + h(m.id) + '\', this.checked)"><span><b>' + h(m.name) +
         '</b><br><span class="hint">' + h(m.what) + '</span></span></label>'; }).join('');
     [1, 2, 3, 4, 5].forEach(function (k) { var e = el('s' + k), open = e.className.indexOf('open') >= 0; e.className = 'step' + (done[k - 1] ? ' done' : '') + (open ? ' open' : ''); });
-    el('card').value = b.credit ? '1' : '0'; el('bday').value = b.bday; el('sched').checked = b.schedule;
+    el('card').value = b.credit ? '1' : '0'; el('sched').checked = b.schedule;
+    el('bdayst').innerHTML = 'Бюджетний місяць: від зарплати до зарплати' + (b.bdayFrom ? ', ' + b.bday + '-го («' + h(b.bdayFrom) + '» на «Регулярних»).' :
+      '. Додайте зарплату на кроці 3 («Регулярні»), і таблиця візьме її день сама (поки ' + b.bday + '-го).');
     el('sched').disabled = !(b.mono.length || b.privat.length);
     el('fopq').className = b.fopAcc ? '' : 'hide';
     el('fopst').innerHTML = b.fops.length ? '✓ ' + h(b.fops.join(', ')) : 'Вкажіть групу: податки й строки порахуються на аркуші «ФОП».';
@@ -184,7 +186,6 @@ details{margin:8px 0}summary{cursor:pointer;color:#5f6368}
     }, '⏳ Зберігаю…');
   }
   function setCard() { run('cnCard', [el('card').value === '1'], render); }
-  function setBday() { run('cnBday', [Number(el('bday').value)], render); }
   function setSched() { run('cnSchedule', [el('sched').checked], render); }
   function setFop() { run('cnFop', [el('fopg').value, S.family ? el('fopw').value : ''], render); }
 
@@ -227,13 +228,10 @@ details{margin:8px 0}summary{cursor:pointer;color:#5f6368}
           (x.income ? 'надходження ' : '') + money(x.amount) + ' · ' + x.day + '-го · ' + x.months + ' міс.</div><select class="sgc" data-i="' + i + '" style="width:100%">' +
           catOptions(x.cat) + '</select></div>'; }).join('') + '<button class="pri" onclick="addSel()">Додати вибрані</button>'
         : '<p class="hint">Повторюваних платежів не знайшли' + (r.days ? ' (дані за ' + r.days + ' днів)' : '') + '. Додайте свій нижче.</p>';
-      if (r.income && S.bank.bday !== r.income.day) html += '<p class="hint">Схоже, дохід «' + h(r.income.name) + '» приходить ≈ ' + r.income.day + '-го. ' +
-        '<a href="#" onclick="useBday(' + r.income.day + ');return false">Дохід з ' + r.income.day + '-го йде в наступний місяць</a></p>';
       if (r.canDeep) html += '<button onclick="scan(true)">Шукати глибше: виписка Mono за 2 місяці (1–2 хв)</button>';
       el('sug').innerHTML = html;
     }, deep ? '⏳ Дивлюсь виписку Mono за 2 місяці (1–2 хв, Mono дає місяць за запит раз на хвилину)…' : '⏳ Шукаю…');
   }
-  function useBday(d) { el('bday').value = d; setBday(); }
   function addSel() {
     var list = [];
     Array.prototype.slice.call(document.querySelectorAll('.sg:checked')).forEach(function (x) {
@@ -299,8 +297,9 @@ details{margin:8px 0}summary{cursor:pointer;color:#5f6368}
   function modsAll() { run('cnModsApply', [], modShow, '⏳ Застосовую всі модулі…'); }
   function finish() {
     run('cnFinish', [], function (r) {
-      note('<span class="ok">✓ Готово. «⚡ Швидке підключення»: основного готово ' + r.done + ' з ' + r.need + '.</span>' + (r.warnings.length ? '<br>' + h(r.warnings.join(' ')) : '') +
-        ' Модулі: крок 5. <a href="#" onclick="google.script.host.close();return false">Закрити</a>');
+      note('<span class="ok">✓ Готово: основного ' + r.done + ' з ' + r.need + '.</span>' + (r.warnings.length ? '<br>' + h(r.warnings.join(' ')) : '') +
+        ' Модулі: крок 5. Які сповіщення надсилати: аркуш «🔔 Сповіщення». З ШІ: напишіть Gemini «Прочитай аркуш «⚡ Швидке підключення» і налаштуй зі мною таблицю» (аркуш схований). ' +
+        '<a href="#" onclick="google.script.host.close();return false">Закрити</a>');
     });
   }
   load();

@@ -22,9 +22,9 @@
  * «Скасування … в обробці» за ще не списаною покупкою чи невідомою: пропуск, як і раніше.
  * Покупка частинами й розстрочка (версія 0.5.4, модуль «🤝 Борги й розстрочки»): «Платіж МАГАЗИН - monomarket» (перший платіж),
  * «Погашення МАГАЗИН - monomarket», «Повне погашення МАГАЗИН - monomarket» чи «Повне погашення» (розстрочка на картку).
- * Рядок «Боргів» шукаємо за «Назвою в банку» чи назвою; план цього боргу ±10 днів закривається незалежно від категорії й суми;
- * без плану: факт з категорією боргу й коментарем «[Борг] Назва: мм.рррр» (іде в «Сплачено»). Рядка немає: перший платіж
- * (чи перше погашення) додає його на «Борги» (сума боргу порожня: її впише людина). «Повне погашення»: «Закрито» = дата.
+ * Рядок боргу «Регулярних» шукаємо за «Назвою в банку» чи назвою; план цього боргу ±10 днів закривається незалежно від категорії й суми;
+ * без плану: факт з категорією боргу й коментарем «[Регулярний] Назва: мм.рррр» (іде в «Сплачено»). Рядка немає: перший платіж
+ * (чи перше погашення) додає його на «Регулярні» (сума всього порожня: її впише людина). «Повне погашення»: «Закрито» (P) = дата.
  * Номер операції має приставку джерела: Mono без приставки, «pb:» ПриватБанк, «csv:» виписка.
  * * «Рахунки»: назва · банк · чий · вид (основна картка / інша картка / рахунок ФОП) · ФОП · ключ (відбиток, без номерів) · останній імпорт.
  * Основна картка: з неї «Дні» й контрольні точки. Інші картки сім'ї: у «мої» й «Місяці». Рахунок ФОП: лише «ФОП».
@@ -110,12 +110,12 @@ function srcOf_(id) { id = String(id || ''); return id.indexOf('csv:') === 0 ? '
  */
 function bankIngest_(ss, src) {
   const sh = ss.getSheetByName(JOURNAL), bankSh = ss.getSheetByName(BANK_SHEET), tz = ss.getSpreadsheetTimeZone();
-  const journal = readJournal_(ss), debtsOn = modOn_('debts') && !!ss.getSheetByName(DEBTS_SHEET);
+  const journal = readJournal_(ss), debtsOn = regIsX_(ss.getSheetByName(REG_SHEET));    // покупки частинами й розстрочки: рядки «Регулярних»
   const lastLog = bankSh.getLastRow();
   const logged = new Set(lastLog >= BANK_LOG_FIRST ? bankSh.getRange(BANK_LOG_FIRST, 2, lastLog - BANK_LOG_FIRST + 1, 1).getValues().map(r => String(r[0])) : []);
   const plan = planImport_({ items: src.items, pending: src.pending, journal: journal, logged: logged, rules: readRules_(ss), dateOf: src.dateOf, timeOf: src.timeOf,
     balShift: src.balShift, coverFrom: src.coverFrom, coverTo: src.coverTo, acc: src.acc, src: src.src || 'mono', types: catTypes_(ss), autoFact: autoFact_(ss),
-    debts: debtsOn ? debtsAll_(ss) : null });
+    debts: debtsOn ? regDebtsForBank_(ss) : null });
   (src.extraLog || []).forEach(l => { if (!logged.has(l[0])) plan.log.push(l); });
   const w = writeDrafts_(sh, journal, plan, tz, src.acc);
   plan.vanish.forEach(row => {
@@ -128,7 +128,7 @@ function bankIngest_(ss, src) {
     ensureSize_(bankSh, at + logRows.length, BANK_LOG_N).getRange(at, 1, logRows.length, BANK_LOG_N).setValues(logRows);
   }
   accTouch_(ss, src.acc);
-  const debts = debtsOn ? debtsFromBank_(ss, plan) : { added: [], closed: [] };
+  const debts = debtsOn ? regFromBank_(ss, plan) : { added: [], closed: [] };
   return { plan: plan, written: w.written, lost: w.lost, taken: w.taken, debts: debts };
 }
 
@@ -195,7 +195,7 @@ function partsOf_(desc) {
   return null;
 }
 
-/** Чиста функція: рядок «Боргів» для платежу: за «Назвою в банку» чи назвою; без магазину: єдина відкрита розстрочка з таким платежем. */
+/** Чиста функція: рядок боргу «Регулярних» для платежу: за «Назвою в банку» чи назвою; без магазину: єдина відкрита розстрочка з таким платежем (разом з комісією). */
 function partsDebt_(debts, pt, abs) {
   const list = (debts || []).filter(d => !d.closed && d.dir === DEBT_OWE);
   if (pt.shop) {
@@ -206,14 +206,18 @@ function partsDebt_(debts, pt, abs) {
   return c.length === 1 ? c[0] : null;
 }
 
-/** Чиста функція: план боргу в журналі. Відомий борг: його план ±10 днів (будь-яка сума); невідомий: план «[Борг] …» ±5 днів і ±1 % суми. */
+/**
+ * Чиста функція: план боргу в журналі. Відомий борг: його план («[Регулярний] Назва: …», старі «[Борг] Назва: …») ±10 днів (будь-яка сума);
+ * невідомий: план типу «Борги» з тегом ±5 днів і ±1 % суми.
+ */
 function partsPlan_(journal, claimed, abs, key, debt) {
   let best = null, bestS = 0;
   journal.forEach(r => {
-    if (claimed[r.row] || !isPlan_(r.e) || !r.key || String(r.d).indexOf(DEBT_TAG) !== 0) return;
+    const d = String(r.d);
+    if (claimed[r.row] || !isPlan_(r.e) || !r.key || (d.indexOf(REG_TAG) !== 0 && d.indexOf(DEBT_TAG) !== 0)) return;
     const dd = Math.abs(dayDiff_(r.key, key)), diff = Math.abs(Number(r.b) - abs);
-    if (debt) { if (String(r.d).indexOf(DEBT_TAG + debt.name + ':') !== 0 || dd > PARTS_DAYS) return; }
-    else if (dd > PLAN_DAYS || diff > Math.max(1, abs * 0.01)) return;
+    if (debt) { if ((d.indexOf(REG_TAG + debt.name + ':') !== 0 && d.indexOf(DEBT_TAG + debt.name + ':') !== 0) || dd > PARTS_DAYS) return; }
+    else if (dd > PLAN_DAYS || diff > Math.max(1, abs * 0.01) || (d.indexOf(DEBT_TAG) !== 0 && r.i !== T_DEBT)) return;
     const sc = dd * 1e6 + diff;
     if (!best || sc < bestS) { best = r; bestS = sc; }
   });
@@ -398,7 +402,7 @@ function planImport_(ctx) {
     }
     const ts = Number(it.time) * 1000 || '';
     const pt = amt < 0 && !it._fee ? partsOf_(it.description) : null;
-    if (pt) {                                                             // платіж частинами чи за розстрочкою: рядок «Боргів», його план
+    if (pt) {                                                             // платіж частинами чи за розстрочкою: рядок боргу на «Регулярних», його план
       const known = partsDebt_((ctx.debts || []).concat(out.newDebts), pt, abs), note0 = noteFor_(it, amt);
       const pl = partsPlan_(ctx.journal, planClaimed, abs, key, known);
       out.stats.parts++;
@@ -411,15 +415,15 @@ function planImport_(ctx) {
         out.log.push(log);
       } else {
         let debt = known;
-        if (!debt && ctx.debts && pt.shop && pt.kind !== 'final') {          // нова покупка частинами чи розстрочка: рядок на «Борги»
-          debt = { row: null, name: pt.shop.slice(0, 60).replace(/[*?]/g, ''), bank: pt.shop, dir: DEBT_OWE, monthly: abs, day: Math.min(28, Number(key.slice(8, 10))),
+        if (!debt && ctx.debts && pt.shop && pt.kind !== 'final') {          // нова покупка частинами чи розстрочка: рядок на «Регулярних»
+          debt = { row: null, name: pt.shop.slice(0, 60).replace(/[*?:]/g, ''), bank: pt.shop, dir: DEBT_OWE, monthly: abs, day: Number(key.slice(8, 10)),
             from: key, kind: pt.mono ? DEBT_PARTS : DEBT_INST, cat: CAT_PARTS, closed: '', who: acc.who || '' };
           out.newDebts.push(debt);
         }
         const c = debt ? debt.cat : CAT_PARTS, e = statusOf(c, it.hold);
         if (e === STATUS_FACT) out.stats.facts++;
-        const d = (debt && ctx.debts ? DEBT_TAG + debt.name + ': ' + key.slice(5, 7) + '.' + key.slice(0, 4) + ' · ' : '') + note0;
-        const log = base.concat([(e === STATUS_FACT ? '✅ факт' : 'чернетка') + ' 💳 платіж частинами → ' + c + (debt ? ' («' + debt.name + '»' + (debt.row ? '' : ', новий рядок на «' + DEBTS_SHEET + '»') + ')' : ''), '']);
+        const d = (debt && ctx.debts ? REG_TAG + debt.name + ': ' + key.slice(5, 7) + '.' + key.slice(0, 4) + ' · ' : '') + note0;
+        const log = base.concat([(e === STATUS_FACT ? '✅ факт' : 'чернетка') + ' 💳 платіж частинами → ' + c + (debt ? ' («' + debt.name + '»' + (debt.row ? '' : ', новий рядок на «' + REG_SHEET + '»') + ')' : ''), '']);
         out.drafts.push({ key: key, b: abs, c: c, d: d, e: e, f: '', g: acc.who || '', bank: bank, log: log, ts: ts });
         out.log.push(log);
         if (pt.kind === 'final' && debt) out.closeDebts.push({ row: debt.row, name: debt.name, key: key });

@@ -27,11 +27,13 @@ function protectList_() {
     { sheet: H_CAT_SHEET, allow: [] },
     { sheet: BANK_SHEET, allow: [] },
     { sheet: START_SHEET, allow: [] },                                     // кроки пише скрипт; модулі: «🚀 Підключення», крок 5
-    { sheet: REG_SHEET, allow: ['A' + REG_FIRST + ':I' + REG_LAST] },
+    { sheet: REG_SHEET, allow: ['A' + REG_FIRST + ':I' + REG_LAST, RC.kind + REG_FIRST + ':' + RC.closed + REG_LAST,
+      RL.name + REG_LIM_FIRST + ':' + RL.avail + REG_LIM_LAST, RL.ok + REG_LIM_FIRST + ':' + RL.ok + (REG_LIM_FIRST + 1)] },   // ваші колонки й ліміти; J, Q…U і формули пише скрипт
     { sheet: CH_SHEET, allow: [] },
     { sheet: DASH_SHEET, allow: [colStr_(DASH_LIMIT_COL) + (DASH_HOLE_HEAD + 1) + ':' + colStr_(DASH_LIMIT_COL) + (DASH_HOLE_HEAD + CH_HOLES)] },
     { sheet: MOB_SHEET, allow: [] },
     { sheet: SHADOW_SHEET, allow: [] },                                    // копія журналу для захисту від стирання
+    { sheet: NOTIFY_SHEET, allow: ['D' + NT_FIRST + ':E' + (NT_FIRST + NT.length - 1)] },   // «Надсилати» й «Умова»; решту пише скрипт
   ];
 }
 

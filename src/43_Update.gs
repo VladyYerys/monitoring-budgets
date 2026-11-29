@@ -95,9 +95,9 @@ function migratePlan_() {
     { sheet: CP_SHEET, ranges: [rows('A' + CP_FIRST, 'C' + CP_LAST)] },
     { sheet: JOURNAL, ranges: [rows('A' + J_FIRST, 'H' + J_LAST), rows(JC.bankId + J_FIRST, JC.order + J_LAST)], acct: true },
     { sheet: FOP_SHEET, ranges: [rows('A' + FOP_RATE_FIRST, 'L' + FOP_RATE_LAST), rows('A' + FOP_FIRST, 'E' + FOP_LAST), FOP_YEAR, rows('J' + FOP_Q_FIRST, 'K' + (FOP_Q_FIRST + 19))] },
-    { sheet: DEBTS_SHEET, ranges: [rows('A' + DEBT_FIRST, 'H' + DEBT_LAST), rows('L' + DEBT_FIRST, 'N' + DEBT_LAST),
-      rows('B' + DEBT_LIMITS[0].row, 'C' + DEBT_LIMITS[DEBT_LIMITS.length - 1].row)] },
-    { sheet: REG_SHEET, ranges: [rows('A' + REG_FIRST, 'I' + REG_LAST)] },
+    { sheet: REG_SHEET, ranges: [rows('A' + REG_FIRST, 'I' + REG_LAST)], reg: [rows(RC.kind + REG_FIRST, RC.closed + REG_LAST),     // K…P і ліміти: лише зі стару копії версії 30+
+      rows(RL.name + REG_LIM_FIRST, RL.avail + REG_LIM_LAST)] },
+    { sheet: DEBTS_SHEET, debts: true },                                 // старий аркуш «Борги» (до версії 30) → рядки «Регулярних»
     { sheet: DASH_SHEET, ranges: [rows(colStr_(DASH_LIMIT_COL) + (DASH_HOLE_HEAD + 1), colStr_(DASH_LIMIT_COL) + (DASH_HOLE_HEAD + CH_HOLES))] },
     { sheet: SETTINGS_SHEET, mods: true },                               // модулі: блок на «Налаштуваннях» (у старих копіях ще на «Старті»)
     { sheet: HISTORY_SHEET, history: H_COLS.length },
@@ -124,12 +124,20 @@ function migrateCore_(src, dst) {
   migratePlan_().forEach(p => {
     const a = src.getSheetByName(p.sheet), b = dst.getSheetByName(p.sheet);
     if (!a) { lines.push('«' + p.sheet + '»: у старій копії немає, пропущено'); return; }
+    if (p.debts) {                                                      // «Борги» старої копії: перенести рядки на «Регулярні» цієї
+      const m = debtsMigrate_(a, dst);
+      lines.push('«' + p.sheet + '» → «' + REG_SHEET + '»: рядків ' + m.moved.length + (m.skipped ? ', уже були ' + m.skipped : '') + (m.left.length ? ', ⚠️ не вмістились: ' + m.left.join(', ') : '') +
+        (m.notes ? ', коментарів журналу ' + m.notes : ''));
+      total += m.moved.length;
+      return;
+    }
     if (!b) { lines.push('⚠️ «' + p.sheet + '»: у цій копії немає, пропущено'); return; }
     let cells = 0, skipped = 0;
     if (p.byLabel) {                                                    // «Налаштування»: рядок, лише якщо підпис той самий
       const la = a.getRange(1, 1, Math.min(a.getMaxRows(), 40), 2).getValues(), lb = b.getRange(1, 1, 40, 1).getValues();
       p.byLabel.forEach(r => {
-        if (String(la[r - 1][0]) === '' || String(la[r - 1][0]) !== String(lb[r - 1][0])) { skipped++; return; }
+        const same = String(la[r - 1][0]) === String(lb[r - 1][0]) || (r === 5 && /^(Бюджетний місяць|Дохід з цього числа)/.test(String(la[r - 1][0])));   // підпис B5 змінювався
+        if (String(la[r - 1][0]) === '' || !same) { skipped++; return; }
         const cell = b.getRange(r, 2), dv = cell.getDataValidation();
         if (dv) cell.clearDataValidations();
         try { cell.setValue(la[r - 1][1]); } finally { if (dv) cell.setDataValidation(dv); }
@@ -173,6 +181,7 @@ function migrateCore_(src, dst) {
       return;
     }
     const ranges = p.ranges.slice();
+    if (p.reg && regIsX_(a)) p.reg.forEach(r => ranges.push(r));
     if (p.acct && a.getMaxColumns() >= colNum_(JC.acct) && String(a.getRange(JC.acct + J_HEAD).getValue()).indexOf('Рахунок') === 0) ranges.push(JC.acct + J_FIRST + ':' + JC.acct + J_LAST);
     ranges.forEach(r => {
       const g = a.getRange(r), w = { r: g.getRow(), c: g.getColumn(), nr: g.getNumRows(), nc: g.getNumColumns() };

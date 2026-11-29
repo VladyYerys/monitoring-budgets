@@ -61,6 +61,7 @@ function cnState() {
       mono: up.getProperty('mono_token') ? monoAccs_().map(a => a.name) : [], privat: privatAccs_().map(a => a.name),
       accounts: accs.map(a => ({ name: a.name, kind: a.kind, who: a.who })), schedule: hasTrigger_(TRG.imp),
       credit: cardIsCredit_(ss), bday: Number(set.getRange(SET.bday).getValue()) || 25,
+      bdayFrom: ss.getSheetByName(REG_SHEET) ? ((regSalary_(ss) || {}).name || '') : '',             // зарплата з «Регулярних»: від неї до неї бюджетний місяць
       fopAcc: accs.some(a => a.kind === K_FOP), fops: fops.map(f => f.name + ' (' + f.group + ' група)'),
       last: dp.getProperty('bank_last_ok') || '',
     },
@@ -148,7 +149,7 @@ function cnCard(credit) {
   return cnState();
 }
 
-/** З якого числа дохід іде в наступний місяць. */
+/** День зарплати вручну (коли зарплати на «Регулярних» немає; інакше його ставить скрипт з «Регулярних»). */
 function cnBday(day) {
   const ss = cnSs_(), d = Math.round(Number(day));
   if (!(d >= 1 && d <= 31)) throw new Error('День: число від 1 до 31.');

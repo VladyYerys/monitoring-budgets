@@ -24,7 +24,7 @@ const DICT_START = [
   ['Благодійність', T_SPEND, '🤝 Благодійність'], [CAT_CASH, T_SPEND, '📦 Інше'], ['Інші витрати', T_SPEND, '📦 Інше'],
   ['Заощадження', T_SAVE, '💰 Заощадження'], [CAT_SELF, T_SAVE, '💰 Заощадження'], [CAT_INVEST, T_SAVE, '💰 Заощадження'], ['Резерв на податки', T_SAVE, '💰 Заощадження'],
   ['Єдиний податок', T_TAX, '🧾 ФОП і податки'], ['ЄСВ', T_TAX, '🧾 ФОП і податки'], ['Військовий збір', T_TAX, '🧾 ФОП і податки'],
-  ['Кредит / розстрочка', T_DEBT, '💳 Борги'], ['Повернення боргу', T_DEBT, '💳 Борги'], ['Комісії й відсотки банку', T_DEBT, '💳 Борги', '🏦 Банківські комісії'],
+  ['Кредит / розстрочка', T_DEBT, '💳 Борги'], ['Повернення боргу', T_DEBT, '💳 Борги'], ['Комісії й відсотки банку', T_SPEND, '📦 Інше', '🏦 Банківські комісії'],   // версія 33: витрата, не борг
   ['Зарплата', T_IN, '💵 Надходження', '', MINE_IN], ['Дохід ФОП', T_IN, '💵 Надходження', '', MINE_IN],
   ['Мені повернули борг', T_IN, '💵 Надходження', '', MINE_IN], ['Інші надходження', T_IN, '💵 Надходження', '', MINE_IN],
   ['Переказ з власного рахунку', T_IN, '💵 Надходження', '', MINE_IN], ['Отримано в борг / кредит', T_IN, '💵 Надходження'],
@@ -105,7 +105,21 @@ function dictUpgrade_(ss) {
   return out;
 }
 
-const SET_BDAY_LABEL = 'Бюджетний місяць: дохід з цього числа йде в наступний, а з ним і витрати після нього';
+/**
+ * Версія 33: «Комісії й відсотки банку» тепер тип «Витрати» (група «📦 Інше»), не «Борги»: комісія за переказ це витрата.
+ * Лише якщо в «Довіднику» досі шаблонне «Борги» / «💳 Борги» (ваше власне не чіпаємо). → чи змінено
+ */
+function dictFeeSpend_(ss) {
+  const d = ss.getSheetByName(DICT_SHEET);
+  if (!d) return false;
+  const v = d.getRange(D_FIRST, 1, D_LAST - D_FIRST + 1, 3).getValues(), i = v.findIndex(r => String(r[0]).trim() === CAT_FEE_NAME);
+  if (i < 0 || String(v[i][1]).trim() !== T_DEBT || String(v[i][2]).trim() !== '💳 Борги') return false;
+  d.getRange(D_FIRST + i, 2, 1, 2).setValues([[T_SPEND, '📦 Інше']]);
+  return true;
+}
+const CAT_FEE_NAME = 'Комісії й відсотки банку';
+
+const SET_BDAY_LABEL = 'Бюджетний місяць: від зарплати до зарплати. День зарплати (сам з «Регулярних»)';
 function buildSettings_(ss) {
   const sh = sheetOf_(ss, SETTINGS_SHEET), tz = ss.getSpreadsheetTimeZone();
   const now = new Date(), first = Utilities.parseDate(Utilities.formatDate(now, tz, 'yyyy-MM') + '-01', tz, 'yyyy-MM-dd');

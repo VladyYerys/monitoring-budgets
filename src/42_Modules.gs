@@ -3,9 +3,9 @@
 /*
  * Вимкнений модуль ховає свої аркуші, рядки «Головного» й повідомлення та знімає свої розклади. Дані не видаляються:
  * увімкнули знову, і все повертається. Усе вимкнено: простий журнал з «Місяцями», «Днями» й графіками.
- * «🗂 Усі аркуші» (типово «ні»): на виду лише «⚡ Швидке підключення», «Журнал», «Регулярні», «Charts» і «charts_mob» (VISIBLE_SHEETS);
- * «Місяці», «Дні», «Довідник», «Налаштування», «ФОП», «Борги» і службові працюють схованими. «так» показує їх
- * («ФОП» і «Борги» лише з увімкненими модулями).
+ * «🗂 Усі аркуші» (типово «ні»): на виду лише «Журнал», «Регулярні», «Charts», «charts_mob» і «🔔 Сповіщення» (VISIBLE_SHEETS, версія 32);
+ * «⚡ Швидке підключення» (його читає ШІ), «Місяці», «Дні», «Довідник», «Налаштування», «ФОП» і службові працюють схованими. «так» показує їх
+ * («ФОП» лише з увімкненим модулем). Борги з версії 30 на «Регулярних» (колонка K «Вид»), окремого аркуша немає.
  * Перемикачі: галочки в панелі «🚀 Підключення», крок 5. Вони пишуть «так» / «ні» в блок «🧩 Модулі» на «Налаштуваннях»
  * (рядки 42…; до версії 12 блок був на «Старті») і одразу застосовують. Правка блоку вручну теж працює (розклад mbsEdit,
  * а ще кожні 15 хв, якщо правку пропущено). Клітинки блоку: джерело правди (переносяться «📦 Перенести дані»);
@@ -21,19 +21,20 @@ const MOD_YES = 'так', MOD_NO = 'ні';
 const MODS = [
   { id: 'tg', name: '📨 Telegram', what: 'ранковий підсумок, тижневий і місячний звіти, тривоги', def: true },
   { id: 'credit', name: '💳 Кредитний ліміт і грейс', what: 'борг за лімітом, «мої» проти ліміту, причини, грейс Mono і комісія за перекриття', def: true },
-  { id: 'debts', name: '🤝 Борги й розстрочки', what: 'аркуш «' + DEBTS_SHEET + '»: щомісячні платежі стають планами в журналі', def: false },
+  { id: 'debts', name: '🤝 Борги й розстрочки', what: 'підсумки боргів з «' + REG_SHEET + '» (вид частинами, розстрочка, кредит, позика): Telegram (залишки, платежі, ліміти), ' +
+    '«Головне» і шапка журналу', def: false },
   { id: 'budgets', name: '💰 Бюджети категорій', what: 'план на місяць («' + DICT_SHEET + '», F): «перевищено» і «швидше норми» в Telegram', def: true },
   { id: 'cal', name: '📆 Календар платежів', what: 'плани з журналу в окремому Google Календарі з нагадуваннями', def: false },
   { id: 'backup', name: '💾 Копії й захист', what: 'нічна копія на Диску; захист аркушів з формулами «з попередженням»', def: true },
   { id: 'fop', name: '🧾 ФОП', what: 'аркуш «' + FOP_SHEET + '»: податки, строки, ліміт доходу групи', def: false },
   { id: 'advisor', name: '🤖 Радник Gemini', what: 'щоденний знімок фінансів на вашому Диску для навички Gemini', def: false },
-  { id: 'service', name: '🗂 Усі аркуші', what: 'показати «' + MONTHS_SHEET + '», «' + DAYS_SHEET + '», «' + DICT_SHEET + '», «' + SETTINGS_SHEET + '», «' + FOP_SHEET +
-    '», «' + DEBTS_SHEET + '» і службові (схованими вони працюють так само)', def: false },
+  { id: 'service', name: '🗂 Усі аркуші', what: 'показати «' + START_SHEET + '», «' + MONTHS_SHEET + '», «' + DAYS_SHEET + '», «' + DICT_SHEET + '», «' + SETTINGS_SHEET + '», «' + FOP_SHEET +
+    '» і службові (схованими вони працюють так само)', def: false },
 ];
 /** Завжди на виду. */
-const VISIBLE_SHEETS = [START_SHEET, JOURNAL, REG_SHEET, DASH_SHEET, MOB_SHEET];
-/** Аркуші, які ховає вимкнений модуль «🗂 Усі аркуші» («ФОП» і «Борги» ще й за своїми модулями). «Дані графіків» схований завжди. */
-const SERVICE_SHEETS = [MONTHS_SHEET, DAYS_SHEET, DICT_SHEET, SETTINGS_SHEET, MAIN_SHEET, RULES_SHEET, ACC_SHEET, CP_SHEET, BANK_SHEET, HISTORY_SHEET, H_CAT_SHEET, CHECK_SHEET];
+const VISIBLE_SHEETS = [JOURNAL, REG_SHEET, DASH_SHEET, MOB_SHEET, NOTIFY_SHEET];
+/** Аркуші, які ховає вимкнений модуль «🗂 Усі аркуші» («ФОП» ще й за своїм модулем). «Дані графіків» схований завжди. */
+const SERVICE_SHEETS = [START_SHEET, MONTHS_SHEET, DAYS_SHEET, DICT_SHEET, SETTINGS_SHEET, MAIN_SHEET, RULES_SHEET, ACC_SHEET, CP_SHEET, BANK_SHEET, HISTORY_SHEET, H_CAT_SHEET, CHECK_SHEET];
 
 let MODS_CACHE_ = null;
 function modState_() {
@@ -150,13 +151,10 @@ const MOD_APPLY = {
     return on ? 'увімкнено ✓' + (cardIsCredit_(ss) ? '' : ' (на «' + SETTINGS_SHEET + '» картка дебетова: ліміт буде 0)') : 'вимкнено: рядки ліміту й грейсу сховано';
   },
   debts: (ss, on) => {
-    if (on && !ss.getSheetByName(DEBTS_SHEET)) buildDebts_(ss);
-    sheetShow_(ss, DEBTS_SHEET, on);                                // на виду з модулем: покупки частинами, розстрочки, ліміти
     mainRowsShow_(ss, MAIN_DEBTS, on);
     if (headerIsNew_(ss)) headerParts_(ss);                         // шапка журналу: борги місяця й ліміт частинами
-    if (ss.getSheetByName(REG_SHEET)) regHeader_(ss);               // шапка «Регулярних»: плитка «Борги»
-    const st = debtsPlansSync_(ss);
-    return (on ? 'увімкнено ✓: аркуш «' + DEBTS_SHEET + '» на виду (покупки частинами, розстрочки, ліміти)' : 'вимкнено: аркуш сховано') + (st.added + st.removed ? ', планів у журналі +' + st.added + ' −' + st.removed : '');
+    return on ? 'увімкнено ✓: залишки, платежі й ліміти боргів з «' + REG_SHEET + '» у Telegram, «Головному» й шапці журналу' :
+      'вимкнено: без підсумків боргів у Telegram і шапці журналу (рядки боргів на «' + REG_SHEET + '» працюють, як і раніше)';
   },
   budgets: (ss, on) => {
     if (headerIsNew_(ss)) journalHeader_(ss);                       // шапка: три бюджети або витрати місяця

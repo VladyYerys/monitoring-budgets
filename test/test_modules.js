@@ -22,7 +22,7 @@ function toggle(env, name, v) {
 const mainRow = (env, label) => 1 + env.ss.getSheetByName('Головне').getRange('A1:A120').getValues().findIndex(r => r[0] === label);
 const trig = (env, fn) => env.triggers.some(x => x.getHandlerFunction() === fn);
 
-t('new table: block «🧩 Модулі» on «Налаштування» (rows 42…) with 9 modules, typical values, mods saved, FOP and debts hidden; «Старт» without modules', () => {
+t('new table: block «🧩 Модулі» on «Налаштування» (rows 42…) with 9 modules, typical values, mods saved, FOP hidden, no «Борги» sheet (debts on «Регулярні»); «Старт» without modules', () => {
   const env = setup(), c = env.ctx;
   assert.strictEqual(st(env).getRange('A42').getValue(), '🧩 Модулі');
   const v = st(env).getRange('A44:B52').getValues();
@@ -32,7 +32,7 @@ t('new table: block «🧩 Модулі» on «Налаштування» (rows 
   const mods = JSON.parse(env.docProps.getProperty('mods'));
   assert.strictEqual(mods.tg, true); assert.strictEqual(mods.fop, false); assert.strictEqual(mods.debts, false);
   assert.strictEqual(env.ss.getSheetByName('ФОП').isSheetHidden(), true);
-  assert.strictEqual(env.ss.getSheetByName('Борги').isSheetHidden(), true);
+  assert.strictEqual(env.ss.getSheetByName('Борги'), null);
   const start = env.ss.getSheetByName('⚡ Швидке підключення');
   assert.ok(start.getRange('A1:C110').getValues().every(r => String(r[1]) !== 'Увімкнено'), 'на «⚡ Швидке підключення» блоку модулів немає');
   const p = start.prots.find(x => /Monitoring Budgets/.test(x.getDescription()));
@@ -137,8 +137,8 @@ t('everything off: a plain journal with «Місяці», «Дні» and charts;
   c.mbsTick();                                                            // правку пропущено: застосує розклад
   assert.ok(K(c, 'MODS').every(m => c.modOn_(m.id) === false));
   assert.strictEqual(JSON.stringify(env.triggers.map(x => x.getHandlerFunction()).sort()), JSON.stringify(['mbsChange', 'mbsEdit', 'mbsTick']));
-  ['⚡ Швидке підключення', 'Журнал', 'Регулярні', 'Charts', 'charts_mob'].forEach(n => assert.strictEqual(env.ss.getSheetByName(n).isSheetHidden(), false, n));
-  ['Місяці', 'Дні', 'Довідник', 'Налаштування', 'Головне'].forEach(n => assert.strictEqual(env.ss.getSheetByName(n).isSheetHidden(), true, n + ': працює схованим'));
+  ['Журнал', 'Регулярні', 'Charts', 'charts_mob', '🔔 Сповіщення'].forEach(n => assert.strictEqual(env.ss.getSheetByName(n).isSheetHidden(), false, n));
+  ['⚡ Швидке підключення', 'Місяці', 'Дні', 'Довідник', 'Налаштування', 'Головне'].forEach(n => assert.strictEqual(env.ss.getSheetByName(n).isSheetHidden(), true, n + ': працює схованим'));
   assert.ok(env.ss.getSheetByName('Charts').charts.length >= 6 && env.ss.getSheetByName('charts_mob').charts.length >= 4);
   const r = c.buildMorning_(env.ss, {});
   assert.ok(!/Нічна копія/.test(r.text), 'самоперевірка не скаржиться на вимкнені копії');
@@ -147,10 +147,9 @@ t('everything off: a plain journal with «Місяці», «Дні» and charts;
   assert.ok(sb.t === '🚀 Підключення' && /var GO = 5,/.test(sb.html), 'меню «🧩 Модулі»: панель одразу на кроці 5');
 });
 
-t('upgrade of a version-5 table to 6: backup, modules from what already works (calendar on, FOP filled), «Борги», grace rows, settings rows; your data untouched', () => {
+t('upgrade of a version-5 table to 6: backup, modules from what already works (calendar on, FOP filled), grace rows, settings rows; no «Борги» sheet any more; your data untouched', () => {
   const env = setup(), c = env.ctx;
   // таблиця версії 5: без «Боргів», без модулів, без грейсу й нових рядків «Налаштувань»
-  env.ss.deleteSheet(env.ss.getSheetByName('Борги'));
   st(env).getRange('A42:C52').clearContent();
   const m = env.ss.getSheetByName('Головне'), g = mainRow(env, 'Грейс: ставка комісії за переказ з ліміту');
   m.getRange('A' + g + ':C' + (g + 12)).clearContent();
@@ -165,7 +164,7 @@ t('upgrade of a version-5 table to 6: backup, modules from what already works (c
   assert.strictEqual(c.schemaTick_(env.ss), true);
   assert.strictEqual(env.docProps.getProperty('schema_v'), String(c.schemaLast_()));
   assert.strictEqual(env.files.length, files0 + 1, 'копія перед змінами');
-  assert.ok(env.ss.getSheetByName('Борги'));
+  assert.strictEqual(env.ss.getSheetByName('Борги'), null, 'аркуш «Борги» більше не створюється (версія 30)');
   const v = st(env).getRange('A44:B52').getValues(), mod = name => v.find(r => r[0] === name)[1];
   assert.strictEqual(mod('📆 Календар платежів'), 'так', 'календар уже працював');
   assert.strictEqual(mod('🧾 ФОП'), 'так', 'ФОП заповнено');

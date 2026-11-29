@@ -567,16 +567,18 @@ t('комісія за переказ з ліміту за видом картк
   assert.strictEqual(K(o.ctx, 'STEPS').find(x => x.v === 27).done(o.ss), true);
 });
 
-t('бюджетний місяць (0.5.12): витрати після доходу з дня B5 ідуть у наступний місяць (MINIFS дати першого такого доходу); «до старту» в J; «Дні» так само; крок 28', () => {
+t('бюджетний місяць (0.5.12, від зарплати до зарплати з версії 31): витрати після зарплати місяця йдуть у наступний (MINIFS дати першої; D5: на 5 днів раніше й від суми); «до старту» в J; «Дні» так само; крок 28', () => {
   const env = setup(), c = env.ctx, j = env.ss.getSheetByName('Журнал'), d = env.ss.getSheetByName('Дні');
   const q = j.getRange('Q5').getFormula(), jj = j.getRange('J5').getFormula();
-  assert.ok(/IF\(OR\(R5="надходження",R5="відкладення"\),IF\(DAY\(A5\)>='Налаштування'!\$B\$5,EDATE/.test(q), q);
-  assert.ok(/IF\(DAY\(A5\)<'Налаштування'!\$B\$5,DATE\(YEAR\(A5\),MONTH\(A5\),1\),IF\(AND\(MINIFS\('Журнал'!\$A\$5:\$A\$3004,'Журнал'!\$R\$5:\$R\$3004,"надходження",'Журнал'!\$A\$5:\$A\$3004,">="&DATE\(YEAR\(A5\),MONTH\(A5\),'Налаштування'!\$B\$5\),'Журнал'!\$A\$5:\$A\$3004,"<="&EOMONTH\(A5,0\)\)>0,A5>=MINIFS/.test(q), q);
+  const sw = 'MINIFS(\'Журнал\'!$A$5:$A$3004,\'Журнал\'!$R$5:$R$3004,"надходження",\'Журнал\'!$A$5:$A$3004,">="&MAX(DATE(YEAR(A5),MONTH(A5),1),DATE(YEAR(A5),MONTH(A5),' +
+    'MIN(N(\'Налаштування\'!$B$5),DAY(EOMONTH(A5,0))))-IF(N(\'Налаштування\'!$D$5)>0,5,0)),\'Журнал\'!$A$5:$A$3004,"<="&EOMONTH(A5,0),\'Журнал\'!$B$5:$B$3004,">="&N(\'Налаштування\'!$D$5))';
+  assert.ok(q.indexOf('IF(OR(R5="надходження",R5="відкладення"),IF(OR(DAY(A5)>=MIN(N(\'Налаштування\'!$B$5),DAY(EOMONTH(A5,0))),AND(' + sw + '>0,A5>=' + sw + ')),EDATE') >= 0, q);
+  assert.ok(q.indexOf(',IF(AND(' + sw + '>0,A5>=' + sw + '),EDATE(DATE(YEAR(A5),MONTH(A5),1),1),DATE(YEAR(A5),MONTH(A5),1))))') > 0, q);
   assert.ok(/"до старту"/.test(jj) && /IF\(U5<>"",U5,/.test(jj), jj);
   assert.ok(j.cf.some(x => x.spec.formula === '=$J5="до старту"'));
   const di = d.getRange('I7').getFormula();
-  assert.ok(/IF\(DAY\(\$A7\)<'Налаштування'!\$B\$5,DATE\(YEAR\(\$A7\),MONTH\(\$A7\),1\),IF\(AND\(MINIFS\(/.test(di), di);
-  assert.ok(/Бюджетний місяць: дохід з цього числа/.test(env.ss.getSheetByName('Налаштування').getRange('A5').getValue()));
+  assert.ok(/IF\(AND\(MINIFS\('Журнал'!\$A\$5:\$A\$3004,'Журнал'!\$R\$5:\$R\$3004,"надходження".*>0,\$A7>=MINIFS\(/.test(di), di);
+  assert.ok(/Бюджетний місяць: від зарплати до зарплати/.test(env.ss.getSheetByName('Налаштування').getRange('A5').getValue()));
   // стара таблиця: старі Q, J, «Дні», підпис
   j.getRange('Q5').setFormula('=1'); j.getRange('J3004').setFormula('=1');
   env.ss.getSheetByName('Налаштування').getRange('A5').setValue('Дохід з цього числа йде в бюджет наступного місяця');
@@ -586,6 +588,77 @@ t('бюджетний місяць (0.5.12): витрати після дохо�
   assert.strictEqual(j.getRange('Q5').getFormula(), q); assert.ok(/"до старту"/.test(j.getRange('J3004').getFormula()));
   assert.ok(/Бюджетний місяць/.test(env.ss.getSheetByName('Налаштування').getRange('A5').getValue()));
   assert.strictEqual(K(c, 'STEPS').find(x => x.v === 28).done(env.ss), true);
+});
+
+t('прогноз для планів (0.5.13): J для планів, K статус (⛔ ⚠ ▲), AI зміна «моїх»; кольори раніше за синій «план»; що перенести; Telegram і знімок; крок 29', () => {
+  const env = setup(), c = env.ctx, j = env.ss.getSheetByName('Журнал');
+  const fj = j.getRange('J5').getFormula(), fk = j.getRange('K5').getFormula(), fai = j.getRange('AI5').getFormula();
+  assert.ok(/IF\(M5=1,IF\(Q5="","",SUMIFS\(\$S\$5:\$S\$3004,\$Q\$5:\$Q\$3004,Q5\)-SUMIFS\(\$T\$5:\$T\$3004/.test(fj) && /SUMIFS\(\$AI\$5:\$AI5,\$Q\$5:\$Q5,Q5,\$A\$5:\$A5,A5\)/.test(fj), fj);
+  assert.ok(/INDEX\('Дні'!\$L\$6:\$L\$98,MATCH\(A5,'Дні'!\$A\$6:\$A\$98,0\)\)\+N\(INDEX\('Дні'!\$G\$6:\$G\$98/.test(fk) && /"⛔ розрив: бракує "/.test(fk) && /"▲ "&IF\('Налаштування'!\$B\$7="дебетова"/.test(fk), fk);
+  assert.ok(/R5="відкладення"/.test(fk), 'відкладення без позначок');
+  assert.ok(/^=IF\(N\(M5\)<>1,0,IF\(R5="надходження",N5,IF\(R5="відкладення",-N5,IF\(OR\(I5="",OR\(I5="Надходження",I5="Корекція \+",I5="Резерв"\),AG5="рахунок ФОП"\),0,-N5\)\)\)\)$/.test(fai), fai);
+  const cf = j.cf.map(x => x.spec.formula);
+  assert.ok(cf.indexOf('=LEFT($K5)="⛔"') >= 0 && cf.indexOf('=LEFT($K5)="⛔"') < cf.indexOf('=$M5=1'), 'розрив видно попри синій план');
+  assert.ok(j.hidden.some(h => h[0] <= 35 && h[0] + h[1] - 1 >= 35), 'AI сховано');
+  // що перенести: найбільші плани витрат до найнижчої точки, без боргів і податків; після найближчого надходження
+  const P = (key, b, cat, extra) => Object.assign({ m: 1, key: key, b: b, c: cat, i: 'Витрати', r: '', ai: -b, d: '', row: 0 }, extra || {});
+  const rows = [P('2026-12-01', 30000, 'Зарплата', { i: 'Надходження', r: 'надходження', ai: 30000, j: 30000 }), P('2026-12-05', 9400, 'Продукти', { j: 20600 }),
+    P('2026-12-05', 2600, 'Розваги', { d: '[Регулярний] розваги: 12.2026', j: 18000 }), P('2026-12-10', 6100, 'Комунальні', { j: -900 }),
+    P('2026-12-20', 7300, 'Кредит / розстрочка', { i: 'Борги', j: -8900 }), P('2026-12-15', 30000, 'Зарплата', { i: 'Надходження', r: 'надходження', ai: 30000, j: 28400 }),
+    P('2026-12-12', 700, 'Підписки', { j: -1600 })];
+  const g = c.gapMoves_(rows, '2026-12-01', '2026-12-12', 9000);
+  assert.strictEqual(JSON.stringify(g.moves.map(o => o.b)), JSON.stringify([9400]), 'найбільший план вистачає');
+  assert.strictEqual(g.next.key, '2026-12-15');
+  const g2 = c.gapMoves_(rows, '2026-12-01', '2026-12-12', 30000);
+  assert.strictEqual(JSON.stringify(g2.moves.map(o => o.b)), JSON.stringify([9400, 6100, 2600, 700]), 'без розстрочок і надходжень');
+  const tip = c.gapTip_(g2, 30000, true);
+  assert.ok(/перенесіть на після 15\.12 \(надходження 30 000 ₴\)/.test(tip) && /«розваги» 2 600 ₴/.test(tip) && /Цього замало/.test(tip) && /радник Gemini/.test(tip), tip);
+  assert.ok(/Переносити нічого/.test(c.gapTip_({ moves: [], sum: 0, next: null }, 5000, false)));
+  const al = c.planLimitAlert_(rows, '2026-12-01', true);
+  assert.ok(/За планом «мої» закінчаться<\/b> 10\.12 \(«Комунальні» 6 100 ₴\): до 15\.12 \(надходження 30 000 ₴\) з ліміту до 1 600 ₴/.test(al), al);
+  assert.strictEqual(c.planLimitAlert_(rows.filter(o => Number(o.j) >= 0), '2026-12-01', true), null);
+  // знімок для радника: розділ з тим самим
+  const D = l => ({ 'Найнижча точка за планом': -103000, 'Дата найнижчої точки': new Date(Date.UTC(2026, 11, 12, 10)), 'Кредитний ліміт': 100000, 'Межа «близько до ліміту»': 5000 })[l];
+  const snap = c.gapSnapshot_(rows, '2026-12-01', l => (D(l) === undefined ? null : D(l)), true, 'Europe/Kiev').join('\n');
+  assert.ok(/## Касовий розрив і «з ліміту» за планом/.test(snap) && /картка з лімітом [−-]3 000 грн \(касовий розрив\)/.test(snap) && /«Продукти» 9 400 грн/.test(snap), snap);
+  // крок 29 на старій таблиці
+  j.getRange('K5').setFormula(''); j.getRange('AI3004').setFormula('');
+  env.docProps.setProperty('schema_v', '28');
+  assert.strictEqual(K(c, 'STEPS').find(x => x.v === 29).done(env.ss), false);
+  assert.strictEqual(c.schemaTick_(env.ss), true);
+  assert.strictEqual(j.getRange('K5').getFormula(), fk); assert.ok(j.getRange('AI3004').getFormula());
+  assert.strictEqual(j.getRange('K4').getValue(), 'Прогноз (для планів)'); assert.strictEqual(j.getRange('AI4').getValue(), 'План: зміна «моїх» (службовий)');
+  assert.strictEqual(K(c, 'STEPS').find(x => x.v === 29).done(env.ss), true);
+});
+
+t('чернетки з банку в «моїх» (версія 33): S і T рахують чернетку сумою банку (без категорії й «↔ переказ» теж), J показує «мої» після неї; комісія банку: витрата; крок 33 лише S, T, J і «Довідник»', () => {
+  const env = setup(), c = env.ctx, j = env.ss.getSheetByName('Журнал'), d = env.ss.getSheetByName('Довідник');
+  const fee = () => d.getRange('A5:C84').getValues().find(x => x[0] === 'Комісії й відсотки банку');
+  assert.strictEqual(JSON.stringify(fee().slice(1)), JSON.stringify(['Витрати', '📦 Інше']), 'комісія: витрата, не борг');
+  const S = j.getRange('S5').getFormula(), T = j.getRange('T5').getFormula(), J = j.getRange('J5').getFormula();
+  assert.ok(S.indexOf('IF(AND(M5=2,Y5<>""),IF(OR(R5="надходження",R5="відкладення",AND(OR(C5="",C5="↔ Переказ (уточніть)"),N(AA5)>0)),N(AA5),0)') >= 0, S);
+  assert.ok(T.indexOf('IF(AND(M5=2,Y5<>""),IF(AND(R5<>"відкладення",OR(OR(C5="",C5="↔ Переказ (уточніть)"),OR(I5="Витрати"') >= 0 && T.indexOf('-N(AA5),0)') > 0, T);
+  assert.ok(T.indexOf('IF(OR(N(AH5)<0,AND(N(O5)<0,N(AH5)>0)),O5,0)') > 0, 'факти й повернення як раніше');
+  assert.strictEqual(J.indexOf('=IF(AND(M5=2,Y5=""),"",IF(M5=1,'), 0, J);
+  // стара таблиця (версія 32): старі S, T, J і комісія «Борги»
+  const old = { S: '=IF(OR(Q{r}="",N(Q{r})<1,AG{r}="рахунок ФОП"),0,IF(R{r}="надходження",O{r},IF(R{r}="відкладення",-O{r},0)))',
+    T: '=IF(OR(Q{r}="",N(Q{r})<1,AG{r}="рахунок ФОП"),0,IF(OR(N(AH{r})<0,AND(N(O{r})<0,N(AH{r})>0)),O{r},0))',
+    J: K(c, 'journalFormulas_()').J.replace('=IF(AND(M{r}=2,Y{r}=""),""', '=IF(M{r}=2,""') };
+  Object.keys(old).forEach(k => [5, 3004].forEach(r => j.getRange(k + r).setFormula(c.rowF_(old[k], r))));
+  const i = d.getRange('A5:A84').getValues().findIndex(x => x[0] === 'Комісії й відсотки банку');
+  d.getRange(5 + i, 2, 1, 2).setValues([['Борги', '💳 Борги']]);
+  env.docProps.setProperty('schema_v', '32');
+  [16, 28, 29].forEach(v => assert.strictEqual(K(c, 'STEPS').find(x => x.v === v).done(env.ss), true, 'крок ' + v + ' лишається зробленим'));
+  assert.strictEqual(K(c, 'STEPS').find(x => x.v === 33).done(env.ss), false);
+  assert.strictEqual(c.schemaTick_(env.ss), true);
+  assert.strictEqual(j.getRange('S5').getFormula(), S); assert.strictEqual(j.getRange('T5').getFormula(), T); assert.strictEqual(j.getRange('J5').getFormula(), J);
+  assert.strictEqual(JSON.stringify(fee().slice(1)), JSON.stringify(['Витрати', '📦 Інше']));
+  const rep = JSON.parse(env.docProps.getProperty('schema_last'));
+  assert.strictEqual(JSON.stringify(rep.steps.map(s => s.v)), JSON.stringify([33]), 'лише крок 33');
+  // ваш власний тип комісії не чіпаємо
+  d.getRange(5 + i, 2, 1, 2).setValues([['Борги', '🏦 Мій банк']]);
+  assert.strictEqual(c.dictFeeSpend_(env.ss), false);
+  assert.strictEqual(JSON.stringify(fee().slice(1)), JSON.stringify(['Борги', '🏦 Мій банк']));
 });
 
 console.log(n + ' tests passed');

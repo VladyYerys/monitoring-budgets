@@ -1,0 +1,168 @@
+/** 47_Notify.gs: Аркуш «🔔 Сповіщення»: які повідомлення Telegram надсилати і за якої умови. */
+
+/*
+ * Рядок на сповіщення: що, коли приходить, що в ньому і навіщо, «Надсилати» (так / ні), «Умова» (зі списку цього рядка),
+ * «Останнє» (пише скрипт: надіслано чи пропущено й чому). Рядки «↳»: частини ранкового підсумку (вимкнули: цього блоку в підсумку немає).
+ * Службова колонка G: id рядка (порядок і назви можуть мінятися між версіями, ваші «так» / «ні» й умови лишаються за id).
+ * Аркуша чи рядка немає: як раніше (надсилати завжди), крім імпорту: типово лише якщо є нові операції.
+ * Ручні дії з меню («📨 Telegram зараз», підключення бота) надсилаються завжди; частини підсумку й тоді слухаються цього аркуша.
+ */
+
+const NT_HEAD = 4, NT_FIRST = 5, NT_W = 7;
+const NT_ALWAYS = 'завжди', NT_ALERTS = 'лише якщо є тривоги', NT_YDAY = 'лише якщо вчора були операції', NT_NEW = 'лише якщо є нові операції',
+  NT_FINAL = 'лише коли й повтори не вдались', NT_WEEK_OPS = 'лише якщо за тиждень були операції', NT_ERR = 'лише якщо помилка', NT_ISSUES = 'лише якщо є зауваження';
+const NT_COLS = ['Сповіщення', 'Коли приходить', 'Що в ньому і навіщо', 'Надсилати', 'Умова', 'Останнє (пише скрипт)', 'id'];
+/** Усі сповіщення Telegram. conds: умови (перша: типова); без conds: лише «так» / «ні». part: блок ранкового підсумку. */
+const NT = [
+  { id: 'morning', name: '🌅 Ранковий підсумок', when: 'щодня о ' + pad2_(TG_HOUR) + ':00 (не вдалось надіслати: ще раз за 20 хв)',
+    what: 'учора витрачено, «мої» й скільки можна на день, на картці на кінець місяця, наступний місяць, чернетки; нижче тривоги й самоперевірка. ' +
+      'Щоб зранку знати, скільки можна витрачати й що потребує уваги', conds: [NT_ALWAYS, NT_ALERTS, NT_YDAY] },
+  { id: 'm.family', part: true, name: '↳ 👥 Сім\'я вчора', when: 'у ранковому, режим «сім\'я»', what: 'хто скільки витратив учора' },
+  { id: 'm.mine', part: true, name: '↳ ▲ «Мої» закінчуються', when: 'у ранковому, тривога', what: '«мої» вже в мінусі чи закінчаться за планом (з якого платежу), витрати з ліміту без причини' },
+  { id: 'm.grace', part: true, name: '↳ 💳 Грейс Mono', when: 'у ранковому (модуль «💳 Кредитний ліміт»); за 5 днів до строку: тривога',
+    what: 'скільки внести до строку, щоб не платити відсотки, і яка комісія, якщо перекривати переказами' },
+  { id: 'm.soon', part: true, name: '↳ 🗓 Сьогодні й завтра за планом', when: 'у ранковому', what: 'плани на сьогодні й завтра: регулярні, борги, разові' },
+  { id: 'm.budgets', part: true, name: '↳ 💰 Бюджети', when: 'у ранковому (модуль «💰 Бюджети категорій»), тривога', what: 'бюджет категорії перевищено або витрачаєте швидше норми' },
+  { id: 'm.due', part: true, name: '↳ 🗓 План настав', when: 'у ранковому, тривога', what: 'минулі плани без факту: підтвердіть «✅ факт» чи перенесіть дату' },
+  { id: 'm.bank', part: true, name: '↳ 🏦 Банк і чернетки', when: 'у ранковому, тривога', what: 'імпорт з банку не відпрацював, чернетки старші за 2 дні, червоні рядки без категорії' },
+  { id: 'm.income', part: true, name: '↳ 💰 Прийшли надходження', when: 'у ранковому після зарплати (модуль «💳 Кредитний ліміт», є орієнтир погашення)',
+    what: 'скільки відкласти на погашення ліміту цього місяця' },
+  { id: 'm.forecast', part: true, name: '↳ 📉 Касовий розрив', when: 'у ранковому, тривога', what: 'прогноз картки нижче межі «Налаштувань» B8 і що перенести на після найближчого надходження' },
+  { id: 'm.debts', part: true, name: '↳ 🤝 Борги й ліміти', when: 'у ранковому (модуль «🤝 Борги й розстрочки»)', what: 'залишки боргів, платіж боргу завтра й сьогодні, ліміт боргів понад чи близько' },
+  { id: 'm.fop', part: true, name: '↳ 🧾 ФОП', when: 'у ранковому (модуль «🧾 ФОП»)', what: 'ліміт доходу групи (80, 90, 100 %) і податки за 5 днів, за день і в день строку' },
+  { id: 'm.check', part: true, name: '↳ 🔧 Самоперевірка', when: 'у ранковому, наприкінці', what: 'чи працюють розклади, «Перевірка» й дані', conds: [NT_ALWAYS, NT_ISSUES] },
+  { id: 'm.version', part: true, name: '↳ 🆕 Нова версія шаблону', when: 'у ранковому, раз на версію', what: 'вийшла нова версія: «🩺 Стан таблиці» підкаже, як оновитись' },
+  { id: 'import', name: '🏦 Після імпорту з банку', when: 'після імпорту за розкладом (' + IMPORT_SLOTS + ')',
+    what: 'нові операції з категоріями, сьогодні списано, «мої» й картка, бюджети цих категорій, чернетки. Щоб бачити витрати одразу, а не наступного ранку',
+    conds: [NT_NEW, NT_ALWAYS] },
+  { id: 'importFail', name: '⚠️ Імпорт не вдався', when: 'коли імпорт за розкладом упав', what: 'причина і коли повторить сам (до трьох разів)', conds: [NT_ALWAYS, NT_FINAL] },
+  { id: 'period', name: '🗓 Імпорт за період', when: 'коли довантаження з Mono за кілька місяців закінчилось', what: 'скільки операцій прийшло і за які місяці' },
+  { id: 'week', name: '📊 Тиждень', when: 'у понеділок після ранкового', what: 'витрати тижня проти попереднього, категорії, непомітні, з ліміту', conds: [NT_ALWAYS, NT_WEEK_OPS] },
+  { id: 'month', name: '📅 Місяць', when: '1-го числа після ранкового', what: 'підсумок минулого місяця (місяць записується в «Історію місяців» і без повідомлення)' },
+  { id: 'update', name: '🛠 Таблицю оновлено', when: 'коли нова версія коду застосувала кроки таблиці', what: 'що змінилось і копія перед змінами; помилка оновлення', conds: [NT_ALWAYS, NT_ERR] },
+];
+
+let NT_CACHE_ = null;
+/** { id: { on, cond, row } } з аркуша (кеш на один запуск). Аркуша немає: {}. */
+function ntConf_(ss) {
+  if (NT_CACHE_) return NT_CACHE_;
+  const out = {}, sh = (ss || SpreadsheetApp.getActive()).getSheetByName(NOTIFY_SHEET);
+  if (sh && sh.getMaxColumns() >= NT_W) {
+    const n = Math.max(0, Math.min(sh.getMaxRows(), NT_FIRST + NT.length + 10) - NT_FIRST + 1);
+    if (n) sh.getRange(NT_FIRST, 1, n, NT_W).getValues().forEach((r, i) => {
+      const id = String(r[6] || '').trim();
+      if (id) out[id] = { on: String(r[3]).trim() !== MOD_NO, cond: String(r[4] || '').trim(), row: NT_FIRST + i };
+    });
+  }
+  NT_CACHE_ = out;
+  return out;
+}
+function ntDef_(id) { return NT.find(x => x.id === id) || null; }
+/** Надсилати це сповіщення (чи показувати блок ранкового)? Немає рядка: так. */
+function ntOn_(id, ss) { const c = ntConf_(ss)[id]; return c ? c.on : true; }
+/** Умова рядка (не зі списку чи порожньо: типова, перша зі списку). */
+function ntCond_(id, ss) {
+  const d = ntDef_(id), c = ntConf_(ss)[id], list = d && d.conds ? d.conds : [];
+  return c && list.indexOf(c.cond) >= 0 ? c.cond : list[0] || '';
+}
+
+/** «Останнє» рядка: коли надіслано чи чому пропущено. */
+function ntMark_(ss, id, text) {
+  try {
+    const c = ntConf_(ss)[id], sh = ss.getSheetByName(NOTIFY_SHEET);
+    if (!c || !sh) return;
+    sh.getRange(c.row, 6).setValue(Utilities.formatDate(new Date(), ss.getSpreadsheetTimeZone(), 'dd.MM HH:mm') + ' ' + text);
+  } catch (e) { /* позначка не критична */ }
+}
+
+/**
+ * Чиста функція: чи пропустити сповіщення і чому. id, on, cond і факти: { alerts, yOps, ops, final, weekOps, err }. → '' (надсилати) або причина.
+ */
+function ntSkipWhy_(id, on, cond, f) {
+  if (!on) return 'вимкнено на «' + NOTIFY_SHEET + '»';
+  f = f || {};
+  if (id === 'morning' && cond === NT_ALERTS && !f.alerts) return 'тривог немає';
+  if (id === 'morning' && cond === NT_YDAY && !f.yOps) return 'учора операцій не було';
+  if (id === 'import' && cond === NT_NEW && !f.ops) return 'нових операцій немає';
+  if (id === 'importFail' && cond === NT_FINAL && !f.final) return 'повторить сам';
+  if (id === 'week' && cond === NT_WEEK_OPS && !f.weekOps) return 'за тиждень операцій не було';
+  if (id === 'update' && cond === NT_ERR && !f.err) return 'оновлено без помилок';
+  return '';
+}
+/** Те саме з аркуша. */
+function ntSkip_(ss, id, f) { return ntSkipWhy_(id, ntOn_(id, ss), ntCond_(id, ss), f); }
+
+/* ---------- аркуш ---------- */
+
+/** Аркуш «🔔 Сповіщення» (новий чи оновлення рядків): ваші «Надсилати» й «Умова» лишаються за id, решта пишеться заново. → sh */
+function buildNotify_(ss) {
+  const sh = ensureSize_(sheetOf_(ss, NOTIFY_SHEET), NT_FIRST + NT.length + 3, NT_W);
+  const keep = {};
+  if (sh.getLastRow() >= NT_FIRST) sh.getRange(NT_FIRST, 1, Math.min(sh.getMaxRows() - NT_FIRST + 1, NT.length + 10), NT_W).getValues().forEach(r => {
+    const id = String(r[6] || '').trim();
+    if (id) keep[id] = [r[3], r[4], r[5]];
+  });
+  sh.getRange(1, 1).setValue('🔔 Сповіщення в Telegram').setFontWeight('bold').setFontSize(14);
+  sh.getRange(2, 1).setValue('Кожне сповіщення рядком: коли приходить і навіщо. «ні» в «Надсилати»: не надсилати. «Умова»: коли саме (список у клітинці). ' +
+    'Рядки «↳»: частини ранкового підсумку. Діє одразу, з наступного сповіщення.').setFontColor('#5f6368').setWrap(false);
+  sh.getRange(NT_HEAD, 1, 1, NT_W).setValues([NT_COLS]).setFontWeight('bold').setWrap(true).setBackground(HDR_HEAD_BG).setFontColor(HDR_HEAD_FG)
+    .setHorizontalAlignment('center').setVerticalAlignment('middle');
+  const n = NT.length, rows = NT.map(x => {
+    const k = keep[x.id], conds = x.conds || [];
+    const on = k && (k[0] === MOD_YES || k[0] === MOD_NO) ? k[0] : MOD_YES, cond = k && conds.indexOf(String(k[1])) >= 0 ? k[1] : conds[0] || '';
+    return [x.name, x.when, x.what, on, cond, k ? k[2] : '', x.id];
+  });
+  const old = sh.getLastRow() >= NT_FIRST + n ? sh.getLastRow() - NT_FIRST - n + 1 : 0;
+  if (old > 0) sh.getRange(NT_FIRST + n, 1, old, NT_W).clearContent().clearDataValidations();
+  const body = sh.getRange(NT_FIRST, 1, n, NT_W);
+  body.clearDataValidations();
+  body.setValues(rows);
+  const V = () => SpreadsheetApp.newDataValidation();
+  sh.getRange(NT_FIRST, 4, n, 1).setDataValidation(V().requireValueInList([MOD_YES, MOD_NO]).setAllowInvalid(false).build());
+  NT.forEach((x, i) => { if (x.conds) sh.getRange(NT_FIRST + i, 5).setDataValidation(V().requireValueInList(x.conds).setAllowInvalid(false).build()); });
+  body.setVerticalAlignment('top').setFontSize(10).setFontColor('#202124').setFontWeight('normal').setBackground(null);
+  sh.getRange(NT_FIRST, 3, n, 1).setWrap(true);
+  sh.getRange(NT_FIRST, 2, n, 1).setWrap(true).setFontColor('#5f6368');
+  sh.getRange(NT_FIRST, 6, n, 1).setFontColor('#5f6368');
+  NT.forEach((x, i) => {
+    const r = NT_FIRST + i;
+    if (x.part) sh.getRange(r, 1).setFontColor('#3c4043');
+    else sh.getRange(r, 1, 1, NT_W - 1).setFontWeight('bold').setBackground('#f3e8fd');
+    if (!x.conds) sh.getRange(r, 5).setValue('').setBackground('#f8f9fa');
+    else sh.getRange(r, 5).setBackground('#fff2cc');
+    sh.getRange(r, 4).setBackground('#fff2cc');
+  });
+  sh.setFrozenRows(NT_HEAD);
+  [[1, 230], [2, 230], [3, 430], [4, 90], [5, 230], [6, 220]].forEach(x => { try { sh.setColumnWidth(x[0], x[1]); } catch (e) { /* ширина не критична */ } });
+  try { sh.hideColumns(NT_W, 1); } catch (e) { /* службова колонка */ }
+  sh.getRange(NT_HEAD, 5).setNote('Наприклад, «' + NT_NEW + '» для імпорту: якщо з банку нічого не прийшло, повідомлення не буде.');
+  NT_CACHE_ = null;
+  ntStatus_(ss);
+  return sh;
+}
+
+/** Рядок 3: чи підключено Telegram (без нього сповіщень немає взагалі). */
+function ntStatus_(ss) {
+  const sh = ss.getSheetByName(NOTIFY_SHEET);
+  if (!sh) return;
+  let t;
+  try { t = !modOn_('tg') ? '📨 Модуль «📨 Telegram» вимкнено: сповіщень немає (' + MOD_WHERE + ').' : tgConnected_() ? '📨 Telegram підключено ✓' :
+    '📨 Telegram ще не підключено: «🚀 Підключення», крок 2.'; } catch (e) { t = ''; }
+  sh.getRange(3, 1).setValue(t).setFontColor(/✓/.test(t) ? '#146c2e' : '#a50e0e').setWrap(false);
+}
+
+/** Версія 32: аркуш «🔔 Сповіщення» на виду після «charts_mob»; «⚡ Швидке підключення» сховано (його читає ШІ). Ваші дані не змінюються. */
+function stepNotify32_(ss) {
+  const had = !!ss.getSheetByName(NOTIFY_SHEET), sh = buildNotify_(ss);
+  try {
+    const mob = ss.getSheetByName(MOB_SHEET);
+    if (mob && ss.setActiveSheet && ss.moveActiveSheet && sh.getIndex) { ss.setActiveSheet(sh); ss.moveActiveSheet(mob.getIndex() + 1); }
+    const j = ss.getSheetByName(JOURNAL);
+    if (j && ss.setActiveSheet) ss.setActiveSheet(j);
+  } catch (e) { /* порядок вкладок не критичний */ }
+  sheetsVisibility_(ss);
+  try { if (modOn_('backup') && PropertiesService.getDocumentProperties().getProperty('prot') === 'on') applyProtection_(ss); } catch (e) { /* захист не критичний */ }
+  return [(had ? 'Аркуш «' + NOTIFY_SHEET + '» оновлено' : 'Новий аркуш «' + NOTIFY_SHEET + '»') + ': кожне сповіщення Telegram рядком, «так» / «ні» й умова ' +
+    '(скажімо, після імпорту лише якщо є нові операції).', '«' + START_SHEET + '» тепер схований: його читає ШІ (напишіть Gemini: «Прочитай аркуш «' + START_SHEET +
+    '» і налаштуй зі мною таблицю»). На виду: «' + VISIBLE_SHEETS.join('», «') + '».'];
+}

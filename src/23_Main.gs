@@ -133,13 +133,29 @@ function mainGraceRows_() {
   ];
 }
 
-/** Борги (модуль «🤝 Борги й розстрочки»): залишки з аркуша «Борги». */
+/** Залишки боргів з «Регулярних» (колонка R «Лишилось»; версія 30, до того з аркуша «Борги»). */
 function mainDebtRows_() {
-  const R = c => "'" + DEBTS_SHEET + "'!$" + c + '$' + DEBT_FIRST + ':$' + c + '$' + DEBT_LAST;
+  const R = c => "'" + REG_SHEET + "'!$" + c + '$' + REG_FIRST + ':$' + c + '$' + REG_LAST, lent = 'SUMIFS(' + R(RC.left) + ',' + R(RC.kind) + ',"' + RK.lent + '")';
   return [
-    [MAIN_DEBTS[0], '=SUMIFS(' + R('J') + ',' + R('B') + ',"' + DEBT_OWE + '")', '#,##0', '«' + DEBTS_SHEET + '»: скільки ще віддати'],
-    [MAIN_DEBTS[1], '=SUMIFS(' + R('J') + ',' + R('B') + ',"' + DEBT_LENT + '")', '#,##0', '«' + DEBTS_SHEET + '»: скільки ще мають повернути'],
+    [MAIN_DEBTS[0], '=SUM(' + R(RC.left) + ')-' + lent, '#,##0', '«' + REG_SHEET + '», колонка ' + RC.left + ': скільки ще віддати'],
+    [MAIN_DEBTS[1], '=' + lent, '#,##0', '«' + REG_SHEET + '», колонка ' + RC.left + ' (' + RK.lent + '): скільки ще мають повернути'],
   ];
+}
+
+/** Рядки боргів на «Головному» знову з «Регулярних» (крок 30): за підписом, решту рядків не чіпає. → скільки */
+function mainDebtsFix_(ss) {
+  const sh = ss.getSheetByName(MAIN_SHEET);
+  if (!sh) return 0;
+  const v = sh.getRange(1, 1, Math.min(Math.max(sh.getLastRow(), 1), 120), 1).getValues();
+  let k = 0;
+  mainDebtRows_().forEach(x => {
+    const i = v.findIndex(r => String(r[0]) === x[0]);
+    if (i < 0) return;
+    setF_(sh.getRange(i + 1, 2), [[x[1]]]);
+    sh.getRange(i + 1, 3).setValue(x[3]);
+    k++;
+  });
+  return k;
 }
 
 function buildMain_(ss) {

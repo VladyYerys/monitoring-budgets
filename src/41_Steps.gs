@@ -20,7 +20,7 @@ const STEPS = [
     done: ss => (!!ss.getSheetByName(START_SHEET) || !!ss.getSheetByName(START_OLD)) && [ACC_SHEET, FOP_SHEET].every(n => !!ss.getSheetByName(n)) && !!ss.getSheetByName(JOURNAL) &&
       journalHasAccounts_(ss) && String(ss.getSheetByName(SETTINGS_SHEET).getRange('A12').getValue()) === 'Сім\'я' },
   { v: 6, title: '🧩 Модулі, «Борги», грейс Mono, радник Gemini, оновлення', auto: ss => stepModules_(ss),
-    done: ss => !!ss.getSheetByName(DEBTS_SHEET) && startHasModules_(ss) && !!PropertiesService.getDocumentProperties().getProperty('mods') &&
+    done: ss => startHasModules_(ss) && !!PropertiesService.getDocumentProperties().getProperty('mods') &&
       mainHasLabel_(ss, 'Грейс: строк') &&
       String(ss.getSheetByName(SETTINGS_SHEET).getRange('A22').getValue()) === 'Радник і нагадування' },
   { v: 7, title: '🧭 Шапка журналу: мої, бюджети зі смужками, прогноз, грейс', auto: ss => stepHeader_(ss), done: ss => headerIsNew_(ss) },
@@ -49,7 +49,7 @@ const STEPS = [
   { v: 19, title: '🗓 «Вільно» наступного місяця з «моїх» (дохід мінус відкладене, плани й бюджети), «Мін.» лише від сьогодні',
     auto: ss => stepFree19_(ss), done: ss => freeNew_(ss) },
   { v: 20, title: '🎨 «Регулярні»: угорі «Заплати собі» й «Інвестиції», далі ваші рядки, приклади внизу; кольори груп, вимкнені сірі',
-    auto: ss => stepRegOrder20_(ss), done: ss => !ss.getSheetByName(REG_SHEET) || String(ss.getSheetByName(REG_SHEET).getRange('P' + REG_FIRST).getFormula()) !== '' },
+    auto: ss => stepRegOrder20_(ss), done: ss => regKeyOk_(ss) },
   { v: 21, title: '🛍 Категорії «' + CAT_PROM + '», «' + CAT_MONO + '», «' + CAT_NP + '», «' + CAT_CASH + '» з правилами; «З Білої картки»: між своїми; надходження від ТОВ: зарплата; правила «' + RULE_SPARE + '»; старі чернетки отримують категорію',
     auto: ss => stepShops21_(ss), done: ss => !!PropertiesService.getDocumentProperties().getProperty('shops_v21') || !ss.getSheetByName(RULES_SHEET) },
   { v: 22, title: '🛡 Журнал без стирання: стерте записане й видалені рядки повертаються; прибрати рядки: меню «' + WIPE_T + '…»',
@@ -65,13 +65,27 @@ const STEPS = [
   { v: 27, title: '💳 Комісія за переказ з ліміту за видом картки Mono: Platinum 3,5 %, інші 4 % (якщо ви не міняли «Налаштування», B10)',
     auto: ss => stepRate27_(ss), done: ss => !ss.getSheetByName(SETTINGS_SHEET) || !!PropertiesService.getDocumentProperties().getProperty('rate_v27') },
   { v: 28, title: '📅 Витрати після зарплати наступного місяця йдуть у «мої» цього наступного місяця; «Мої після операції» видно в кожному рядку («до старту» для давніших)',
-    auto: ss => stepBudgetMonth28_(ss), done: ss => !ss.getSheetByName(JOURNAL) || (journalColOk_(ss, JC.bmonth) && journalColOk_(ss, 'J')) },
+    auto: ss => stepBudgetMonth28_(ss), done: ss => !ss.getSheetByName(JOURNAL) || (journalHas_(ss, 'J', '"' + J_BEFORE + '"') &&
+      journalHas_(ss, JC.bmonth, 'MINIFS(')) },                                                // Q і J з версій 31 і 33 інші, тож лише ознаки
+  { v: 29, title: '🔮 Прогноз для планів: «Мої після операції» й для майбутніх; колонка «Прогноз»: ⛔ касовий розрив, ⚠ близько до ліміту, ▲ з ліміту; у Telegram: що перенести',
+    auto: ss => stepForecast29_(ss), done: ss => !ss.getSheetByName(JOURNAL) || (journalHas_(ss, 'J', '$AI$' + J_FIRST + ':$AI') && journalColOk_(ss, JC.forecast) &&
+      journalColOk_(ss, JC.planMine)) },
+  { v: 30, title: '🔁 Усе в «Регулярних»: вид рядка (частинами з комісією 0, розстрочка з вашою комісією, кредит, позика, бюджет на місяць), сума всього, графік до останнього платежу, ' +
+    'ліміти боргів; аркуш «' + DEBTS_SHEET + '» перенесено; у шапці бюджети цього тижня',
+    auto: ss => stepUnify30_(ss), done: ss => !ss.getSheetByName(REG_SHEET) || (regIsX_(ss.getSheetByName(REG_SHEET)) && !ss.getSheetByName(DEBTS_SHEET) &&
+      String(ss.getSheetByName(REG_SHEET).getRange(REG_FIRST, colNum_(RH.debt)).getFormula()) !== '') },
+  { v: 31, title: '📅 Бюджетний місяць від зарплати до зарплати: день зарплати таблиця бере з «Регулярних» сама (питати не треба); зарплата прийшла на кілька днів раніше: теж рахується',
+    auto: ss => stepSalary31_(ss), done: ss => !ss.getSheetByName(JOURNAL) || journalColOk_(ss, JC.bmonth) },
+  { v: 32, title: '🔔 Аркуш «' + NOTIFY_SHEET + '»: усі сповіщення Telegram рядками, «так» / «ні» й умова (скажімо, після імпорту лише якщо є нові операції); ' +
+    '«' + START_SHEET + '» сховано (його читає ШІ)', auto: ss => stepNotify32_(ss), done: ss => !!ss.getSheetByName(NOTIFY_SHEET) },
+  { v: 33, title: '🏦 Чернетки з банку одразу в «моїх» (сумою банку, навіть без категорії); «Комісії й відсотки банку»: витрата, не борг',
+    auto: ss => stepDrafts33_(ss), done: ss => !ss.getSheetByName(JOURNAL) || (journalColOk_(ss, JC.mineIn) && journalColOk_(ss, JC.out) && journalColOk_(ss, 'J')) },
 ];
 /** Остання версія таблиці в цьому коді. */
 function schemaLast_() { return STEPS[STEPS.length - 1].v; }
 const SCHEMA_RETRY_MS = 6 * 3600 * 1000;
 /** Порядок вкладок: робочі зліва, службові (зазвичай сховані) справа. */
-const SHEET_ORDER = [START_SHEET, JOURNAL, REG_SHEET, DASH_SHEET, MOB_SHEET, MONTHS_SHEET, DAYS_SHEET, DICT_SHEET, SETTINGS_SHEET, FOP_SHEET, DEBTS_SHEET,
+const SHEET_ORDER = [JOURNAL, REG_SHEET, DASH_SHEET, MOB_SHEET, NOTIFY_SHEET, START_SHEET, MONTHS_SHEET, DAYS_SHEET, DICT_SHEET, SETTINGS_SHEET, FOP_SHEET,
   MAIN_SHEET, RULES_SHEET, ACC_SHEET, CP_SHEET, BANK_SHEET, HISTORY_SHEET, H_CAT_SHEET, CHECK_SHEET, CH_SHEET, SHADOW_SHEET];
 
 function buildIfMissing_(ss, name, fn, out) { if (!ss.getSheetByName(name)) { fn(ss); out.push('«' + name + '» ✓'); } }
@@ -98,7 +112,6 @@ function stepBank_(ss) {
 
 function stepMain_(ss) {
   const out = [];
-  buildIfMissing_(ss, DEBTS_SHEET, buildDebts_, out);            // «Головне» рахує залишки боргів
   buildIfMissing_(ss, MAIN_SHEET, buildMain_, out);
   buildIfMissing_(ss, FOP_SHEET, buildFop_, out);
   buildIfMissing_(ss, CHECK_SHEET, buildCheck_, out);
@@ -143,7 +156,6 @@ function stepFamily_(ss) {
  */
 function stepModules_(ss) {
   const out = [].concat(settingsUpgrade6_(ss));
-  buildIfMissing_(ss, DEBTS_SHEET, buildDebts_, out);
   if (ss.getSheetByName(SETTINGS_SHEET) && !startHasModules_(ss)) { modBlockBuild_(ss); out.push('перемикачі модулів (' + MOD_WHERE + ')'); }
   if (ss.getSheetByName(MAIN_SHEET) && !mainHasLabel_(ss, 'Грейс: строк')) { buildMain_(ss); out.push('«' + MAIN_SHEET + '»: грейс Mono й борги'); }
   if (PropertiesService.getDocumentProperties().getProperty('prot') !== 'off' && modOn_('backup')) applyProtection_(ss);
@@ -208,8 +220,6 @@ function stepVisible_(ss) {
   const st = ss.getSheetByName(START_SHEET), out = [];
   const nEx = regExamplesAdd_(ss);
   if (nEx) out.push('«' + REG_SHEET + '»: ' + nEx + ' прикладів з «ні» (планів не ставлять)');
-  const debts = ss.getSheetByName(DEBTS_SHEET);
-  if (debts && String(debts.getRange(3, 1).getValue()) === '') { debts.getRange(3, 1).setValue(DEBT_HINT).setFontColor('#1a73e8').setFontWeight('bold'); out.push('«' + DEBTS_SHEET + '»: як додати борг'); }
   const b = modBlock_(ss);
   if (b) {
     const i = MODS.findIndex(m => m.id === 'service'), m = MODS[i], cell = b.sh.getRange(b.first + i, 1);
@@ -279,9 +289,28 @@ function stepQuick15_(ss) {
 }
 
 /** Колонка T журналу вже з поверненнями (перший і останній рядок). */
-function refundFormulaOk_(ss) {
-  const sh = ss.getSheetByName(JOURNAL), f = journalFormulas_().T, col = colNum_(JC.out);
-  return sh.getRange(J_FIRST, col).getFormula() === rowF_(f, J_FIRST) && sh.getRange(J_LAST, col).getFormula() === rowF_(f, J_LAST);
+function refundFormulaOk_(ss) {                                       // T з версії 33 інша (чернетки): ознака повернення
+  return journalHas_(ss, JC.out, 'AND(N(O{r})<0,N(AH{r})>0)');
+}
+
+/** У першому й останньому рядку журналу формула колонки c містить mark ({r}: номер рядка)? Ознака кроку, коли формулу потім змінювали. */
+function journalHas_(ss, c, mark) {
+  const sh = ss.getSheetByName(JOURNAL), col = colNum_(c);
+  return [J_FIRST, J_LAST].every(r => String(sh.getRange(r, col).getFormula()).indexOf(rowF_(mark, r)) >= 0);
+}
+
+/** Версія 33: формули S, T, J (чернетки з банку в «моїх»), «Комісії й відсотки банку» витратою. Ваші записи не змінюються. */
+function stepDrafts33_(ss) {
+  const sh = ss.getSheetByName(JOURNAL), fs = journalFormulas_();
+  [JC.mineIn, JC.out, 'J'].forEach(c => {
+    const rows = [];
+    for (let r = J_FIRST; r <= J_LAST; r++) rows.push([rowF_(fs[c], r)]);
+    setF_(sh.getRange(J_FIRST, colNum_(c), rows.length, 1), rows);
+  });
+  const fee = dictFeeSpend_(ss);
+  return ['Чернетки з банку (без категорії, червоний «↔ переказ», «⏳ в обробці») тепер одразу в «моїх» сумою банку: гроші вже пішли чи прийшли, хоч ще не розібрано. ' +
+    'Статистика категорій, як і раніше, чекає категорію.', fee ? '«Комісії й відсотки банку» тепер тип «Витрати» (група «📦 Інше»), не «Борги».' :
+    '«Комісії й відсотки банку»: тип у «Довіднику» ваш, не змінювали.'];
 }
 
 /** Версія 16: формула «Списання» (T) рахує мінус у витратах як повернення; підказка про суму. Ваші рядки й інші колонки не змінюються. */
@@ -311,8 +340,25 @@ function stepCard24_(ss) {
   setF_(sh.getRange(J_FIRST, colNum_(JC.signedAll), rows.length, 1), rows);
   if (ss.getSheetByName(CHECK_SHEET)) buildCheck_(ss);
   if (ss.getSheetByName(REG_SHEET)) regColors_(ss, true);
-  return ['«На картці» тепер з чернетками з банку: операція без категорії вже змінила залишок картки. «Мої» й статистика, як і раніше, чекають категорію.',
+  return ['«На картці» тепер з чернетками з банку: операція без категорії вже змінила залишок картки. Статистика категорій чекає категорію (у «моїх» чернетки з версії 33 теж одразу).',
     '«' + REG_SHEET + '»: кольори рядків поставлено знову (увімкнені: колір групи, вимкнені сірі).'];
+}
+
+/** Версія 29: колонки K (прогноз) і AI (зміна «моїх» планом), J з прогнозом для планів, кольори. Ваші записи не змінюються. */
+function stepForecast29_(ss) {
+  const sh = ensureSize_(ss.getSheetByName(JOURNAL), J_LAST, colNum_(J_SERVICE_LAST)), fs = journalFormulas_();
+  ['J', JC.forecast, JC.planMine].forEach(c => {
+    const rows = [];
+    for (let r = J_FIRST; r <= J_LAST; r++) rows.push([rowF_(fs[c], r)]);
+    setF_(sh.getRange(J_FIRST, colNum_(c), rows.length, 1), rows);
+  });
+  sh.getRange(J_HEAD, colNum_(JC.planMine)).setValue(J_HEADERS.AI).setFontWeight('bold').setWrap(true);
+  sh.hideColumns(colNum_(JC.planMine));
+  journalForecastLook_(sh);
+  journalColors_(sh);
+  return ['«Мої після операції» тепер і для планів: скільки «моїх» лишиться після кожного майбутнього платежу.',
+    'Нова колонка «Прогноз (для планів)»: ⛔ касовий розрив (картки з лімітом не вистачить), ⚠ близько до ліміту, ▲ платіж уже з ліміту. Такі плани підсвічено.',
+    'Telegram зранку підкаже, що перенести на після найближчого надходження, щоб не піти в розрив.'];
 }
 
 /** Версія 28: формули Q (бюджетний місяць) і J («Мої після операції»), кольори журналу, «Дні», підпис «Налаштувань» B5. Ваші записи не змінюються. */
@@ -428,27 +474,39 @@ function stepReg18_(ss) {
   return ['Оновлено: ' + (out.join('; ') || 'нічого') + '.', 'Рядки 1–3 «' + REG_SHEET + '» тепер шапка; пояснення в примітці на заголовку «Назва».'];
 }
 
-/** «Борги» вже з колонками L…O і блоком лімітів? */
+/** «Борги» вже з колонками L…O і блоком лімітів? (до версії 30) */
 function debtsNew_(ss) {
   const sh = ss.getSheetByName(DEBTS_SHEET);
-  return !!sh && sh.getMaxColumns() >= DEBT_COLS.length && String(sh.getRange(DEBT_HEAD, 12).getValue()) === DEBT_COLS[11] &&
-    String(sh.getRange(DEBT_LIM_HEAD, 1).getValue()) === DEBT_LIM_COLS[0];
+  return !!sh && sh.getMaxColumns() >= DEBT_OLD.cols && String(sh.getRange(DEBT_OLD.head, 12).getValue()) === DEBT_OLD.kindHead &&
+    String(sh.getRange(DEBT_OLD.limHead, 1).getValue()) === DEBT_OLD.limTitle;
 }
 
-/** Версія 17: на «Боргах» колонки L…O (вид, назва в банку, закрито, прогрес) і ліміти (рядки 27–29); шапка журналу K; «Борги» на виду з модулем. Ваші рядки не змінюються. */
+/** Версія 17 (до версії 30 тут додавались колонки «Боргам»): тепер крок 30 переносить «Борги» на «Регулярні» з усіма колонками. */
 function stepParts17_(ss) {
-  const sh = ss.getSheetByName(DEBTS_SHEET), out = [];
-  if (!sh) return ['«' + DEBTS_SHEET + '» з\'являться з модулем «🤝 Борги й розстрочки».'];
-  ensureSize_(sh, DEBT_LIMITS[DEBT_LIMITS.length - 1].row + 2, DEBT_COLS.length);
-  const busy = sh.getRange(DEBT_LIM_HEAD, 1, DEBT_LIMITS[DEBT_LIMITS.length - 1].row - DEBT_LIM_HEAD + 1, DEBT_LIM_COLS.length).getValues()
-    .some(r => r.some(v => v !== '' && v !== null)) && String(sh.getRange(DEBT_LIM_HEAD, 1).getValue()) !== DEBT_LIM_COLS[0];
-  debtsColumns_(ss, sh);
-  out.push('«' + DEBTS_SHEET + '»: колонки «Вид», «Назва в банку», «Закрито», «Прогрес»');
-  if (busy) out.push('⚠️ рядки ' + DEBT_LIM_HEAD + '–' + DEBT_LIMITS[DEBT_LIMITS.length - 1].row + ' на «' + DEBTS_SHEET + '» зайняті вашими даними: блок лімітів не додано (звільніть і запустіть «⬆️ Оновити зараз»)');
-  else { debtsLimits_(sh); out.push('ліміти Mono (рядки ' + DEBT_LIMITS[0].row + '–' + DEBT_LIMITS[DEBT_LIMITS.length - 1].row + ')'); }
-  sheetsVisibility_(ss);
-  if (headerIsNew_(ss)) headerParts_(ss);
-  return ['Оновлено: ' + out.join('; ') + '.', 'Покупки частинами з Mono тепер додаються на «' + DEBTS_SHEET + '» самі з першого платежу: впишіть лише суму покупки (C).'];
+  return ss.getSheetByName(DEBTS_SHEET) ? ['«' + DEBTS_SHEET + '» перейдуть на «' + REG_SHEET + '» (крок 30): вид, назва в банку, «Закрито», ліміти Mono.'] : ['Нічого.'];
+}
+
+/** Версія 31: формула Q (бюджетний місяць), «Дні», підпис «Налаштувань» A5, день зарплати з «Регулярних» у B5 (і D5). Ваші записи не змінюються. */
+function stepSalary31_(ss) {
+  const sh = ss.getSheetByName(JOURNAL), f = journalFormulas_()[JC.bmonth], rows = [];
+  for (let r = J_FIRST; r <= J_LAST; r++) rows.push([rowF_(f, r)]);
+  setF_(sh.getRange(J_FIRST, colNum_(JC.bmonth), rows.length, 1), rows);
+  if (ss.getSheetByName(DAYS_SHEET)) buildDays_(ss);
+  const set = ss.getSheetByName(SETTINGS_SHEET);
+  if (set && /^(Бюджетний місяць|Дохід з цього числа)/.test(String(set.getRange('A5').getValue()))) set.getRange('A5').setValue(SET_BDAY_LABEL);
+  let s = null;
+  if (ss.getSheetByName(REG_SHEET)) { regBdaySync_(ss); s = regSalary_(ss); }
+  return ['Бюджетний місяць тепер від зарплати до зарплати: ' + (s ? 'день зарплати (' + s.day + '-го, «' + s.name + '») узято з «' + REG_SHEET + '», далі він стежитиме сам' :
+    'зарплати на «' + REG_SHEET + '» ще немає, тож лишився день з «Налаштувань» B5; додайте зарплату на «' + REG_SHEET + '» з «так», і день стане сам') + '.',
+    'Зарплата прийшла до ' + REG_EARLY + ' днів раніше (скажімо, у п\'ятницю перед вихідними): новий бюджетний місяць починається з неї, разом з витратами після неї.'];
+}
+
+/** Версія 30: усе в «Регулярних» (37_Debts.gs, regUnify30_); захист з попередженням: нові колонки для вводу. */
+function stepUnify30_(ss) {
+  const out = regUnify30_(ss);
+  try { if (modOn_('backup') && protectionOn_(ss)) applyProtection_(ss); } catch (e) { /* захист не критичний */ }
+  try { sheetsVisibility_(ss); } catch (e) { /* видимість наведе наступне оновлення */ }
+  return out;
 }
 
 /** Блок модулів має рядок для кожного модуля (нові модулі дописуються в кінець). */
@@ -489,7 +547,8 @@ function sheetsVisibility_(ss, all) {
   VISIBLE_SHEETS.forEach(n => sheetShow_(ss, n, true));
   SERVICE_SHEETS.forEach(n => sheetShow_(ss, n, on));
   sheetShow_(ss, FOP_SHEET, on && modOn_('fop'));
-  sheetShow_(ss, DEBTS_SHEET, modOn_('debts'));                        // покупки частинами й ліміти: на виду, поки модуль увімкнено
+  sheetShow_(ss, DEBTS_SHEET, true);                                    // старий аркуш лишився (не вмістився на «Регулярних»): на виду, щоб помітити
+  sheetShow_(ss, DEBTS_ARCHIVE, false);                                 // архів після кроку 30: схований
   sheetShow_(ss, CH_SHEET, false);
   sheetShow_(ss, SHADOW_SHEET, false);                                  // копія журналу для захисту: завжди схована
 }
@@ -558,7 +617,9 @@ function schemaRun_(ss, opt) {
     dp.setProperties({ schema_last: JSON.stringify(rep), mbs_version: TEMPLATE_VERSION });
     if (rep.err) dp.setProperty('schema_fail', JSON.stringify({ t: rep.t, to: schemaLast_(), msg: rep.err }));
     else dp.deleteProperty('schema_fail');
-    if ((ran && hadData) || rep.err) { try { if (tgReady_()) tgSend_(schemaTg_(rep)); } catch (e) { /* звіт і так у «🩺 Стан таблиці» */ } }
+    if ((ran && hadData) || rep.err) {
+      try { if (tgReady_() && !ntSkip_(ss, 'update', { err: !!rep.err })) { tgSend_(schemaTg_(rep)); ntMark_(ss, 'update', '✅ версія ' + rep.to); } } catch (e) { /* звіт і так у «🩺 Стан таблиці» */ }
+    }
     return { ran: ran, rep: rep, lines: schemaReport_(rep) };
   } finally { if (lock) lock.releaseLock(); }
 }

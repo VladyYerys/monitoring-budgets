@@ -160,13 +160,19 @@ function extraReports_(ss) {
   const dp = PropertiesService.getDocumentProperties(), today = todayKey_(ss), w = weekOf_(today), ym = prevYm_(today.slice(0, 7));
   const out = [], start = startKey_(ss);
   if (dp.getProperty('rep_week') !== w.key) {
-    if (w.to >= start) { tgSend_(weeklyText_(ss, today)); out.push('тиждень'); }        // тиждень до старту обліку: без звіту
+    if (w.to >= start) {                                                               // тиждень до старту обліку: без звіту
+      const ops = readJournal_(ss).filter(o => !o.blank && o.key >= w.from && o.key <= w.to && !isPlan_(o.e) && Number(o.m) !== 1).length;
+      const why = ntSkip_(ss, 'week', { weekOps: ops });                                // «🔔 Сповіщення»
+      if (why) ntMark_(ss, 'week', '⏭ ' + why);
+      else { tgSend_(weeklyText_(ss, today)); ntMark_(ss, 'week', '✅ надіслано'); out.push('тиждень'); }
+    }
     dp.setProperty('rep_week', w.key);
   }
   if (dp.getProperty('rep_month') !== ym && ym < start.slice(0, 7)) dp.setProperty('rep_month', ym);
   if (dp.getProperty('rep_month') !== ym) {
     try { monthCloseIfDue_(ss); } catch (e) { /* звіт напише, що рядка ще немає */ }
-    tgSend_(monthText_(ss, ym)); dp.setProperty('rep_month', ym); out.push('місяць');
+    if (ntOn_('month', ss)) { tgSend_(monthText_(ss, ym)); ntMark_(ss, 'month', '✅ надіслано'); out.push('місяць'); } else ntMark_(ss, 'month', '⏭ вимкнено');
+    dp.setProperty('rep_month', ym);
   }
   return out;
 }

@@ -132,23 +132,24 @@ function journalHeader_(ss) {
   j.setFrozenRows(J_HEAD);
 }
 
-/** Колонка K шапки: борги й покупки частинами (модуль «🤝 Борги й розстрочки»); модуль вимкнено: порожньо. */
+/** Колонка K шапки: борги й покупки частинами (модуль «🤝 Борги й розстрочки»; плани типу «Борги», ліміт з «Регулярних»); модуль вимкнено: порожньо. */
 function headerParts_(ss) {
   const j = ss.getSheetByName(JOURNAL);
   if (!j) return false;
   ensureSize_(j, 3, colNum_('K'));
   const k = j.getRange('K1:K3');
   k.clearContent().setBackground(null);
-  if (!modOn_('debts') || !ss.getSheetByName(DEBTS_SHEET)) return false;
-  const R = c => '$' + c + '$' + J_FIRST + ':$' + c + '$' + J_LAST, tag = '"' + DEBT_TAG + '*"', notIn = R(JC.cat) + ',"<>' + DEBT_CAT[DEBT_LENT] + '"';
+  const reg = ss.getSheetByName(REG_SHEET);
+  if (!modOn_('debts') || !reg || !regIsX_(reg)) return false;
+  const R = c => '$' + c + '$' + J_FIRST + ':$' + c + '$' + J_LAST, typ = R(JC.type) + ',"' + T_DEBT + '"';
   const m0 = '(EOMONTH(TODAY(),-1)+1)', m1 = 'EOMONTH(TODAY(),0)', T = x => 'TEXT(' + x + ',"#,##0")';
-  const next = 'MINIFS(' + R(JC.date) + ',' + R(JC.note) + ',' + tag + ',' + R(JC.state) + ',1,' + R(JC.date) + ',">="&TODAY(),' + notIn + ')';
-  const B = c => "'" + DEBTS_SHEET + "'!$" + c + '$' + DEBT_LIMITS[0].row;
+  const next = 'MINIFS(' + R(JC.date) + ',' + R(JC.state) + ',1,' + R(JC.date) + ',">="&TODAY(),' + typ + ')';
+  const B = c => "'" + REG_SHEET + "'!$" + c + '$' + REG_LIM_FIRST, st = 'LEFT(' + B(RL.state) + ')';
   setF_(k, [
-    ['="💳 Борги цього місяця: ще "&' + T('SUMIFS(' + R(JC.plan) + ',' + R(JC.note) + ',' + tag + ',' + R(JC.date) + ',">="&' + m0 + ',' + R(JC.date) + ',"<="&' + m1 + ',' + notIn + ')') + '&" ₴"'],
-    ['=IF(' + next + '=0,"Найближчого платежу немає","Найближчий "&TEXT(' + next + ',"dd.mm")&": "&' + T('SUMIFS(' + R(JC.plan) + ',' + R(JC.note) + ',' + tag + ',' + R(JC.date) + ',' + next + ',' + notIn + ')') + '&" ₴")'],
-    ['=IF(' + B('B') + '="","Ліміт частинами: впишіть на «' + DEBTS_SHEET + '»",IF(LEFT(' + B('F') + ',1)="⚠","⚠️ Ліміт частинами не сходиться з Mono: «' + DEBTS_SHEET + '»",' +
-      '"Ліміт частинами: вільно "&' + T(B('E')) + '&" з "&' + T(B('B')) + '))'],
+    ['="💳 Борги цього місяця: ще "&' + T('SUMIFS(' + R(JC.plan) + ',' + typ + ',' + R(JC.date) + ',">="&' + m0 + ',' + R(JC.date) + ',"<="&' + m1 + ')') + '&" ₴"'],
+    ['=IF(' + next + '=0,"Найближчого платежу немає","Найближчий "&TEXT(' + next + ',"dd.mm")&": "&' + T('SUMIFS(' + R(JC.plan) + ',' + typ + ',' + R(JC.date) + ',' + next + ')') + '&" ₴")'],
+    ['=IF(' + B(RL.max) + '="","Ліміт частинами: впишіть на «' + REG_SHEET + '» (колонка ' + RL.max + ')",IF(' + st + '="⛔","⛔ Ліміт частинами перевищено: «' + REG_SHEET + '», ' + RL.state + REG_LIM_FIRST +
+      '",IF(' + st + '="⚠","⚠️ Ліміт частинами: «' + REG_SHEET + '», ' + RL.state + REG_LIM_FIRST + '","Ліміт частинами: вільно "&' + T(B(RL.free)) + '&" з "&' + T(B(RL.max)) + ')))'],
   ]);
   k.setFontSize(10).setVerticalAlignment('middle').setBackground('#f3e8fd').setFontColor('#202124').setWrap(false);
   try { j.setColumnWidth(colNum_('K'), 300); } catch (e) { /* ignore */ }

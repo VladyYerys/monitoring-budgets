@@ -41,7 +41,7 @@ function onOpen() {
     .addSeparator()
     .addItem('🩺 Стан таблиці', 'tableStatus')
     .addItem('🧩 Модулі', 'modulesNow')
-    .addItem('⚡ Оновити «Швидке підключення»', 'startNow')
+    .addItem('⚡ «Швидке підключення» для ШІ', 'startNow')
     .addSubMenu(ui.createMenu('🛠 Оновлення таблиці')
       .addItem('🔎 Чи вийшла нова версія шаблону', 'versionNow')
       .addItem('📦 Перенести дані зі старої копії', 'migrateFromOld')
@@ -58,7 +58,8 @@ function setupTemplate() {
   try { r = schemaRun_(ss, { allowEmpty: true }); } catch (e) { show_('🚀 Шаблон', ['⚠️ ' + esc_(e.message)]); return; }
   try { const j = ss.getSheetByName(JOURNAL); if (j && ss.setActiveSheet) ss.setActiveSheet(j); } catch (e) { /* ignore */ }
   show_('🚀 Шаблон готовий', r.lines.concat(['Далі: «🚀 Підключення» (картка, Telegram, регулярні, Gemini, модулі); потім пишіть у «' + JOURNAL + '», а дивіться на «' +
-    DASH_SHEET + '» і «' + MOB_SHEET + '». «' + SETTINGS_SHEET + '», «' + CP_SHEET + '» та інші аркуші працюють схованими: показати їх можна модулем «' +
+    DASH_SHEET + '» і «' + MOB_SHEET + '»; які сповіщення Telegram надсилати: «' + NOTIFY_SHEET + '». З ШІ: відкрийте Gemini в таблиці й напишіть «Прочитай аркуш «' +
+    START_SHEET + '» і налаштуй зі мною таблицю» (аркуш схований, його читає ШІ). «' + SETTINGS_SHEET + '», «' + CP_SHEET + '» та інші аркуші працюють схованими: показати їх можна модулем «' +
     modName_('service') + '» (' + MOD_WHERE + ').']));
 }
 

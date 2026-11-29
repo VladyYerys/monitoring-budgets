@@ -17,12 +17,13 @@ function onEdit(e) {
   if (!quietOk_()) return;
   const sh = e.range.getSheet();
   if (sh.getName() === REG_SHEET) {                                  // «Регулярні»: плани оновить mbsTick (regIfDue_)
-    if (e.range.getLastRow() >= REG_FIRST && e.range.getColumn() <= 9) {
+    if (e.range.getLastRow() >= REG_FIRST && (e.range.getColumn() <= REG_IN_N || (e.range.getColumn() >= colNum_(RL.name) && e.range.getColumn() <= colNum_(RL.ok)))) {
       PropertiesService.getDocumentProperties().setProperty('reg_edit', String(Date.now()));
       try { regStyleRows_(sh.getParent(), e.range.getRow(), e.range.getLastRow()); } catch (x) { /* стиль поставить оновлення планів */ }   // «так»/«ні», категорія: колір одразу
     }
     return;
   }
+  if (sh.getName() === NOTIFY_SHEET) { NT_CACHE_ = null; return; }        // «🔔 Сповіщення»: наступне сповіщення прочитає заново
   if (sh.getName() !== JOURNAL) return;
   try { protectEdit_(e); } catch (x) { /* захист не критичний: копія таблиці щоночі */ }    // стерли записане: повертаємо (14_Protect.gs)
   const r0 = e.range.getRow(), r1 = e.range.getLastRow(), c0 = e.range.getColumn(), c1 = e.range.getLastColumn();
@@ -62,11 +63,11 @@ function ensureTickTriggers_(ss) {
   ensureChangeTrigger_(ss);                                         // видалені рядки журналу повертаються (14_Protect.gs)
 }
 
-/** Правка в журналі (A…H): упорядкувати за хвилину. Правка блоку «🧩 Модулі» («Налаштування»): застосувати одразу. «так» у ліміті на «Боргах»: підтвердити. */
+/** Правка в журналі (A…H): упорядкувати за хвилину. Правка блоку «🧩 Модулі» («Налаштування»): застосувати одразу. «так» у ліміті Mono на «Регулярних» (AC): підтвердити. */
 function mbsEdit(e) {
   if (!e || !e.range || !quietOk_()) return;
   if (isModulesEdit_(e.range)) { try { modulesIfChanged_(e.range.getSheet().getParent()); } catch (x) { /* застосує mbsTick */ } return; }
-  if (isDebtLimitEdit_(e.range)) { try { debtLimitConfirm_(e.range.getSheet().getParent()); } catch (x) { /* «так» лишилось: спробуйте ще раз */ } return; }
+  if (isRegLimitEdit_(e.range)) { try { regLimitConfirm_(e.range.getSheet().getParent()); } catch (x) { /* «так» лишилось: спробуйте ще раз */ } return; }
   const name = e.range.getSheet().getName();
   if (name === REG_SHEET && e.range.getLastRow() >= REG_FIRST) { soonPlan_(SORT_SOON_MS); return; }
   if (name !== JOURNAL || e.range.getLastRow() < J_FIRST || e.range.getColumn() > J_INPUT_N) return;
@@ -111,7 +112,6 @@ function mbsTick() {
   }
   try { monthCloseIfDue_(ss); } catch (e) { /* наступного разу */ }
   try { fopIfDue_(ss); } catch (e) { /* плани ФОП: наступного разу */ }
-  try { debtsIfDue_(ss); } catch (e) { /* плани боргів: наступного разу */ }
   try { regIfDue_(ss); } catch (e) { /* регулярні плани: наступного разу */ }
   try { calIfDue_(ss); } catch (e) { /* помилка в cal_err */ }
   try { startIfDue_(ss); } catch (e) { /* чекліст: наступного разу */ }

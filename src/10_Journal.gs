@@ -5,7 +5,7 @@
  * непомітна (вручну), хто, причина з ліміту. Мінус у витратах зменшує витрати категорії й повертає гроші в «мої» (колонка T, версія 16).
  * Формули: I «Тип» (з довідника), J «Мої після операції»; службові L…X приховані.
  * Логіка «моїх грошей» та сама, що в особистій таблиці: гроші місяця = мої надходження бюджетного місяця
- * (дохід з дня B5 іде в наступний місяць) мінус відкладене на погашення ліміту; списання спершу з «моїх»,
+ * (від зарплати до зарплати: дохід з дня зарплати B5 іде в наступний місяць) мінус відкладене на погашення ліміту; списання спершу з «моїх»,
  * що не вмістилось: «з ліміту» (з причиною).
  * Y…AE (приховані) пише скрипт: що прийшло з банку і черговість запису.
  * Порядок рядків (13_Order.gs): майбутнє зверху, жовтий рядок-лінія, порожні рядки для вводу, минуле від нового до старого.
@@ -15,13 +15,14 @@ const J_SUM_HINT = 'сума (додатна; повернення за поку
 
 const J_HEADERS = {
   A: 'Дата', B: 'Сума, ₴', C: 'Категорія', D: 'Коментар', E: 'Статус', F: 'Непомітна (вручну)', G: 'Хто', H: 'Причина (якщо з ліміту)',
-  I: 'Тип', J: 'Мої після операції',
+  I: 'Тип', J: 'Мої після операції', K: 'Прогноз (для планів)',
   L: 'Сума зі знаком (службовий)', M: 'Стан: 0 факт, 1 план, 2 чернетка чи переказ (службовий)', N: 'Сума план (службовий)',
   O: 'Сума факт (службовий)', P: 'Непомітна (службовий)', Q: 'Бюджетний місяць (службовий)', R: 'Мої гроші: вид (службовий)',
   S: 'Мої: внесок (службовий)', T: 'Списання (службовий)', U: 'Мої після операції (службовий)', V: 'З моїх (службовий)',
   W: 'З ліміту (службовий)', X: 'Причина ліміту (службовий)',
   Y: 'Банк: номер операції', Z: 'Банк: опис', AA: 'Банк: сума зі знаком', AB: 'Банк: MCC', AC: 'Банк: час', AD: 'Банк: залишок після операції',
   AE: 'Черговість запису (службовий)', AF: 'Рахунок (порожньо: основна картка)', AG: 'Вид рахунку (службовий)', AH: 'Сума зі знаком, будь-який рахунок (службовий)',
+  AI: 'План: зміна «моїх» (службовий)',
 };
 
 /**
@@ -53,14 +54,36 @@ function journalFixIfDue_(ss) {
 }
 
 /**
- * Бюджетний місяць витрати на дату x (версія 0.5.12). Дохід з дня «Налаштувань» B5 іде в наступний місяць; витрати теж,
- * але лише після того, як цей дохід прийшов: з дати першого такого надходження в журналі цього місяця. Тоді те, що
- * заплатили з зарплати 30-го, рахується в «мої» наступного місяця разом з нею. x: клітинка дати («A{r}», «$A5»).
+ * Бюджетний місяць: від зарплати до зарплати (версія 30; до того з 0.5.12 так само, але день питали). День зарплати («Налаштування» B5)
+ * скрипт бере з «Регулярних» (найбільше щомісячне надходження «мої»), D5: від якої суми надходження вважається зарплатою (половина її).
+ * Дата зарплати місяця дати x: перше надходження «мої» (факт, чернетка чи план) від дня зарплати до кінця місяця; з D5 ще й на 5 днів
+ * раніше (зарплата прийшла раніше, скажімо, у п'ятницю перед вихідними) і лише від суми D5. День понад кінець місяця: останній день.
  */
+function salaryF_(x) {
+  const A = J_RANGE(JC.date), min = 'N(' + SET_REF('bmin') + ')', m = 'DATE(YEAR(' + x + '),MONTH(' + x + '),1)';
+  const day = 'DATE(YEAR(' + x + '),MONTH(' + x + '),MIN(N(' + SET_REF('bday') + '),DAY(EOMONTH(' + x + ',0))))';
+  return 'MINIFS(' + A + ',' + J_RANGE(JC.mineKind) + ',"' + MINE_IN + '",' + A + ',">="&MAX(' + m + ',' + day + '-IF(' + min + '>0,' + REG_EARLY + ',0)),' + A +
+    ',"<="&EOMONTH(' + x + ',0),' + J_RANGE(JC.sum) + ',">="&' + min + ')';
+}
+const REG_EARLY = 5;                                                  // зарплата на стільки днів раніше теж починає новий бюджетний місяць
+
+/** Бюджетний місяць витрати на дату x: з дня, коли прийшла зарплата місяця, уже наступний. x: клітинка дати («A{r}», «$A5»). */
 function budgetMonthF_(x) {
-  const A = J_RANGE(JC.date), m = 'DATE(YEAR(' + x + '),MONTH(' + x + '),1)', bday = SET_REF('bday');
-  const sw = 'MINIFS(' + A + ',' + J_RANGE(JC.mineKind) + ',"' + MINE_IN + '",' + A + ',">="&DATE(YEAR(' + x + '),MONTH(' + x + '),' + bday + '),' + A + ',"<="&EOMONTH(' + x + ',0))';
-  return 'IF(DAY(' + x + ')<' + bday + ',' + m + ',IF(AND(' + sw + '>0,' + x + '>=' + sw + '),EDATE(' + m + ',1),' + m + '))';
+  const m = 'DATE(YEAR(' + x + '),MONTH(' + x + '),1)', sw = salaryF_(x);
+  return 'IF(AND(' + sw + '>0,' + x + '>=' + sw + '),EDATE(' + m + ',1),' + m + ')';
+}
+
+/** Бюджетний місяць надходження «мої» чи відкладення на дату x: з дня зарплати (B5) або з дня, коли зарплата прийшла раніше, уже наступний. */
+function incomeMonthF_(x) {
+  const m = 'DATE(YEAR(' + x + '),MONTH(' + x + '),1)', sw = salaryF_(x);
+  return 'IF(OR(DAY(' + x + ')>=MIN(N(' + SET_REF('bday') + '),DAY(EOMONTH(' + x + ',0))),AND(' + sw + '>0,' + x + '>=' + sw + ')),EDATE(' + m + ',1),' + m + ')';
+}
+
+/** Колонка K «Прогноз (для планів)»: видима, ширша, дрібніший шрифт (рядки 1…3 над нею: шапка боргів). */
+function journalForecastLook_(sh) {
+  sh.getRange(J_HEAD, colNum_(JC.forecast)).setValue(J_HEADERS.K);
+  sh.getRange(J_FIRST, colNum_(JC.forecast), J_LAST - J_FIRST + 1, 1).setFontSize(10).setWrap(false);
+  try { if (sh.getColumnWidth(colNum_(JC.forecast)) < 240) sh.setColumnWidth(colNum_(JC.forecast), 260); } catch (e) { /* ширина не критична */ }
 }
 
 /** Формули рядка {r} (порядок не важливий: Таблиці рахують залежності самі). */
@@ -68,10 +91,25 @@ function journalFormulas_() {
   const dict = (c) => D_RANGE(c);
   const start = 'DATE(YEAR(' + SET_REF('start') + '),MONTH(' + SET_REF('start') + '),1)';
   const inList = (cell, list) => 'OR(' + list.map(t => cell + '="' + t + '"').join(',') + ')';
+  const unknown = 'OR(C{r}="",C{r}="' + CAT_TRANSFER + '")';                // ще не розібрано: без категорії чи червоний «↔ переказ»
+  const R = c => '$' + c + '$' + J_FIRST + ':$' + c + '$' + J_LAST;
+  // картка з лімітом на кінець дня плану за прогнозом «Днів» (L прогноз за планом + G ліміт); дня немає в «Днях»: ""
+  const D = c => "'" + DAYS_SHEET + "'!$" + c + '$' + DAYS_FIRST + ':$' + c + '$' + (DAYS_FIRST + DAYS_ROWS - 1);
+  const gap = 'IFERROR(INDEX(' + D('L') + ',MATCH(A{r},' + D('A') + ',0))+N(INDEX(' + D('G') + ',MATCH(A{r},' + D('A') + ',0))),"")';
   return {
     I: '=IF(C{r}="","",IF(C{r}="' + CAT_TRANSFER + '","↔ уточніть",IFERROR(VLOOKUP(C{r},\'' + DICT_SHEET + '\'!$A$' + D_FIRST + ':$B$' + D_LAST + ',2,FALSE),"⚠ невідома категорія")))',
     // «до старту»: рядок раніше «Старту обліку» з «Налаштувань» (у «мої» не йде), щоб не дивуватись порожнечі (версія 0.5.12)
-    J: '=IF(M{r}>=1,"",IF(U{r}<>"",U{r},IF(AND(Q{r}<>"",N(Q{r})<' + start + '),"' + J_BEFORE + '","")))',
+    // план (версія 0.5.13): «мої» після нього за прогнозом: усі факти цього бюджетного місяця + плани до нього (плани вгорі від ранніх до пізніх)
+    J: '=IF(AND(M{r}=2,Y{r}=""),"",IF(M{r}=1,IF(Q{r}="","",SUMIFS(' + R('S') + ',' + R('Q') + ',Q{r})-SUMIFS(' + R('T') + ',' + R('Q') + ',Q{r})+SUMIFS(' + R('AI') + ',' + R('Q') +
+      ',Q{r},' + R('A') + ',"<"&A{r})+SUMIFS($AI$' + J_FIRST + ':$AI{r},$Q$' + J_FIRST + ':$Q{r},Q{r},$A$' + J_FIRST + ':$A{r},A{r})),' +
+      'IF(U{r}<>"",U{r},IF(AND(Q{r}<>"",N(Q{r})<' + start + '),"' + J_BEFORE + '",""))))',
+    // план списання (версія 0.5.13): ⛔ касовий розрив (картка з лімітом на кінець дня за прогнозом «Днів» нижче нуля), ⚠ нижче межі B8, ▲ понад «мої»
+    K: '=IF(OR(N(AI{r})>=0,R{r}="' + MINE_SET_ASIDE + '"),"",IF(' + gap + '="","",IF(' + gap + '<0,"' + K_GAP + ' розрив: бракує "&TEXT(-' + gap + ',"#,##0")&" ₴",IF(' + gap + '<N(' + SET_REF('margin') +
+      '),"' + K_LOW + ' на картці з лімітом лишиться "&TEXT(' + gap + ',"#,##0")&" ₴",IF(N(J{r})<0,"' + K_LIMIT + ' "&IF(' + SET_REF('card') + '="' + CARD_DEBIT +
+      '","понад «мої» ","з ліміту ")&TEXT(MIN(N{r},-N(J{r})),"#,##0")&" ₴","")))))',
+    // план: як змінить «мої» (+ надходження, - відкладення й витрати з моїх); факти: 0
+    AI: '=IF(N(M{r})<>1,0,IF(R{r}="' + MINE_IN + '",N{r},IF(R{r}="' + MINE_SET_ASIDE + '",-N{r},IF(OR(I{r}="",' + inList('I{r}', TYPES_IN.concat([T_RESERVE])) +
+      ',AG{r}="' + K_FOP + '"),0,-N{r}))))',
     // чернетка з банку (без категорії, червоний переказ, «⏳ в обробці»): гроші вже рухались, тож на картці сума банку (версія 24)
     AH: '=IF(B{r}="","",IF(AND(M{r}=2,Y{r}<>""),N(AA{r}),IF(I{r}="","",IF(I{r}="' + T_RESERVE + '",0,IF(' + inList('I{r}', TYPES_IN) + ',O{r},-O{r})))))',
     AG: '=IF(AF{r}="","' + K_MAIN + '",IFERROR(VLOOKUP(AF{r},\'' + ACC_SHEET + '\'!$A$' + ACC_FIRST + ':$D$' + ACC_LAST + ',4,FALSE)&"","' + K_MAIN + '"))',
@@ -82,11 +120,14 @@ function journalFormulas_() {
     O: '=IF(B{r}="","",IF(M{r}>=1,0,B{r}))',
     P: '=IF(OR(A{r}="",B{r}=""),"",IF(F{r}<>"",F{r},IFERROR(INDEX(' + dict('D') + ',MATCH(C{r},' + dict('A') + ',0))&"","")))',
     R: '=IF(C{r}="","",IFERROR(INDEX(' + dict('E') + ',MATCH(C{r},' + dict('A') + ',0))&"",""))',
-    Q: '=IF(OR(A{r}="",B{r}=""),"",IF(OR(R{r}="' + MINE_IN + '",R{r}="' + MINE_SET_ASIDE + '"),IF(DAY(A{r})>=' + SET_REF('bday') +
-      ',EDATE(DATE(YEAR(A{r}),MONTH(A{r}),1),1),DATE(YEAR(A{r}),MONTH(A{r}),1)),' + budgetMonthF_('A{r}') + '))',
-    S: '=IF(OR(Q{r}="",N(Q{r})<' + start + ',AG{r}="' + K_FOP + '"),0,IF(R{r}="' + MINE_IN + '",O{r},IF(R{r}="' + MINE_SET_ASIDE + '",-O{r},0)))',
-    // списання з «моїх»: витрата (зі знаком мінус для рахунку) або повернення за покупку (мінус у витратах: від'ємне списання, гроші назад)
-    T: '=IF(OR(Q{r}="",N(Q{r})<' + start + ',AG{r}="' + K_FOP + '"),0,IF(OR(N(AH{r})<0,AND(N(O{r})<0,N(AH{r})>0)),O{r},0))',
+    Q: '=IF(OR(A{r}="",B{r}=""),"",IF(OR(R{r}="' + MINE_IN + '",R{r}="' + MINE_SET_ASIDE + '"),' + incomeMonthF_('A{r}') + ',' + budgetMonthF_('A{r}') + '))',
+    // надходження в «мої»; чернетка з банку (версія 33): гроші вже прийшли, тож рахується сумою банку (без категорії чи «↔ переказ»: надходження в «мої»)
+    S: '=IF(OR(Q{r}="",N(Q{r})<' + start + ',AG{r}="' + K_FOP + '"),0,IF(AND(M{r}=2,Y{r}<>""),IF(OR(R{r}="' + MINE_IN + '",R{r}="' + MINE_SET_ASIDE + '",AND(' + unknown +
+      ',N(AA{r})>0)),N(AA{r}),0),IF(R{r}="' + MINE_IN + '",O{r},IF(R{r}="' + MINE_SET_ASIDE + '",-O{r},0))))',
+    // списання з «моїх»: витрата (зі знаком мінус для рахунку) або повернення за покупку (мінус у витратах: від'ємне списання, гроші назад);
+    // чернетка з банку (версія 33): сумою банку, без категорії чи «↔ переказ» теж (гроші вже пішли, хоч ще не розібрано)
+    T: '=IF(OR(Q{r}="",N(Q{r})<' + start + ',AG{r}="' + K_FOP + '"),0,IF(AND(M{r}=2,Y{r}<>""),IF(AND(R{r}<>"' + MINE_SET_ASIDE + '",OR(' + unknown + ',' + inList('I{r}', TYPES_OUT) +
+      '),OR(N(AA{r})<0,NOT(' + unknown + '))),-N(AA{r}),0),IF(OR(N(AH{r})<0,AND(N(O{r})<0,N(AH{r})>0)),O{r},0)))',
     U: '=IF(OR(Q{r}="",N(Q{r})<' + start + '),"",SUMIFS($S$' + J_FIRST + ':$S$' + J_LAST + ',$Q$' + J_FIRST + ':$Q$' + J_LAST + ',Q{r},$A$' + J_FIRST +
       ':$A$' + J_LAST + ',"<"&A{r})-SUMIFS($T$' + J_FIRST + ':$T$' + J_LAST + ',$Q$' + J_FIRST + ':$Q$' + J_LAST + ',Q{r},$A$' + J_FIRST + ':$A$' + J_LAST +
       ',"<"&A{r})+SUMIFS($S{r}:$S$' + J_LAST + ',$Q{r}:$Q$' + J_LAST + ',Q{r},$A{r}:$A$' + J_LAST + ',A{r})-SUMIFS($T{r}:$T$' + J_LAST + ',$Q{r}:$Q$' + J_LAST +
@@ -124,6 +165,7 @@ function buildJournal_(ss) {
   sh.getRange('A' + J_FIRST + ':A' + J_LAST).setNumberFormat('dd.mm.yyyy');
   sh.getRange('B' + J_FIRST + ':B' + J_LAST).setNumberFormat('#,##0.00');
   sh.getRange('J' + J_FIRST + ':J' + J_LAST).setNumberFormat('#,##0');
+  journalForecastLook_(sh);
   sh.getRange(JC.bankId + J_FIRST + ':' + JC.order + J_LAST).setNumberFormat('@');
   sh.getRange(JC.bankAmt + J_FIRST + ':' + JC.bankAmt + J_LAST).setNumberFormat('#,##0.00');
   sh.getRange(JC.bankBal + J_FIRST + ':' + JC.bankBal + J_LAST).setNumberFormat('#,##0.00');
@@ -139,7 +181,14 @@ function buildJournal_(ss) {
  * регіоном (в українському між аргументами «;»).
  */
 const J_BEFORE = 'до старту';
+const K_GAP = '⛔', K_LOW = '⚠', K_LIMIT = '▲';
 const J_CF = [
+  // плани з прогнозом (версія 0.5.13): ці правила раніше за синій «план», щоб їх було видно
+  { f: '=LEFT($K5)="' + K_GAP + '"', bg: '#f8cfcb', fc: '#a50e0e', cols: 'A:K' },
+  { f: '=LEFT($K5)="' + K_LOW + '"', bg: '#ffe7a3', fc: '#5c4400', cols: 'B:C' },
+  { f: '=LEFT($K5)="' + K_LIMIT + '"', bg: '#fde3cf', fc: '#8a3d00', cols: 'B:C' },
+  { f: '=LEFT($K5)="' + K_LOW + '"', fc: '#7a5c00', cols: 'K:K' },
+  { f: '=LEFT($K5)="' + K_LIMIT + '"', fc: '#b5490a', cols: 'K:K' },
   { f: '=($B5<>"")*(($C5="' + CAT_TRANSFER + '")+($C5=""))*($E5<>"' + STATUS_DRAFT + '")', bg: '#f8cfcb', fc: '#a50e0e', cols: 'A:H' },
   { f: '=($A5="")*(N($A4)>TODAY())', bg: '#fbbc04', cols: 'A:H' },
   { f: '=$E5="' + STATUS_DRAFT + '"', bg: '#fff4c2', cols: 'A:H' },
@@ -177,7 +226,7 @@ function readJournal_(ss) {
   const empty = x => x === '' || x === null || x === undefined;
   return v.map((r, i) => ({
     row: J_FIRST + i, key: dateKey_(r[0], tz), a: r[0], b: r[1], c: String(r[2] === null ? '' : r[2]), d: String(r[3] || ''), e: String(r[4] || ''),
-    f: String(r[5] || ''), g: String(r[6] || ''), h: String(r[7] || ''), i: String(r[8] || ''),
+    f: String(r[5] || ''), g: String(r[6] || ''), h: String(r[7] || ''), i: String(r[8] || ''), j: r[9], k: String(r[10] || ''), ai: r[34],
     l: r[11], m: r[12], o: r[14], p: String(r[15] || ''), q: r[16], r: String(r[17] || ''), t: r[19], v: r[21], w: r[22], x: String(r[23] || ''),
     bank: r.slice(24, 24 + BANK_N), ord: r[30], acct: String(r[31] || ''), kind: r[31] ? kinds[String(r[31])] || K_MAIN : K_MAIN, all: r[33],
     blank: r.slice(0, J_INPUT_N).every(empty),

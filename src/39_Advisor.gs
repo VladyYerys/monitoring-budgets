@@ -144,9 +144,9 @@ function advMapLines_(ss) {
     '- «' + JOURNAL + '»: кожна операція рядком: A дата, B сума (додатна; мінус: повернення за покупку, зменшує витрати категорії), C категорія, D коментар, E статус (' + STATUS_FACT + ', ' + STATUS_PLAN + ', ' + STATUS_DRAFT + '), ' +
       'F непомітна вручну, G хто' + (modOn_('credit') ? ', H причина, якщо з ліміту' : '') + '. Чернетки з банку підтверджують тут.',
     '- «' + DICT_SHEET + '»: категорії (A), групи (C), непомітні (D), F план на місяць (бюджет категорії)' + (familyMode_(ss) ? ', G чий бюджет' : '') + '.',
-    '- «' + REG_SHEET + '»: повторювані платежі й доходи (назва, категорія, сума, день, як часто, увімкнено). З них самі стають плани в журналі.',
-    '- «' + SETTINGS_SHEET + '»: B5 з якого числа дохід іде в наступний місяць, B6 орієнтир погашення ліміту, рядки 27–32 «Мої правила».'];
-  if (modOn_('debts')) out.push('- «' + DEBTS_SHEET + '»: борг чи розстрочка рядком: назва, напрям, сума, платіж на місяць, день.');
+    '- «' + REG_SHEET + '»: повторювані платежі й доходи (назва, категорія, сума, день, як часто, увімкнено). З них самі стають плани в журналі. ' +
+      'K «Вид»: борги, кредити, розстрочки (L сума всього, M комісія за платіж), покупки частинами (комісія 0), бюджет на місяць; праворуч (з колонки ' + RL.name + ') ліміти боргів.',
+    '- «' + SETTINGS_SHEET + '»: B5 день зарплати (сам з «' + REG_SHEET + '»: бюджетний місяць від зарплати до зарплати), B6 орієнтир погашення ліміту, рядки 27–32 «Мої правила».'];
   if (modOn_('fop')) out.push('- «' + FOP_SHEET + '»: група, ставки, ліміти, дохід ФОП і податки.');
   out.push('- Аркуші «' + DICT_SHEET + '», «' + SETTINGS_SHEET + '» та інші службові сховані: показати можна модулем «' + modName_('service') + '» (' + MOD_WHERE + ').', '');
   return out;
@@ -171,6 +171,25 @@ const advDate_ = k => k.slice(8, 10) + '.' + k.slice(5, 7) + '.' + k.slice(0, 4)
 function advNoDigits_(s) { return String(s || '').replace(/\d{6,}/g, '…').slice(0, 40); }
 
 /** Чиста функція над прочитаними даними: текст знімка (Markdown-заголовки «#»/«##»). */
+/** Розділ знімка (версія 0.5.13): касовий розрив і «з ліміту» за планом, з тим, що перенести. Немає ризику: розділу немає. */
+function gapSnapshot_(rows, today, D, credit, tz) {
+  const out = [], lim = planLimitAlert_(rows, today, credit), low = D('Найнижча точка за планом'), lowD = D('Дата найнижчої точки');
+  const limit = credit ? Number(D('Кредитний ліміт') || 0) : 0, margin = Number(D('Межа «близько до ліміту»') || 0);
+  const avail = low === null ? null : Number(low) + limit;
+  if (!lim && (avail === null || avail >= margin)) return out;
+  out.push('## Касовий розрив і «з ліміту» за планом');
+  if (lim) out.push('- ' + lim.replace(/<\/?b>/g, '').replace(/₴/g, 'грн'));
+  if (avail !== null && avail < margin) {
+    const lowKey = lowD ? dateKey_(lowD, tz) : today, need = margin - avail, g = gapMoves_(rows, today, lowKey, need);
+    out.push('- Найнижча точка за планом ' + advDate_(lowKey) + ': картка з лімітом ' + advMoney_(avail) + (avail < 0 ? ' (касовий розрив)' : '') + ', межа ' + advMoney_(margin) + '.');
+    out.push('- Щоб не піти в розрив, можна перенести' + (g.next ? ' на після ' + advDate_(g.next.key) + ' (надходження ' + advMoney_(g.next.b) + ')' : '') + ': ' +
+      (g.moves.length ? g.moves.map(o => advDate_(o.key) + ' «' + planName_(o) + '» ' + advMoney_(o.b)).join('; ') + (g.sum >= need ? '.' : ' (разом ' + advMoney_(g.sum) + ' з ' + advMoney_(need) + ', замало).')
+        : 'нічого (лише борги, розстрочки й податки).'));
+  }
+  out.push('');
+  return out;
+}
+
 function snapshotText_(ss, opt) {
   opt = opt || {};
   const tz = ss.getSpreadsheetTimeZone(), today = opt.today || todayKey_(ss), level = opt.level || advLevel_(ss), lv = ADV_LEVELS.indexOf(level);
@@ -184,7 +203,7 @@ function snapshotText_(ss, opt) {
     'Навичка: версія ' + ADV_SKILL.v + '. Якщо твоя навичка старіша, один раз підкажи оновити її: «🚀 Підключення», крок 4.', '');
   out.push('## Як читати',
     '- «Мої гроші»: надходження бюджетного місяця (зарплата тощо) мінус відкладене на погашення мінус уже витрачене.' + (credit ? ' Кредитний ліміт до них не входить.' : ''),
-    '- Бюджетний місяць: дохід з ' + bday + '-го числа йде в бюджет наступного місяця.',
+    '- Бюджетний місяць: від зарплати до зарплати. Зарплата ' + bday + '-го (чи до ' + REG_EARLY + ' днів раніше, якщо прийшла раніше) і все після неї йде в бюджет наступного місяця.',
     '- Факт: що вже сталося. План: майбутній платіж чи надходження. Чернетка: операція з банку, ще не підтверджена (у підсумки не входить).',
     '- «Непомітні»: дрібні витрати за звичкою (кава, доставка, таксі, підписки, дрібні покупки, комісії).',
     credit ? '- Кредитний ліміт: гроші банку. «З ліміту»: витрачено понад «мої». Грейс Mono: борг місяця без відсотків до кінця наступного місяця, якщо внести до строку; перекриття переказами з ліміту коштує комісію.' : '',
@@ -252,10 +271,12 @@ function snapshotText_(ss, opt) {
     });
   } else {
     plans.slice(0, 80).forEach(o => out.push('- ' + advDate_(o.key) + ' · ' + (o.c || 'без категорії') + ' · ' + advMoney_(o.b) + (TYPES_IN.indexOf(o.i) >= 0 ? ' (надходження)' : '') +
-      (o.g ? ' · ' + o.g : '') + (o.d.indexOf(FOP_TAG) === 0 || o.d.indexOf(DEBT_TAG) === 0 ? ' · ' + o.d : o.d.indexOf(REG_TAG) === 0 ? ' · регулярний' : '')));
+      (o.g ? ' · ' + o.g : '') + (o.d.indexOf(FOP_TAG) === 0 || o.d.indexOf(DEBT_TAG) === 0 ? ' · ' + o.d : o.d.indexOf(REG_TAG) === 0 ? ' · регулярний' : '') +
+      (typeof o.j === 'number' ? ' · «мої» після: ' + advMoney_(o.j) : '') + (o.k ? ' · ' + o.k.replace(/₴/g, 'грн') : '')));
     if (plans.length > 80) out.push('- … ще ' + (plans.length - 80));
   }
   out.push('');
+  gapSnapshot_(rows, today, D, credit, tz).forEach(l => out.push(l));
   // підписки
   const from3 = prevYm_(prevYm_(ym0)) + '-01', subs = rows.filter(o => o.c === 'Підписки' && o.key >= from3 && o.key <= today && Number(o.m) === 0 && !isPlan_(o.e) && o.e !== STATUS_DRAFT);
   if (subs.length) {
@@ -268,12 +289,14 @@ function snapshotText_(ss, opt) {
     out.push('');
   }
   // борги
-  if (modOn_('debts')) {
-    const ds = debtsList_(ss);
-    if (ds.length) {
+  if (ss.getSheetByName(REG_SHEET)) {
+    const calc = regCalc_(ss, rows, today), ds = regDebts_(ss, calc).filter(d => !d.closed && d.left !== 0), lims = regLimits_(ss, calc).filter(l => l.max !== null);
+    if (ds.length || lims.length) {
       out.push('## Борги й розстрочки');
-      ds.forEach(d => out.push('- ' + d.name + ' (' + d.dir + '): залишок ' + advMoney_(d.left === null ? d.total - d.paid : d.left) + ' з ' + advMoney_(d.total) +
-        (d.monthly > 0 ? ', платіж ' + advMoney_(d.monthly) + ' на місяць, ' + d.day + '-го' : '') + (d.who ? ' · ' + d.who : '')));
+      ds.forEach(d => out.push('- ' + d.name + ' (' + d.kind + '): ' + (d.left === null ? 'суму всього не вписано' : 'залишок ' + advMoney_(d.left) + ' з ' + advMoney_(d.total)) +
+        (d.monthly > 0 ? ', платіж ' + advMoney_(d.monthly + d.fee) + (d.fee ? ' (з них комісія ' + advMoney_(d.fee) + ')' : '') + ', ' + d.day + '-го' : '') +
+        (d.count ? ', ще ' + d.count + ' ' + regPays_(d.count) + (d.last ? ', останній ' + d.last : '') : '') + (d.who ? ' · ' + d.who : '')));
+      lims.forEach(l => out.push('- Ліміт «' + l.name + '»: зайнято ' + advMoney_(l.used) + ' з ' + advMoney_(l.max) + (l.over ? ' ⛔ понад' : l.near ? ' ⚠ близько' : '')));
       out.push('');
     }
   }

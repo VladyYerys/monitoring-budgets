@@ -19,8 +19,8 @@ function toggle(env, id, v) {
 }
 const titles = sh => (sh.charts || []).map(ch => ch.opts.title);
 const by = (sh, s) => sh.charts.find(ch => ch.opts.title.indexOf(s) >= 0);
-const SERVICE = ['Місяці', 'Дні', 'Довідник', 'Налаштування', 'Головне', 'Правила', 'Рахунки', 'Залишки банку', 'Банк', 'Історія місяців', 'Історія категорій', 'Перевірка'];
-const VISIBLE = ['⚡ Швидке підключення', 'Журнал', 'Регулярні', 'Charts', 'charts_mob'];
+const SERVICE = ['⚡ Швидке підключення', 'Місяці', 'Дні', 'Довідник', 'Налаштування', 'Головне', 'Правила', 'Рахунки', 'Залишки банку', 'Банк', 'Історія місяців', 'Історія категорій', 'Перевірка'];
+const VISIBLE = ['Журнал', 'Регулярні', 'Charts', 'charts_mob', '🔔 Сповіщення'];
 
 t('«Дані графіків»: hidden; key figures by name; categories, «що зросло», groups, types, 60 days, pace, forecast, holes with limits from «Charts», reasons', () => {
   const env = setup(), c = env.ctx, d = env.ss.getSheetByName('Дані графіків');
@@ -133,7 +133,7 @@ t('credit module off → no limit tiles, charts or reasons (8 + 6 charts); on �
   assert.strictEqual(sh.getMaxRows(), 221);
 });
 
-t('module «🗂 Усі аркуші»: off by default (only ⚡ Швидке підключення, Журнал, Регулярні, Charts, charts_mob on view; the rest works hidden), on → all shown (ФОП and Борги only with their modules), off → hidden', () => {
+t('module «🗂 Усі аркуші»: off by default (only Журнал, Регулярні, Charts, charts_mob, 🔔 Сповіщення on view; ⚡ Швидке підключення hidden for the AI; the rest works hidden), on → all shown (ФОП only with its module; no «Борги» sheet: debts live on «Регулярні»), off → hidden', () => {
   const env = setup();
   const hidden = () => SERVICE.map(s => env.ss.getSheetByName(s).isSheetHidden());
   const shown = () => env.ss.getSheets().filter(s => !s.isSheetHidden()).map(s => s.getName());
@@ -144,7 +144,7 @@ t('module «🗂 Усі аркуші»: off by default (only ⚡ Швидке п
   toggle(env, 'service', 'так');
   assert.ok(hidden().every(x => !x));
   assert.strictEqual(env.ss.getSheetByName('ФОП').isSheetHidden(), false, 'ФОП: модуль увімкнено');
-  assert.strictEqual(env.ss.getSheetByName('Борги').isSheetHidden(), true, 'Борги: модуль вимкнено');
+  assert.strictEqual(env.ss.getSheetByName('Борги'), null, 'аркуша «Борги» немає (версія 30)');
   assert.strictEqual(env.ss.getSheetByName('Дані графіків').isSheetHidden(), true);
   toggle(env, 'service', 'ні');
   assert.ok(hidden().every(Boolean));

@@ -15,12 +15,12 @@ const allFormulas = env => env.ss.getSheets().flatMap(sh => Array.from(sh.cells.
 t('all sheets, the empty starter sheet removed, marked as template, success dialog', () => {
   const env = built();
   assert.strictEqual(JSON.stringify(env.ss.getSheets().map(s => s.getName())), JSON.stringify(
-    ['⚡ Швидке підключення', 'Журнал', 'Регулярні', 'Charts', 'charts_mob', 'Місяці', 'Дні', 'Довідник', 'Налаштування', 'ФОП', 'Борги', 'Головне', 'Правила', 'Рахунки', 'Залишки банку',
-      'Банк', 'Історія місяців', 'Історія категорій', 'Перевірка', 'Дані графіків', '🛡 Захист журналу']));
+    ['Журнал', 'Регулярні', 'Charts', 'charts_mob', '🔔 Сповіщення', '⚡ Швидке підключення', 'Місяці', 'Дні', 'Довідник', 'Налаштування', 'ФОП', 'Головне', 'Правила', 'Рахунки',
+      'Залишки банку', 'Банк', 'Історія місяців', 'Історія категорій', 'Перевірка', 'Дані графіків', '🛡 Захист журналу']));
   const hidden = env.ss.getSheets().filter(s => s.isSheetHidden()).map(s => s.getName());
   const shown = env.ss.getSheets().filter(s => !s.isSheetHidden()).map(s => s.getName());
-  assert.strictEqual(JSON.stringify(shown), JSON.stringify(['⚡ Швидке підключення', 'Журнал', 'Регулярні', 'Charts', 'charts_mob']), 'на виду лише п\'ять вкладок: ' + shown);
-  assert.strictEqual(hidden.length, 16);
+  assert.strictEqual(JSON.stringify(shown), JSON.stringify(['Журнал', 'Регулярні', 'Charts', 'charts_mob', '🔔 Сповіщення']), 'на виду лише п\'ять вкладок: ' + shown);
+  assert.strictEqual(hidden.length, 16, '«⚡ Швидке підключення» схований (його читає ШІ), «Борги» більше немає');
   assert.ok(env.triggers.some(x => x.getHandlerFunction() === 'mbsChange' && x.spec.onChange), 'розклад «видалені рядки назад»');
   assert.strictEqual(env.docProps.getProperty('mbs'), 'monitoring-budgets-template');
   assert.strictEqual(env.docProps.getProperty('schema_v'), String(env.ctx.schemaLast_()));
@@ -32,14 +32,15 @@ t('all sheets, the empty starter sheet removed, marked as template, success dial
 t('journal: headers, formulas in every row 5…3004, lists for status / category / hole / reason, service columns hidden', () => {
   const env = built(), j = env.ss.getSheetByName('Журнал');
   assert.strictEqual(JSON.stringify(j.getRange('A4:J4').getValues()[0].slice(0, 5)), JSON.stringify(['Дата', 'Сума, ₴', 'Категорія', 'Коментар', 'Статус']));
-  ['I', 'J', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X'].forEach(c => {
+  ['I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'AI'].forEach(c => {
     assert.ok(j.getRange(c + '5').getFormula().indexOf('5') > 0, c);
     assert.ok(j.getRange(c + '3004').getFormula().indexOf('3004') > 0, c + '3004');
     assert.strictEqual(j.cell(3005, env.colNum(c)).f, '', c + '3005');
   });
   assert.ok(/'Довідник'!\$A\$5:\$B\$84/.test(j.getRange('I5').getFormula()));
   assert.strictEqual(JSON.stringify(j.getRange('E5').getDataValidation().getCriteriaValues()[0]), JSON.stringify(['✅ факт', '🏦 чернетка', 'план', '🔁 план регулярний']));
-  assert.ok(j.hidden.some(h => h[0] === 12 && h[1] === 23));                        // L…AH
+  assert.ok(j.hidden.some(h => h[0] === 12 && h[1] === 24));                        // L…AI
+  assert.strictEqual(j.getRange('K4').getValue(), 'Прогноз (для планів)');
   assert.strictEqual(j.getRange('Y4').getValue(), 'Банк: номер операції');
   assert.strictEqual(j.getRange('AE4').getValue(), 'Черговість запису (службовий)');
   assert.ok(j.cf.length >= 5 && j.cf.every(r => !r.spec.formula || !/,/.test(r.spec.formula.replace(/"[^"]*"/g, ''))), 'кольори без ком: працюють у будь-якому регіоні');

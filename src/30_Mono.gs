@@ -371,7 +371,7 @@ function periodEnd_(ss, job, err) {
   const last = { t: new Date().toISOString(), ok: !err, err: String(err || '').slice(0, 200), name: job.name, months: job.months, fromKey: job.fromKey,
     done: job.done, total: job.total, rep: job.rep };
   up.setProperty('period_last', JSON.stringify(last));
-  if (job.total > 1 && tgReady_()) { try { tgSend_(periodText_(last)); } catch (e) { /* підсумок є в «Стані таблиці» */ } }
+  if (job.total > 1 && tgReady_() && ntOn_('period', ss)) { try { tgSend_(periodText_(last)); ntMark_(ss, 'period', '✅ надіслано'); } catch (e) { /* підсумок є в «Стані таблиці» */ } }
   return last;
 }
 
@@ -505,13 +505,20 @@ function runImport_(attempt) {
   if (!err) {
     beat_('import', true);
     removeTriggers_(TRG.impRetry); dp.deleteProperty('imp_retry');
-    if (tgReady_()) { try { tgSend_(importText_(ss, r, { at: at, attempt: attempt })); rec.tg = 'ok'; } catch (e) { rec.tg = String(e && e.message || e).slice(0, 120); } }
+    if (tgReady_()) {
+      const why = ntSkip_(ss, 'import', { ops: (r.newOps || []).length + (r.partsNew || []).length + (r.partsClosed || []).length + (r.errors || []).length + (r.lost || 0) + (r.changed || 0) });
+      if (why) { rec.tg = 'skip'; ntMark_(ss, 'import', '⏭ ' + at + ': ' + why); }                 // «🔔 Сповіщення»: скажімо, нових операцій немає
+      else { try { tgSend_(importText_(ss, r, { at: at, attempt: attempt })); rec.tg = 'ok'; ntMark_(ss, 'import', '✅ ' + at); } catch (e) { rec.tg = String(e && e.message || e).slice(0, 120); } }
+    }
     impHist_(rec);
     return r;
   }
   beat_('import', false, err);
-  if (tgReady_()) {
+  const whyFail = tgReady_() ? ntSkip_(ss, 'importFail', { final: !wait }) : '';
+  if (whyFail) ntMark_(ss, 'importFail', '⏭ ' + at + ': ' + whyFail);
+  if (tgReady_() && !whyFail) {
     try {
+      ntMark_(ss, 'importFail', '✅ ' + at + ': ' + err.slice(0, 80));
       tgSend_('⚠️ <b>Імпорт з банку не вдався</b> · ' + at + (attempt ? ' (спроба ' + (attempt + 1) + ')' : '') + '\nПричина: ' + esc_(err) + '\n' +
         (wait ? '🔁 Повторю сам за ' + wait + ' хв.' : '❗ Повтори теж не вдались. Запустіть вручну: «🏦 Імпорт з банку зараз».'));
       rec.tg = 'ok';
@@ -590,7 +597,7 @@ function accReport_(acc, items, res, dateOf, today) {
     other: p.stats.other, updated: p.stats.resized, redated: p.stats.redated, changed: p.stats.changed, seen: items.length, vanished: p.vanish.length, accounts: [acc.name],
     pairs: p.stats.own || 0, plans: p.stats.plans || 0, learned: p.stats.learned || 0, facts: p.stats.facts || 0, refunds: p.stats.refunds || 0, skipped: p.stats.skipped || 0,
     parts: p.stats.parts || 0, partsNew: (res.debts || {}).added || [], partsClosed: (res.debts || {}).closed || [] });
-  if ((res.debts || {}).full) r.notes.push('на «' + DEBTS_SHEET + '» немає вільних рядків для нової покупки частинами');
+  if ((res.debts || {}).full) r.notes.push('на «' + REG_SHEET + '» немає вільних рядків для нової покупки частинами');
   const op = (d, cat) => ({ key: d.key, time: String(d.bank[4] || '').slice(11, 16), amt: Number(d.bank[2]) || 0, cat: cat || '', desc: String(d.bank[1] || ''), acc: acc.name });
   r.newOps = p.drafts.slice(0, res.written).map(d => op(d, d.c)).concat((p.takes || []).map(t => op(t, t.c)));
   items.forEach(it => { if (dateOf(it) !== today) return; const a = Number(it.amount) / 100; r.todayOps.n++;
@@ -741,17 +748,16 @@ function importReport_(r) {
       (r.uncategorized ? ', без категорії: <b>' + r.uncategorized + '</b>' : '') + '.',
     'Ваших рядків знайдено у виписці (без дубля): <b>' + r.matched + '</b>.' + (r.other ? ' Уже були з іншого джерела: <b>' + r.other + '</b>.' : '')];
   if (r.facts) lines.push('Одразу «✅ факт» (категорію визначено): <b>' + r.facts + '</b>. Вимкнути: «' + SETTINGS_SHEET + '», B35.');
-  if (r.plans) lines.push('Закрито планів («Регулярні», «Борги»): <b>' + r.plans + '</b>: рядок плану став операцією з банку.');
+  if (r.plans) lines.push('Закрито планів («Регулярні»): <b>' + r.plans + '</b>: рядок плану став операцією з банку.');
   if (r.pairs) lines.push('Між своїми рахунками (пара сум на двох рахунках): <b>' + r.pairs + '</b>.');
   if (r.learned) lines.push('Категорія за історією (≥ 3 рази й ≥ 80 % однаково): <b>' + r.learned + '</b>.');
   if (r.refunds) lines.push('↩ Повернень за покупки: <b>' + r.refunds + '</b>: мінусом у категорії покупки (витрати категорії зменшились).');
   if (r.recat) lines.push('🏷 Старі чернетки отримали категорію за правилами: <b>' + r.recat + '</b>.');
   if (r.rate) lines.push('💳 Комісія за переказ з ліміту за видом картки: <b>' + String(Math.round(r.rate * 1000) / 10).replace('.', ',') + ' %</b> («Налаштування», B10).');
-  if (r.parts) lines.push('💳 Платежів частинами й за розстрочками: <b>' + r.parts + '</b>' + (modOn_('debts') ? ' (рахуються в «Сплачено» на «' + DEBTS_SHEET + '»).' :
-    '. Щоб вести покупки частинами, залишки й ліміт: модуль «🤝 Борги й розстрочки» (меню «🧩 Модулі»).'));
-  if ((r.partsNew || []).length) lines.push('💳 Нова покупка частинами на «' + DEBTS_SHEET + '»: <b>' + esc_(r.partsNew.join(', ')) +
-    '</b>. Впишіть суму покупки в колонку C: тоді будуть плани платежів, прогрес і ліміт.');
-  if ((r.partsClosed || []).length) lines.push('✓ Повністю погашено: <b>' + esc_(r.partsClosed.join(', ')) + '</b> (на «' + DEBTS_SHEET + '» «Закрито»).');
+  if (r.parts) lines.push('💳 Платежів частинами й за розстрочками: <b>' + r.parts + '</b> (рахуються в «Сплачено» на «' + REG_SHEET + '», колонка ' + RC.paid + ').');
+  if ((r.partsNew || []).length) lines.push('💳 Нова покупка частинами на «' + REG_SHEET + '»: <b>' + esc_(r.partsNew.join(', ')) +
+    '</b>. Впишіть суму покупки в «Суму всього» (колонка ' + RC.total + '): тоді будуть плани до останнього платежу, графік, прогрес і ліміт.');
+  if ((r.partsClosed || []).length) lines.push('✓ Повністю погашено: <b>' + esc_(r.partsClosed.join(', ')) + '</b> (на «' + REG_SHEET + '» «Закрито»).');
   r.notes.forEach(n => lines.push('ℹ️ ' + esc_(n) + '.'));
   (r.errors || []).forEach(n => lines.push('⚠️ ' + esc_(n)));
   if (r.fees) lines.push('Комісій окремими рядками «' + CAT_FEE + '»: ' + r.fees + '.');
@@ -790,7 +796,7 @@ function importText_(ss, r, meta) {
   if (r.facts) lines.push('✅ Одразу факт: ' + r.facts);
   if (r.plans) lines.push('✓ Закрито планів: ' + r.plans);
   if (r.refunds) lines.push('↩ Повернень за покупки: ' + r.refunds);
-  if ((r.partsNew || []).length) lines.push('💳 Нова покупка частинами: ' + esc_(r.partsNew.join(', ')) + ': впишіть суму на «' + DEBTS_SHEET + '» (C).');
+  if ((r.partsNew || []).length) lines.push('💳 Нова покупка частинами: ' + esc_(r.partsNew.join(', ')) + ': впишіть «Суму всього» на «' + REG_SHEET + '» (' + RC.total + ').');
   if ((r.partsClosed || []).length) lines.push('✓ Повністю погашено: ' + esc_(r.partsClosed.join(', ')));
   if (r.transfers) lines.push('↔ Нових переказів: ' + r.transfers + ': оберіть категорію.');
   (r.errors || []).forEach(e => lines.push('⚠️ ' + esc_(e)));
