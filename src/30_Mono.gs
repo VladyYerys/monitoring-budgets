@@ -87,6 +87,32 @@ function monoAccs_() {
 }
 function savedCardLabel_() { return monoAccs_().map(a => a.name).join(', '); }
 
+/**
+ * Комісія за переказ з кредитного ліміту за видом основної картки Mono (версія 0.5.11): Platinum 3,5 %, інші 4 %.
+ * «Налаштування» B10 змінюється сама, лише поки ви її не міняли (там шаблонні 3,5 % чи попередня автоматична ставка).
+ */
+const MONO_RATE = { platinum: 0.035 }, MONO_RATE_DEF = 0.04, RATE_TEMPLATE = 0.035;
+function monoRate_(type) { return Object.prototype.hasOwnProperty.call(MONO_RATE, type) ? MONO_RATE[type] : MONO_RATE_DEF; }
+
+/** → нова ставка, якщо змінено, інакше null */
+function rateAuto_(ss) {
+  const set = ss.getSheetByName(SETTINGS_SHEET), dp = PropertiesService.getDocumentProperties();
+  if (!set || !PropertiesService.getUserProperties().getProperty('mono_token')) return null;
+  const accs = monoAccs_().filter(a => a.type && a.type !== 'fop');
+  if (!accs.length) return null;
+  const kinds = {};
+  accList_(ss).forEach(a => { kinds[a.name] = a.kind; });
+  const main = accs.find(a => kinds[a.name] === K_MAIN) || accs[0], want = monoRate_(main.type);
+  const cell = set.getRange(SET.rate), v = cell.getValue(), cur = Number(v), last = dp.getProperty('rate_auto');
+  const same = (a, b) => Math.abs(Number(a) - Number(b)) < 1e-9;
+  const auto = last === null ? (v === '' || same(cur, RATE_TEMPLATE)) : same(cur, last);             // ви не міняли
+  if (!auto) return null;
+  dp.setProperty('rate_auto', String(want));
+  if (v !== '' && same(cur, want)) return null;
+  cell.setValue(want);
+  return want;
+}
+
 function cardIsCredit_(ss) {
   const s = ss.getSheetByName(SETTINGS_SHEET);
   return !s || String(s.getRange(SET.card).getValue()) !== CARD_DEBIT;
@@ -124,6 +150,7 @@ function connectMono() {
   const up = PropertiesService.getUserProperties();
   up.setProperties({ mono_token: token, mono_accs: JSON.stringify(saved.map(s => ({ id: s.id, iban: s.iban, type: s.type, last4: s.last4, name: s.name }))) });
   ['mono_account', 'mono_iban', 'mono_type', 'mono_pan'].forEach(k => up.deleteProperty(k));
+  try { rateAuto_(ss); } catch (e) { /* ставку поставить імпорт */ }
   const main = chosen.find((a, i) => saved[i].kind === K_MAIN);
   show_('🏦 Mono підключено', ['Рахунки: <b>' + saved.map(s => esc_(s.name) + ' (' + esc_(s.kind) + ')').join(', ') + '</b>.',
     main ? 'Зараз на основній картці <b>' + money_((main.balance - main.creditLimit) / 100) + '</b>' + (Number(main.creditLimit) ? ', кредитний ліміт <b>' +
@@ -525,6 +552,7 @@ function importBank_(ss) {
     if (errs.length === jobs.length) throw new Error(errs.join('; '));
     rep.errors = errs;
     try { rep.recat = draftsRecat_(ss); } catch (e) { rep.recat = 0; }             // старі чернетки, для яких тепер є правило
+    try { rep.rate = rateAuto_(ss); } catch (e) { rep.rate = null; }               // комісія за переказ з ліміту за видом картки
     rep.sorted = sortCore_(ss);
     const bankSh = ss.getSheetByName(BANK_SHEET), stamp = new Date();
     bankSh.getRange('B2').setValue(stamp);
@@ -718,6 +746,7 @@ function importReport_(r) {
   if (r.learned) lines.push('Категорія за історією (≥ 3 рази й ≥ 80 % однаково): <b>' + r.learned + '</b>.');
   if (r.refunds) lines.push('↩ Повернень за покупки: <b>' + r.refunds + '</b>: мінусом у категорії покупки (витрати категорії зменшились).');
   if (r.recat) lines.push('🏷 Старі чернетки отримали категорію за правилами: <b>' + r.recat + '</b>.');
+  if (r.rate) lines.push('💳 Комісія за переказ з ліміту за видом картки: <b>' + String(Math.round(r.rate * 1000) / 10).replace('.', ',') + ' %</b> («Налаштування», B10).');
   if (r.parts) lines.push('💳 Платежів частинами й за розстрочками: <b>' + r.parts + '</b>' + (modOn_('debts') ? ' (рахуються в «Сплачено» на «' + DEBTS_SHEET + '»).' :
     '. Щоб вести покупки частинами, залишки й ліміт: модуль «🤝 Борги й розстрочки» (меню «🧩 Модулі»).'));
   if ((r.partsNew || []).length) lines.push('💳 Нова покупка частинами на «' + DEBTS_SHEET + '»: <b>' + esc_(r.partsNew.join(', ')) +

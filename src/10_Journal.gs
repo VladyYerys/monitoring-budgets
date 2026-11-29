@@ -24,6 +24,34 @@ const J_HEADERS = {
   AE: 'Черговість запису (службовий)', AF: 'Рахунок (порожньо: основна картка)', AG: 'Вид рахунку (службовий)', AH: 'Сума зі знаком, будь-який рахунок (службовий)',
 };
 
+/**
+ * Формули журналу на місці (версія 0.5.11). Колонку, де хоч одна клітинка без формули (скажімо, рядки стерли разом з
+ * формулами після попередження Google), пише знову цілком. Дані A…H і Y…AF не чіпає. Раз на день і в кроці 26. → [колонки]
+ */
+function journalFormulasFix_(ss) {
+  const sh = ss.getSheetByName(JOURNAL);
+  if (!sh) return [];
+  const fs = journalFormulas_(), n = J_LAST - J_FIRST + 1, c0 = colNum_('I'), c1 = colNum_(J_SERVICE_LAST);
+  const cur = sh.getRange(J_FIRST, c0, n, c1 - c0 + 1).getFormulas(), out = [];
+  Object.keys(fs).forEach(c => {
+    const k = colNum_(c) - c0;
+    if (k < 0 || cur.every(row => row[k])) return;
+    const rows = [];
+    for (let r = J_FIRST; r <= J_LAST; r++) rows.push([rowF_(fs[c], r)]);
+    setF_(sh.getRange(J_FIRST, colNum_(c), n, 1), rows);
+    out.push(c);
+  });
+  return out;
+}
+
+/** Раз на день з mbsTick. */
+function journalFixIfDue_(ss) {
+  const dp = PropertiesService.getDocumentProperties(), today = todayKey_(ss);
+  if (dp.getProperty('jfix_day') === today) return null;
+  dp.setProperty('jfix_day', today);
+  return journalFormulasFix_(ss);
+}
+
 /** Формули рядка {r} (порядок не важливий: Таблиці рахують залежності самі). */
 function journalFormulas_() {
   const dict = (c) => D_RANGE(c);
@@ -103,7 +131,10 @@ const J_CF = [
   { f: '=($A5="")*(N($A4)>TODAY())', bg: '#fbbc04', cols: 'A:H' },
   { f: '=$E5="' + STATUS_DRAFT + '"', bg: '#fff4c2', cols: 'A:H' },
   { f: '=$M5=1', bg: '#e8f0fe', fc: '#1a56b0', cols: 'A:H' },
-  { f: '=($W5>0)*($H5="")', bg: '#fde3cf', cols: 'H:H' },
+  // з ліміту (версія 0.5.11): «Причина» яскраво, поки порожня; сума й категорія помаранчеві; «Мої після операції» нижче нуля червоні
+  { f: '=($W5>0)*($H5="")', bg: '#f9b26c', fc: '#5c2500', cols: 'H:H' },
+  { f: '=N($W5)>0', bg: '#fde3cf', fc: '#8a3d00', cols: 'B:C' },
+  { f: '=($J5<>"")*(N($J5)<0)', fc: '#c5221f', cols: 'J:J' },
 ];
 
 function journalColors_(sh) {
@@ -114,7 +145,8 @@ function journalColors_(sh) {
   });
   const rules = J_CF.map(x => {
     const c = x.cols.split(':');
-    let b = SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied(x.f).setBackground(x.bg);
+    let b = SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied(x.f);
+    if (x.bg) b = b.setBackground(x.bg);
     if (x.fc) b = b.setFontColor(x.fc);
     return b.setRanges([sh.getRange(c[0] + J_FIRST + ':' + c[1] + J_LAST)]).build();
   });

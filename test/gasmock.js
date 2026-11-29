@@ -147,6 +147,11 @@ function makeEnv(opts = {}) {
     return this;
   };
   R.getValue = function () { return this.sh.cell(this.r, this.c).v; };
+  // формат клітинок (фон, колір тексту, жирність, курсив): лише те, що пишуть масивами
+  ['Backgrounds', 'FontColors', 'FontWeights', 'FontStyles'].forEach(k => {
+    R['set' + k] = function (vals) { const sh = this.sh; sh.fmt = sh.fmt || {}; vals.forEach((row, i) => row.forEach((v, j) => { sh.fmt[k + ':' + sh.key(this.r + i, this.c + j)] = v; })); return this; };
+    R['get' + k] = function () { const sh = this.sh; return this.grid((r, c) => (sh.fmt || {})[k + ':' + sh.key(r, c)] || ''); };
+  });
   R.getDisplayValue = function () { const v = this.getValue(); return v instanceof Date ? v.toISOString() : String(v); };
   R.getFormulas = function () { return this.grid((r, c) => this.sh.cell(r, c).f); };
   R.getFormula = function () { return this.sh.cell(this.r, this.c).f; };

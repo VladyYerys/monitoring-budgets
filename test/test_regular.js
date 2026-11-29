@@ -235,20 +235,40 @@ t('🎨 order and colors (version 20): «Заплати собі» and «Інв�
   assert.ok(/^💡 Приклад/.test(r.getRange('A5').getNotes()[0][0]) && r.getRange('A7').getNotes()[0][0] === '', 'примітки поїхали з рядками');
   assert.strictEqual(r.getRange('C7').getValue(), 9000);
   assert.strictEqual(c.regOrder_(env.ss), false, 'вдруге нічого');
-  // кольори: P (ключ), правила A5:J54: вимкнені сірі першими, далі групи
+  // стиль (0.5.11): пише скрипт прямо в клітинки; «так»: фон групи, назва на яскравішому тлі, назва й сума жирні; «ні»: блідий сірий курсив
   c.regColors_(env.ss, true);
   assert.ok(/"self"/.test(r.getRange('P5').getFormula()) && /VLOOKUP\(\$B5,'Довідник'!\$A\$5:\$C\$84,3,FALSE\)/.test(r.getRange('P5').getFormula()));
-  const cf = r.cf.filter(x => x.spec.ranges.some(g => g.getRow() === 5));
-  assert.ok(/\$I5<>"так"/.test(cf[0].spec.formula) && cf[0].spec.setFontColor === '#9aa0a6', 'перше правило: вимкнені сірі');
-  ['self', 'Надходження', 'Заощадження', '🏠 Дім'].forEach(k => assert.ok(cf.some(x => x.spec.formula.indexOf('$P5="' + k + '"') > 0), k));
+  assert.ok(!r.cf.some(x => x.spec.ranges.some(g => g.getRow() === 5)), 'старих правил кольорів немає');
   assert.ok(r.cf.some(x => x.spec.ranges.every(g => g.getLastRow() <= 3)), 'правила шапки лишились');
-  const len = r.cf.length; c.regColors_(env.ss, true);
-  assert.strictEqual(r.cf.length, len, 'не накопичуються');
-  assert.strictEqual(c.regColors_(env.ss), false, 'групи ті самі: не переписує');
-  // правила зникли (аркуш створено знову, хтось прибрав): позначка та сама, але план їх повертає (0.5.10)
-  r.setConditionalFormatRules(r.cf.filter(x => x.spec.ranges.every(g => g.getLastRow() <= 3)));
-  c.regPlansSync_(env.ss);
-  assert.strictEqual(r.cf.length, len, 'кольори повернулись');
+  const style = row => ({ bg: r.getRange('A' + row + ':J' + row).getBackgrounds()[0], fg: r.getRange('A' + row + ':J' + row).getFontColors()[0],
+    w: r.getRange('A' + row + ':J' + row).getFontWeights()[0], st: r.getRange('A' + row + ':J' + row).getFontStyles()[0] });
+  const off = style(5), on = style(7);
+  assert.ok(off.bg.every(x => x === '#f8f9fa') && off.fg.every(x => x === '#b3b8bd') && off.st.every(x => x === 'italic'), 'приклад «ні»: блідий: ' + JSON.stringify(off));
+  assert.strictEqual(on.bg[0], '#fbcca9', 'оренда: «🏠 Дім», яскравий під назвою'); assert.ok(on.bg.slice(1).every(x => x === '#fff0e5'), JSON.stringify(on.bg));
+  assert.strictEqual(on.w[0], 'bold'); assert.strictEqual(on.w[2], 'bold'); assert.strictEqual(on.w[1], 'normal'); assert.ok(on.st.every(x => x === 'normal'));
+  assert.ok(style(8).st.every(x => x === 'italic'), 'ваш вимкнений рядок теж блідий');
+  const empty = style(54); assert.ok(empty.bg.every(x => x === '#ffffff'));
+  // увімкнули приклад: колір одразу (onEdit), без оновлення планів
+  const nf = 5 + r.getRange('A5:A54').getValues().findIndex(x => x[0] === 'Netflix');
+  r.getRange('I' + nf).setValue('так');
+  c.onEdit({ range: r.getRange('I' + nf), value: 'так' });
+  assert.strictEqual(style(nf).bg[0], '#b9d4fb', 'підписки: блакитний'); assert.strictEqual(style(nf).w[0], 'bold');
+  r.getRange('I' + nf).setValue('ні'); c.onEdit({ range: r.getRange('I' + nf), value: 'ні' });
+  assert.ok(style(nf).st.every(x => x === 'italic'));
+  // типи: «Заплати собі» увімкнене, зарплата, «На погашення ліміту»
+  const P = c.regPalette_(['🏠 Дім', '🏠 Дім', 'Щось своє']);
+  assert.strictEqual(JSON.stringify(P.slice(0, 2).map(x => x[0])), JSON.stringify(['self', 'Надходження']));
+  assert.strictEqual(JSON.stringify(P.slice(-2)), JSON.stringify([['🏠 Дім', '#fff0e5', '#fbcca9'], ['Щось своє', '#eef2fb', '#c6d4f2']]));
+  // старі правила кольорів версії 20 у таблиці: крок 25 прибирає їх і ставить прямий стиль
+  r.setConditionalFormatRules([c.SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied('=AND($A5<>"",$I5<>"так")').setBackground('#f6f7f8').setRanges([r.getRange('A5:J54')]).build()].concat(r.cf));
+  r.getRange('A5:J5').setBackgrounds([new Array(10).fill('')]);
+  env.docProps.setProperty('schema_v', '24'); env.docProps.deleteProperty('reg_style_v25');
+  assert.strictEqual(K(c, 'STEPS').find(x => x.v === 25).done(env.ss), false);
+  assert.strictEqual(c.schemaTick_(env.ss), true);
+  assert.strictEqual(env.docProps.getProperty('schema_v'), String(c.schemaLast_()));
+  assert.ok(!r.cf.some(x => x.spec.ranges.some(g => g.getRow() === 5)), 'прибрано');
+  assert.strictEqual(r.getRange('A5').getBackgrounds()[0][0], '#f8f9fa');
+  assert.strictEqual(K(c, 'STEPS').find(x => x.v === 25).done(env.ss), true);
   // крок 20: старий порядок → новий
   r.getRange('P5:P54').setValues(Array.from({ length: 50 }, () => ['']));
   env.docProps.setProperty('schema_v', '19');

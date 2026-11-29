@@ -496,15 +496,75 @@ t('«На картці» з чернетками з банку (0.5.10): AH бе
   assert.ok(row >= 0 && !/AA\$5/.test(chk.getRange(5 + row, 2).getFormula()), chk.getRange(5 + row, 2).getFormula());
   // стара таблиця: стара формула AH, «Перевірка» з окремим SUMIFS чернеток, кольорів «Регулярних» немає
   j.getRange('AH5').setFormula('=IF(OR(B5="",I5=""),"",0)'); j.getRange('AH3004').setFormula('=IF(OR(B3004="",I3004=""),"",0)');
-  const reg = env.ss.getSheetByName('Регулярні'), n0 = reg.cf.length;
-  reg.setConditionalFormatRules(reg.cf.filter(x => x.spec.ranges.every(g => g.getLastRow() <= 3)));
+  const reg = env.ss.getSheetByName('Регулярні');
+  reg.getRange('A5:J5').setBackgrounds([new Array(10).fill('')]);
   env.docProps.setProperty('schema_v', '23');
   assert.strictEqual(K(c, 'STEPS').find(x => x.v === 24).done(env.ss), false);
   assert.strictEqual(c.schemaTick_(env.ss), true);
   assert.strictEqual(j.getRange('AH5').getFormula(), f);
   assert.ok(/N\(AA3004\)/.test(j.getRange('AH3004').getFormula()));
-  assert.strictEqual(reg.cf.length, n0, 'кольори «Регулярних» знову');
+  assert.strictEqual(reg.getRange('A5').getBackgrounds()[0][0], '#f8f9fa', 'стиль «Регулярних» знову');
   assert.strictEqual(K(c, 'STEPS').find(x => x.v === 24).done(env.ss), true);
+});
+
+t('формули журналу, стерті разом з рядками (0.5.11): раз на день і кроком 26 пишуться знову, дані не змінюються; «з ліміту» помітно; «Перевірка» рахує рядки без формул', () => {
+  const env = setup(), c = env.ctx, j = env.ss.getSheetByName('Журнал');
+  j.getRange('A20:E20').setValues([[new Date(), 270, 'Розваги', 'кіно', '✅ факт']]);
+  const want = j.getRange('I20').getFormula(), wantT = j.getRange('T3004').getFormula();
+  j.getRange(20, 9, 30, 26).setValues(new Array(30).fill(0).map(() => new Array(26).fill('')));    // I…AH стерто «після попередження»
+  assert.strictEqual(j.getRange('I20').getFormula(), '');
+  const chk = env.ss.getSheetByName('Перевірка'), i = chk.getRange('A5:A40').getValues().findIndex(r => /без формул/.test(r[0]));
+  assert.ok(i >= 0 && /COUNTIFS\(.*\$C\$5:\$C\$3004,"<>",.*\$I\$5:\$I\$3004,""\)/.test(chk.getRange(5 + i, 2).getFormula()), chk.getRange(5 + i, 2).getFormula());
+  const cols = c.journalFormulasFix_(env.ss);
+  assert.ok(cols.indexOf('I') >= 0 && cols.indexOf('AH') >= 0 && cols.indexOf('W') >= 0, cols.join());
+  assert.strictEqual(j.getRange('I20').getFormula(), want); assert.strictEqual(j.getRange('T3004').getFormula(), wantT);
+  assert.strictEqual(j.getRange('C20').getValue(), 'Розваги', 'дані не чіпали');
+  assert.strictEqual(c.journalFormulasFix_(env.ss).length, 0, 'усе на місці: нічого не пише');
+  assert.strictEqual(c.journalFixIfDue_(env.ss).length, 0); assert.strictEqual(c.journalFixIfDue_(env.ss), null, 'удруге за день: ні');
+  // з ліміту: сума й категорія помаранчеві, «Причина» яскраво; «мої» нижче нуля червоні
+  const cf = j.cf.map(x => [x.spec.formula, x.spec.ranges.map(g => g.getA1Notation()).join()]);
+  assert.ok(cf.some(x => x[0] === '=N($W5)>0' && x[1] === 'B5:C3004'), JSON.stringify(cf));
+  assert.ok(cf.some(x => x[0] === '=($W5>0)*($H5="")' && x[1] === 'H5:H3004'));
+  assert.ok(cf.some(x => x[0] === '=($J5<>"")*(N($J5)<0)' && x[1] === 'J5:J3004'));
+  // крок 26 на старій таблиці
+  j.getRange(20, 9, 1, 26).setValues([new Array(26).fill('')]);
+  env.docProps.setProperty('schema_v', '25'); env.docProps.deleteProperty('jfix_v26');
+  assert.strictEqual(K(c, 'STEPS').find(x => x.v === 26).done(env.ss), false);
+  assert.strictEqual(c.schemaTick_(env.ss), true);
+  assert.strictEqual(j.getRange('I20').getFormula(), want);
+  assert.strictEqual(K(c, 'STEPS').find(x => x.v === 26).done(env.ss), true);
+});
+
+t('комісія за переказ з ліміту за видом картки Mono (0.5.11): Platinum 3,5 %, інші 4 %; ваша ставка лишається; крок 27', () => {
+  const c0 = setup().ctx;
+  assert.strictEqual(c0.monoRate_('platinum'), 0.035); ['black', 'white', 'iron', ''].forEach(t => assert.strictEqual(c0.monoRate_(t), 0.04, t));
+  // чорна: після підключення 4 %
+  const env = setup(), c = env.ctx, set = env.ss.getSheetByName('Налаштування');
+  assert.strictEqual(set.getRange('B10').getValue(), 0.035, 'шаблон');
+  c.connectMono();
+  assert.strictEqual(set.getRange('B10').getValue(), 0.04);
+  assert.strictEqual(c.rateAuto_(env.ss), null, 'удруге нічого');
+  // ви змінили: лишається
+  set.getRange('B10').setValue(0.03);
+  assert.strictEqual(c.rateAuto_(env.ss), null); assert.strictEqual(set.getRange('B10').getValue(), 0.03);
+  // Platinum: 3,5 % лишається, позначка ставиться; потім картку змінили на чорну: 4 % при імпорті, рядок у звіті
+  const p = setup(); p.state.accounts[0].type = 'platinum';
+  p.ctx.connectMono();
+  const ps = p.ss.getSheetByName('Налаштування');
+  assert.strictEqual(ps.getRange('B10').getValue(), 0.035); assert.strictEqual(p.docProps.getProperty('rate_auto'), '0.035');
+  const accs = JSON.parse(p.userProps.getProperty('mono_accs')); accs[0].type = 'black'; p.userProps.setProperty('mono_accs', JSON.stringify(accs));
+  const r = p.ctx.importBank_(p.ss);
+  assert.strictEqual(ps.getRange('B10').getValue(), 0.04);
+  assert.ok(p.ctx.importReport_(r).some(l => /Комісія за переказ з ліміту за видом картки: <b>4 %<\/b>/.test(l)));
+  // крок 27 на старій таблиці: підпис A10 новий, ставка за карткою
+  const o = setup(), os = o.ss.getSheetByName('Налаштування');
+  o.ctx.connectMono();
+  os.getRange('A10:B10').setValues([['Комісія за переказ з кредитного ліміту (грейс; 0,035 = 3,5 %)', 0.035]]);
+  o.docProps.deleteProperty('rate_auto'); o.docProps.deleteProperty('rate_v27'); o.docProps.setProperty('schema_v', '26');
+  assert.strictEqual(K(o.ctx, 'STEPS').find(x => x.v === 27).done(o.ss), false);
+  assert.strictEqual(o.ctx.schemaTick_(o.ss), true);
+  assert.ok(/Platinum 3,5 %, інші 4 %/.test(os.getRange('A10').getValue())); assert.strictEqual(os.getRange('B10').getValue(), 0.04);
+  assert.strictEqual(K(o.ctx, 'STEPS').find(x => x.v === 27).done(o.ss), true);
 });
 
 console.log(n + ' tests passed');

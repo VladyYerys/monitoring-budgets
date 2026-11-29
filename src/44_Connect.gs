@@ -124,6 +124,7 @@ function cnMonoSave(token, ids, who) {
   const up = PropertiesService.getUserProperties();
   up.setProperties({ mono_token: token, mono_accs: JSON.stringify(saved.map(s => ({ id: s.id, iban: s.iban, type: s.type, last4: s.last4, name: s.name }))) });
   ['mono_account', 'mono_iban', 'mono_type', 'mono_pan'].forEach(k => up.deleteProperty(k));
+  try { rateAuto_(ss); } catch (e) { /* ставку поставить імпорт */ }
   const main = saved.find(s => s.kind === K_MAIN);
   if (main) { ss.getSheetByName(SETTINGS_SHEET).getRange(SET.card).setValue(main.credit ? CARD_CREDIT : CARD_DEBIT); cnMod_(ss, 'credit', main.credit); }
   if (saved.some(s => s.kind === K_FOP)) cnMod_(ss, 'fop', true);

@@ -58,6 +58,12 @@ const STEPS = [
     auto: ss => stepTax23_(ss), done: ss => !!PropertiesService.getDocumentProperties().getProperty('tax_v23') || !ss.getSheetByName(RULES_SHEET) },
   { v: 24, title: '💳 «На картці» з чернетками з банку (операція без категорії вже змінила залишок); кольори «Регулярних» знову, якщо зникли',
     auto: ss => stepCard24_(ss), done: ss => !ss.getSheetByName(JOURNAL) || journalColOk_(ss, JC.signedAll) },
+  { v: 25, title: '🎨 Новий стиль «Регулярних»: увімкнені яскраві кольором групи, вимкнені й приклади блідо-сірі; колір одразу після правки',
+    auto: ss => stepRegStyle25_(ss), done: ss => !ss.getSheetByName(REG_SHEET) || !!PropertiesService.getDocumentProperties().getProperty('reg_style_v25') },
+  { v: 26, title: '🧮 Формули журналу знову там, де їх стерли (тип, «мої», з ліміту); рядки «з ліміту» помітні: сума й категорія помаранчеві, «Причина» яскраво',
+    auto: ss => stepJournalFix26_(ss), done: ss => !ss.getSheetByName(JOURNAL) || !!PropertiesService.getDocumentProperties().getProperty('jfix_v26') },
+  { v: 27, title: '💳 Комісія за переказ з ліміту за видом картки Mono: Platinum 3,5 %, інші 4 % (якщо ви не міняли «Налаштування», B10)',
+    auto: ss => stepRate27_(ss), done: ss => !ss.getSheetByName(SETTINGS_SHEET) || !!PropertiesService.getDocumentProperties().getProperty('rate_v27') },
 ];
 /** Остання версія таблиці в цьому коді. */
 function schemaLast_() { return STEPS[STEPS.length - 1].v; }
@@ -305,6 +311,34 @@ function stepCard24_(ss) {
   if (ss.getSheetByName(REG_SHEET)) regColors_(ss, true);
   return ['«На картці» тепер з чернетками з банку: операція без категорії вже змінила залишок картки. «Мої» й статистика, як і раніше, чекають категорію.',
     '«' + REG_SHEET + '»: кольори рядків поставлено знову (увімкнені: колір групи, вимкнені сірі).'];
+}
+
+/** Версія 27: підпис «Налаштувань» A10 і ставка за видом основної картки Mono (якщо ви її не міняли). */
+function stepRate27_(ss) {
+  const set = ss.getSheetByName(SETTINGS_SHEET), a = String(set.getRange('A10').getValue());
+  PropertiesService.getDocumentProperties().setProperty('rate_v27', '1');
+  if (!a || /^Комісія за переказ з кредитного ліміту/.test(a)) set.getRange('A10').setValue(SET_RATE_LABEL);
+  const r = rateAuto_(ss);
+  return [r ? 'Комісія за переказ з ліміту за видом вашої картки Mono: ' + String(Math.round(r * 1000) / 10).replace('.', ',') + ' % («Налаштування», B10).'
+    : 'Комісія за переказ з ліміту: ставка за видом картки Mono ставиться сама (Platinum 3,5 %, інші 4 %), поки ви її не змінили вручну.'];
+}
+
+/** Версія 26: формули журналу, де їх немає; кольори журналу (з ліміту); «Перевірка» з рядком «без формул». Ваші дані не змінюються. */
+function stepJournalFix26_(ss) {
+  const sh = ss.getSheetByName(JOURNAL), cols = journalFormulasFix_(ss);
+  journalColors_(sh);
+  if (ss.getSheetByName(CHECK_SHEET)) buildCheck_(ss);
+  PropertiesService.getDocumentProperties().setProperty('jfix_v26', '1');
+  return [cols.length ? 'Формули журналу поставлено знову в колонках ' + cols.join(', ') + ': їх стерли разом з рядками, тож частина операцій не рахувалась у «мої», «з ліміту» й «На картці».'
+    : 'Формули журналу на місці.', 'Рядки «з ліміту» тепер помітні: сума й категорія помаранчеві, «Причина» яскраво, поки її не вписали.'];
+}
+
+/** Версія 25: стиль «Регулярних» прямо в клітинках (старі правила умовного форматування прибираються). Значення рядків не змінюються. */
+function stepRegStyle25_(ss) {
+  regColors_(ss, true);
+  PropertiesService.getDocumentProperties().setProperty('reg_style_v25', '1');
+  return ['«' + REG_SHEET + '»: новий стиль. Увімкнені («так») яскраві, кольором групи категорії, назва й сума жирні; вимкнені й приклади («ні») блідо-сірі курсивом.',
+    'Перемкнули «так»/«ні» чи змінили категорію: колір міняється одразу.'];
 }
 
 /** Версія 23: правила податків за кодом бюджету у вільні рядки «Правил», потім старі червоні перекази й чернетки без категорії. */

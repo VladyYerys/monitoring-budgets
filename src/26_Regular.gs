@@ -275,34 +275,91 @@ function regOrder_(ss) {
   return true;
 }
 
-/** Палітра кольорів: тип чи слово з назви групи → фон увімкненого рядка. Невідомі групи: по колу з запасних. */
-const REG_PAL_TYPE = [['self', '#e6d9fb'], [T_IN, '#d4f0da'], [T_SAVE, '#e6dff8'], [T_DEBT, '#f9d9de'], [T_TAX, '#fde2c8'], [T_RESERVE, '#fff0bf']];
-const REG_PAL_WORD = [[/дім|житл|комун/i, '#fde3cf'], [/підписк|навчан/i, '#d5e6fb'], [/транспорт|таксі|авто/i, '#d0eeeb'], [/їжа|кава|доставк|продукт/i, '#faf0c2'],
-  [/діти|тварин/i, '#f9d8ec'], [/розваг|подарун/i, '#ecdcfa'], [/покупк/i, '#d5eff6'], [/благод/i, '#e0f0d0'], [/здоров|догляд/i, '#fbe0e0']];
-const REG_PAL_MORE = ['#e3ecf9', '#e8f4e0', '#f6e6f0', '#f3ecd9'], REG_OFF_BG = '#f6f7f8', REG_OFF_FG = '#9aa0a6';
+/**
+ * Стиль рядків (версія 0.5.11: пише скрипт прямо в клітинки, без умовного форматування, яке в частині таблиць не трималось).
+ *  - «так»: світлий фон групи категорії, назва на яскравішому тлі того ж кольору, назва й сума жирні.
+ *  - «ні» (і приклади): ледь сірий фон, блідий сірий курсив.
+ *  - Порожні: білі. Між рядками білі смуги: рядки читаються як картки.
+ * Ставиться при кожному оновленні планів і одразу при правці рядка (onEdit).
+ * Палітра: [ключ, світлий, яскравий]; ключ: «self» («Заплати собі», «Інвестиції»), тип категорії або група витрат з «Довідника».
+ */
+const REG_PAL_TYPE = [['self', '#f1e9fe', '#d9c6fb'], [T_IN, '#e7f6eb', '#b9e6c6'], [T_SAVE, '#ece9fb', '#cdc5f6'], [T_DEBT, '#fde9ec', '#f5bcc6'],
+  [T_TAX, '#fff1e1', '#fbd1a2'], [T_RESERVE, '#fff7d9', '#ffdf85']];
+const REG_PAL_WORD = [[/дім|житл|комун/i, '#fff0e5', '#fbcca9'], [/підписк|навчан/i, '#e8f1fe', '#b9d4fb'], [/транспорт|таксі|авто/i, '#e3f5f3', '#b0e1da'],
+  [/їжа|кава|доставк|продукт/i, '#fdf7da', '#f3df92'], [/діти|тварин/i, '#fde9f3', '#f2bfdb'], [/розваг|подарун/i, '#f3eafd', '#d9c0f8'],
+  [/покупк/i, '#e5f5fa', '#b4dfee'], [/благод/i, '#edf6e6', '#c7e4ae'], [/здоров|догляд/i, '#fdeaea', '#f3bdbd']];
+const REG_PAL_MORE = [['#eef2fb', '#c6d4f2'], ['#eef7e9', '#c9e6bb'], ['#faeef5', '#eac2d8'], ['#f8f3e6', '#e6d5a8']];
+const REG_OFF_BG = '#f8f9fa', REG_OFF_FG = '#b3b8bd', REG_ON_FG = '#202124', REG_ON_NOTE = '#3c4043', REG_GAP = '#ffffff';
+const REG_STYLE_N = 10;                                              // A…J
 
-/** Чиста функція: [[ключ, колір]] для типів і груп витрат з «Довідника». */
+/** Чиста функція: [[ключ, світлий, яскравий]] для типів і груп витрат з «Довідника». */
 function regPalette_(groups) {
   let k = 0;
   return REG_PAL_TYPE.concat(groups.filter((g, i) => g && groups.indexOf(g) === i).map(g => {
-    const w = REG_PAL_WORD.find(x => x[0].test(g));
-    return [g, w ? w[1] : REG_PAL_MORE[k++ % REG_PAL_MORE.length]];
+    const w = REG_PAL_WORD.find(x => x[0].test(g)), m = REG_PAL_MORE[k % REG_PAL_MORE.length];
+    if (!w) k++;
+    return [g, w ? w[1] : m[0], w ? w[2] : m[1]];
   }));
 }
 
-/**
- * Кольори рядків (умовне форматування A…J): вимкнені сірі; увімкнені: колір групи. Переписує лише свої правила, коли змінились
- * групи або правил на аркуші немає (аркуш створено знову, правила зникли): версія 0.5.10, раніше дивився лише на позначку.
- */
+/** Чиста функція: ключ кольору рядка. dict: { категорія: [тип, група] } */
+function regKey_(cat, dict) {
+  if (REG_TOP.indexOf(cat) >= 0) return 'self';
+  const d = dict[cat];
+  if (!d) return '';
+  return d[0] === T_SPEND ? d[1] : d[0];
+}
+
+/** Чиста функція: стиль рядків. rows: [[A…J]] → { bg, fg, w, st } (масиви n×10) */
+function regStyleOf_(rows, dict, pal) {
+  const map = {}, out = { bg: [], fg: [], w: [], st: [] }, row = v => new Array(REG_STYLE_N).fill(v);
+  pal.forEach(p => { map[p[0]] = p; });
+  rows.forEach(r => {
+    const empty = !String(r[0]).trim() && !String(r[1]).trim(), on = String(r[8]).trim() === 'так';
+    if (empty) { out.bg.push(row(REG_GAP)); out.fg.push(row(REG_ON_FG).map((x, i) => (i === 9 ? '#5f6368' : x))); out.w.push(row('normal')); out.st.push(row('normal')); return; }
+    if (!on) { out.bg.push(row(REG_OFF_BG)); out.fg.push(row(REG_OFF_FG)); out.w.push(row('normal')); out.st.push(row('italic')); return; }
+    const p = map[regKey_(String(r[1]).trim(), dict)] || ['', REG_PAL_MORE[0][0], REG_PAL_MORE[0][1]];
+    out.bg.push(row(p[1]).map((x, i) => (i === 0 ? p[2] : x)));
+    out.fg.push(row(REG_ON_FG).map((x, i) => (i === 9 ? REG_ON_NOTE : x)));
+    out.w.push(row('normal').map((x, i) => (i === 0 || i === 2 ? 'bold' : x)));
+    out.st.push(row('normal'));
+  });
+  return out;
+}
+
+function regDict_(ss) {
+  const d = ss.getSheetByName(DICT_SHEET), out = {}, groups = [];
+  if (!d) return { dict: out, groups: groups };
+  d.getRange(D_FIRST, 1, D_LAST - D_FIRST + 1, 3).getValues().forEach(r => {
+    const c = String(r[0]).trim();
+    if (!c) return;
+    out[c] = [String(r[1]).trim(), String(r[2]).trim()];
+    if (String(r[1]).trim() === T_SPEND) groups.push(String(r[2]).trim());
+  });
+  return { dict: out, groups: groups };
+}
+
+/** Стиль рядків r0…r1 (усі, якщо не задано). Старі правила кольорів (умовне форматування версії 20) прибирає. → true */
+function regStyleRows_(ss, r0, r1) {
+  const sh = ss.getSheetByName(REG_SHEET);
+  if (!sh) return false;
+  r0 = Math.max(r0 || REG_FIRST, REG_FIRST); r1 = Math.min(r1 || REG_LAST, REG_LAST);
+  if (r1 < r0) return false;
+  const n = r1 - r0 + 1, D = regDict_(ss), st = regStyleOf_(sh.getRange(r0, 1, n, REG_STYLE_N).getValues(), D.dict, regPalette_(D.groups));
+  const rg = sh.getRange(r0, 1, n, REG_STYLE_N);
+  rg.setBackgrounds(st.bg); rg.setFontColors(st.fg); rg.setFontWeights(st.w); rg.setFontStyles(st.st);
+  return true;
+}
+
+/** Увесь стиль: рядки, білі смуги між ними, прибрати старі правила кольорів. force: те саме (лишено для сумісності викликів). */
 function regColors_(ss, force) {
-  const sh = ss.getSheetByName(REG_SHEET), d = ss.getSheetByName(DICT_SHEET);
-  if (!sh || !d) return false;
-  const groups = d.getRange(D_FIRST, 1, D_LAST - D_FIRST + 1, 3).getValues().filter(r => r[0] && String(r[1]) === T_SPEND).map(r => String(r[2]).trim());
-  const pal = regPalette_(groups), sig = md5Short_(JSON.stringify(pal));
-  const dp = PropertiesService.getDocumentProperties(), r0 = REG_FIRST;
-  const mine = rule => { try { const c = rule.getBooleanCondition(); return rule.getRanges().every(g => g.getRow() === r0) && c && String(c.getCriteriaValues()[0]).indexOf('$I' + r0) >= 0; } catch (e) { return false; } };
-  if (!force && dp.getProperty('reg_colors') === sig && sh.getConditionalFormatRules().filter(mine).length === pal.length + 2) return false;
-  // P: ключ кольору (своя категорія «собі»/«інвестиції», тип або група витрат)
+  const sh = ss.getSheetByName(REG_SHEET);
+  if (!sh || !ss.getSheetByName(DICT_SHEET)) return false;
+  const r0 = REG_FIRST, area = sh.getRange(REG_FIRST, 1, REG_LAST - REG_FIRST + 1, REG_STYLE_N);
+  const old = rule => { try { const c = rule.getBooleanCondition(); return rule.getRanges().every(g => g.getRow() === r0) && c && String(c.getCriteriaValues()[0]).indexOf('$I' + r0) >= 0; } catch (e) { return false; } };
+  const rules = sh.getConditionalFormatRules();
+  if (rules.some(old)) sh.setConditionalFormatRules(rules.filter(r => !old(r)));
+  // P: ключ кольору формулою (довідково; так само рахує regKey_): своя категорія «собі»/«інвестиції», тип або група витрат
   const P = [];
   for (let r = REG_FIRST; r <= REG_LAST; r++) {
     P.push(['=IF($A' + r + '="","",IF(OR(' + REG_TOP.map(c => '$B' + r + '="' + c + '"').join(',') + '),"self",IF($' + RH.type + r + '="' + T_SPEND + '",IFERROR(VLOOKUP($B' + r +
@@ -311,15 +368,8 @@ function regColors_(ss, force) {
   ensureSize_(sh, REG_LAST, colNum_(RH.last));
   setF_(sh.getRange(REG_FIRST, colNum_('P'), P.length, 1), P);
   sh.getRange(REG_HEAD, colNum_('P')).setValue('колір');
-  const area = sh.getRange(REG_FIRST, 1, REG_LAST - REG_FIRST + 1, REG_COLS.length);
-  const keep = sh.getConditionalFormatRules().filter(rule => !mine(rule));
-  const F = (f, bg, fg) => { const b = SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied(f).setBackground(bg).setRanges([area]); if (fg) b.setFontColor(fg); return b.build(); };
-  const rules = [F('=AND($A' + r0 + '<>"",$I' + r0 + '<>"так")', REG_OFF_BG, REG_OFF_FG)]
-    .concat(pal.map(p => F('=AND($I' + r0 + '="так",$P' + r0 + '="' + String(p[0]).replace(/"/g, '""') + '")', p[1], '#202124')))
-    .concat([F('=AND($A' + r0 + '<>"",$I' + r0 + '="так")', REG_PAL_MORE[0], '#202124')]);
-  sh.setConditionalFormatRules(rules.concat(keep));
-  dp.setProperty('reg_colors', sig);
-  return true;
+  area.setBorder(null, null, null, null, null, true, REG_GAP, SpreadsheetApp.BorderStyle ? SpreadsheetApp.BorderStyle.SOLID_MEDIUM : null);
+  return regStyleRows_(ss);
 }
 
 /** Шапка «Регулярних» нового вигляду? (крок 18) */

@@ -17,7 +17,10 @@ function onEdit(e) {
   if (!quietOk_()) return;
   const sh = e.range.getSheet();
   if (sh.getName() === REG_SHEET) {                                  // «Регулярні»: плани оновить mbsTick (regIfDue_)
-    if (e.range.getLastRow() >= REG_FIRST && e.range.getColumn() <= 9) PropertiesService.getDocumentProperties().setProperty('reg_edit', String(Date.now()));
+    if (e.range.getLastRow() >= REG_FIRST && e.range.getColumn() <= 9) {
+      PropertiesService.getDocumentProperties().setProperty('reg_edit', String(Date.now()));
+      try { regStyleRows_(sh.getParent(), e.range.getRow(), e.range.getLastRow()); } catch (x) { /* стиль поставить оновлення планів */ }   // «так»/«ні», категорія: колір одразу
+    }
     return;
   }
   if (sh.getName() !== JOURNAL) return;
@@ -117,6 +120,7 @@ function mbsTick() {
   try { headerIfDue_(ss); } catch (e) { /* шапка: завтра */ }
   try { chartsIfDue_(ss); } catch (e) { /* групи графіків: завтра */ }
   try { shadowIfStale_(ss); } catch (e) { /* копія для захисту: наступного разу */ }
+  try { journalFixIfDue_(ss); } catch (e) { /* формули журналу: завтра */ }
 }
 
 function sortNow() {
