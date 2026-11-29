@@ -4,7 +4,8 @@
  * Рядок правила: Активне? · Текст (кілька слів через кому) · Де шукати (опис банку / коментар / будь-де / MCC / отримувач) ·
  * Напрям (усі / списання / надходження) · Категорія · Непомітна · Примітка. Перше активне правило, що підходить, виграє.
  * «запасне» в «Активне?»: правило для операцій з банку спрацює, лише коли жодне інше (зі словами чи MCC) не підійшло (версія 0.5.8).
- * MCC: числа або діапазони через кому («5812, 5813-5814»). Регістр і цифри в описі не мають значення.
+ * MCC: числа або діапазони через кому («5812, 5813-5814»). Регістр і цифри в описі не мають значення; лише число з 5+ цифр
+ * (код бюджету «18050400» в описі «ГУК у … обл./18050400») шукається в описі й коментарі як є, окремим числом (версія 0.5.10).
  * Отримувач: назва (counterName), IBAN чи ЄДРПОУ / ІПН, як їх дає банк (видно у «🔎 Сирі дані Mono»). Число в тексті
  * (5+ цифр) порівнюється з кодом чи IBAN, слова: з назвою. «будь-де» теж дивиться в назву отримувача.
  * Скрипт сам пропонує правило («✨ нове, підтвердіть»), коли ви змінюєте категорію рядка з банку.
@@ -50,6 +51,15 @@ const RULES_V13_MCC = [
 ];
 const RULES_V13 = RULES_V13_TEXT.concat(RULES_V13_MCC);
 /**
+ * Версія 23: податки ФОП за кодом бюджету. Платіж у казначейство Mono показує як «ГУК у … обл./<громада>/18050400»:
+ * 18050400 єдиний податок з фізичних осіб, 11011700 військовий збір ФОП-«єдинників», 71040000 ЄСВ ФОП (технологічний код).
+ */
+const RULES_V23 = [
+  ['так', '18050400', 'будь-де', 'списання', 'Єдиний податок'],
+  ['так', '11011700', 'будь-де', 'списання', 'Військовий збір'],
+  ['так', '71040000', 'будь-де', 'списання', 'ЄСВ'],
+];
+/**
  * Версія 21: маркетплейси, Нова Пошта, банкомат, між своїми картками, зарплата від компанії. Платежі частинами
  * («Платіж / Погашення … - monomarket») ловить partsOf_ раніше за правила. Prom.ua «запасне»: якщо MCC дає категорію
  * (скажімо, «Дім і побут»), лишається вона; Prom.ua, коли нічого іншого немає. Надходження від ТОВ теж «запасне»:
@@ -66,7 +76,7 @@ const RULES_V21 = [[RULE_SPARE, 'prom.ua, prom ua, promua, пром.юа, про
   [RULE_SPARE, 'товариство з обмеженою відповідальністю, товариство з додатковою відповідальністю, тов ", тов «, приватне підприємство',
     'будь-де', 'надходження', 'Зарплата']];
 
-const RULES_START = RULES_TAX.concat(RULES_V13_TEXT.slice(0, 2), RULES_V21, [
+const RULES_START = RULES_TAX.concat(RULES_V23, RULES_V13_TEXT.slice(0, 2), RULES_V21, [
   ['так', 'атб, сільпо, novus, фора, ашан, auchan, metro, varus, близенько, eko market, космос', 'опис банку', 'списання', 'Продукти'],
   ['так', 'glovo, bolt food, rocket', 'опис банку', 'списання', 'Доставка їжі'],
   ['так', 'uklon, bolt, uber', 'опис банку', 'списання', 'Таксі'],
@@ -173,14 +183,14 @@ function matchRule_(rules, op, amount, commentOnly, pass) {
       })) return r;
       continue;
     }
-    let hay;
-    if (r.where === 'коментар') hay = norm_(op.comment);
-    else if (r.where === 'будь-де') hay = norm_([op.desc, op.comment, op.cname].join(' '));
-    else hay = norm_(op.desc);
-    if (r.terms.some(t => { const k = norm_(t); return k && hay.indexOf(k) >= 0; })) return r;
+    const raw = String(r.where === 'коментар' ? op.comment || '' : r.where === 'будь-де' ? [op.desc, op.comment, op.cname].join(' ') : op.desc || ''), hay = norm_(raw);
+    if (r.terms.some(t => { if (/^\d{5,}$/.test(t)) return codeIn_(raw, t); const k = norm_(t); return k && hay.indexOf(k) >= 0; })) return r;
   }
   return null;
 }
+
+/** Чиста функція: число code окремим числом у тексті (не частина довшого). */
+function codeIn_(text, code) { return new RegExp('(^|\\D)' + code + '(\\D|$)').test(String(text || '')); }
 
 const TRANSFER_MCC = [4829, 6536, 6537, 6538, 6540];
 const TRANSFER_RE = /(переказ|від:|^від |^на картку|з картки|на банку|з банки|card ?to ?card|p2p|transfer)/i;
@@ -236,16 +246,22 @@ function rulesUpgrade13_(ss) {
 }
 
 /** Оновлення «Правил» (версія 21): RULES_V21 у вільні рядки, якщо таких ще немає (за першим словом), «запасне» у списку «Активне?». → [категорії] */
-function rulesUpgrade21_(ss) {
+function rulesUpgrade21_(ss) { return rulesAdd_(ss, RULES_V21); }
+
+/** Оновлення «Правил» (версія 23): податки ФОП за кодом бюджету. → [категорії] */
+function rulesUpgrade23_(ss) { return rulesAdd_(ss, RULES_V23); }
+
+/** Нові стартові правила у вільні рядки, якщо таких ще немає (за першим словом чи кодом). → [категорії] */
+function rulesAdd_(ss, list) {
   const sh = ss.getSheetByName(RULES_SHEET), out = [];
   if (!sh) return out;
   // спершу список «Активне?» з «запасне»: інакше старе правило перевірки не пустить такий рядок
   sh.getRange('A' + RULES_FIRST + ':A' + RULES_LAST).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(RULE_ACTIVE).setAllowInvalid(false).build());
   const v = sh.getRange(RULES_FIRST, 1, RULES_LAST - RULES_FIRST + 1, 7).getValues();
-  const keyOf = (t, mcc) => mcc ? String(t).trim() : norm_(t);                 // norm_ прибирає цифри, тож MCC порівнюємо як є
-  RULES_V21.forEach(x => {
+  const keyOf = (t, mcc) => (mcc || /^\s*\d{5,}\s*$/.test(t) ? String(t).trim() : norm_(t));   // norm_ прибирає цифри: MCC і коди як є
+  list.forEach(x => {
     const mcc = x[2] === 'MCC', key = keyOf(x[1].split(',')[0], mcc);
-    if (v.some(r => (String(r[2]) === 'MCC') === mcc && String(r[1]).split(',').some(t => keyOf(t, mcc) === key))) return;
+    if (key && v.some(r => (String(r[2]) === 'MCC') === mcc && String(r[1]).split(',').some(t => keyOf(t, mcc) === key))) return;
     const free = v.findIndex(r => r.every(c => c === '' || c === null));
     if (free < 0) return;
     v[free] = [x[0], x[1], x[2], x[3], x[4], '', 'стартове, ' + TEMPLATE_VERSION];

@@ -10,7 +10,7 @@ const CHECK_FIRST = 5;
 /** [що, формула, має бути ('' = інфо), що робити]. */
 function checkRows_() {
   const A = J_RANGE(JC.date), B = J_RANGE(JC.sum), C = J_RANGE(JC.cat), E = J_RANGE(JC.status), I = J_RANGE(JC.type), Y = J_RANGE(JC.bankId);
-  const cpA = CP_RANGE('A'), cpB = CP_RANGE('B'), M = J_RANGE(JC.state), L = J_RANGE(JC.signed), AA = J_RANGE(JC.bankAmt), O = J_RANGE(JC.fact);
+  const cpA = CP_RANGE('A'), cpB = CP_RANGE('B'), M = J_RANGE(JC.state), L = J_RANGE(JC.signed), O = J_RANGE(JC.fact);   // L: чернетки з банку вже в ньому
   const last = 'MAXIFS(' + cpA + ',' + cpB + ',"<>")', prev = 'MAXIFS(' + cpA + ',' + cpA + ',"<"&' + last + ',' + cpB + ',"<>")';
   const yr = "'" + MONTHS_SHEET + "'!$B$2", yearCol = colStr_(M_COL0 + 37);
   return [
@@ -23,7 +23,7 @@ function checkRows_() {
     ['Чернетки з банку, старші за 2 дні (за останній тиждень)', '=COUNTIFS(' + E + ',"' + STATUS_DRAFT + '",' + A + ',"<"&(TODAY()-2),' + A + ',">="&(TODAY()-7))', 0,
       'Поставте «✅ факт» (меню «✅ Підтвердити чернетки з категорією») або видаліть.'],
     ['Розбіжність з банком на останню контрольну точку, ₴', '=IFERROR(IF(' + prev + '=0,0,SUMIFS(' + cpB + ',' + cpA + ',' + prev + ')+SUMIFS(' + L + ',' + A + ',">="&' + prev +
-      ',' + A + ',"<"&' + last + ')+SUMIFS(' + AA + ',' + M + ',2,' + A + ',">="&' + prev + ',' + A + ',"<"&' + last + ')-SUMIFS(' + cpB + ',' + cpA + ',' + last + ')),0)', 0,
+      ',' + A + ',"<"&' + last + ')-SUMIFS(' + cpB + ',' + cpA + ',' + last + ')),0)', 0,
       'Між двома останніми точками в журналі бракує операцій (або є зайві). Чернетки й перекази враховано.'],
     ['Усі факти року потрапили в «Місяці» (журнал − «Місяці», ₴)', '=ROUND(SUMIFS(' + O + ',' + A + ',">="&DATE(' + yr + ',1,1),' + A + ',"<"&DATE(' + yr + '+1,1,1),' + C +
       ',"<>",' + J_RANGE(JC.acctKind) + ',"<>' + K_FOP + '",' + J_RANGE(JC.who) + ',\'' + MONTHS_SHEET + '\'!$A$3)-SUM(\'' + MONTHS_SHEET + '\'!$' + yearCol + '$' + M_FIRST + ':$' + yearCol + '$' + (M_FIRST + D_LAST - D_FIRST) + '),2)', 0,

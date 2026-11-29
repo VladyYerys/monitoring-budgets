@@ -134,12 +134,14 @@ t('💳 bank: with the purchase sum the payments become plans; «Погашен�
   const p0 = plans();
   assert.ok(p0.length >= 1 && p0[0].c === 'Дім і побут', JSON.stringify(p0.map(o => [o.key, o.c])));
   const pk = p0.map(o => o.key).sort()[0];                              // найближчий план
+  // 29–31 числа день платежу 28 уже минув: плану цього місяця немає, платіж іде в цей місяць, а план наступного лишається
+  const late = pk.slice(0, 7) !== today.slice(0, 7), tag = late ? today : pk;
   env.state.items = [{ id: 'p1', time: dsec(env, today, '06:25'), description: 'Погашення MEBLIMAX - monomarket', mcc: 5732, amount: -45030, balance: 3954970 }];
   let r = c.importBank_(env.ss);
   const row = c.readJournal_(env.ss).find(o => o.bank[0] === 'p1');
-  assert.strictEqual(row.c, 'Дім і побут', 'категорія плану'); assert.strictEqual(row.e, '✅ факт'); assert.ok(row.d.indexOf('[Борг] Навушники: ' + pk.slice(5, 7) + '.') === 0, row.d);
-  assert.strictEqual(r.plans, 1); assert.strictEqual(r.parts, 1);
-  assert.ok(!plans().some(o => o.key === pk), 'план місяця закрито, не лишився поруч з фактом');
+  assert.strictEqual(row.c, 'Дім і побут', 'категорія плану'); assert.strictEqual(row.e, '✅ факт'); assert.ok(row.d.indexOf('[Борг] Навушники: ' + tag.slice(5, 7) + '.') === 0, row.d);
+  assert.strictEqual(r.plans, late ? 0 : 1); assert.strictEqual(r.parts, 1);
+  assert.strictEqual(plans().some(o => o.key === pk), late, 'план місяця закрито, не лишився поруч з фактом');
   // повне погашення: «Закрито», плани прибрано
   env.state.items.push({ id: 'p2', time: dsec(env, today, '14:51'), description: 'Повне погашення MEBLIMAX - monomarket', mcc: 5732, amount: -405000, balance: 3549970 });
   r = c.importBank_(env.ss);

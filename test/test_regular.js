@@ -245,6 +245,10 @@ t('🎨 order and colors (version 20): «Заплати собі» and «Інв�
   const len = r.cf.length; c.regColors_(env.ss, true);
   assert.strictEqual(r.cf.length, len, 'не накопичуються');
   assert.strictEqual(c.regColors_(env.ss), false, 'групи ті самі: не переписує');
+  // правила зникли (аркуш створено знову, хтось прибрав): позначка та сама, але план їх повертає (0.5.10)
+  r.setConditionalFormatRules(r.cf.filter(x => x.spec.ranges.every(g => g.getLastRow() <= 3)));
+  c.regPlansSync_(env.ss);
+  assert.strictEqual(r.cf.length, len, 'кольори повернулись');
   // крок 20: старий порядок → новий
   r.getRange('P5:P54').setValues(Array.from({ length: 50 }, () => ['']));
   env.docProps.setProperty('schema_v', '19');

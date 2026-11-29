@@ -75,6 +75,7 @@ function buildRegular_(ss) {
   sh.setColumnWidth(1, 180); sh.setColumnWidth(2, 160); sh.setColumnWidth(10, 320);
   regExamplesAdd_(ss);
   regHeader_(ss);
+  try { regColors_(ss, true); } catch (e) { /* кольори наведе наступне оновлення планів */ }
   return sh;
 }
 
@@ -289,14 +290,18 @@ function regPalette_(groups) {
   }));
 }
 
-/** Кольори рядків (умовне форматування A…J): вимкнені сірі; увімкнені: колір групи. Переписує лише свої правила, коли змінились групи. */
+/**
+ * Кольори рядків (умовне форматування A…J): вимкнені сірі; увімкнені: колір групи. Переписує лише свої правила, коли змінились
+ * групи або правил на аркуші немає (аркуш створено знову, правила зникли): версія 0.5.10, раніше дивився лише на позначку.
+ */
 function regColors_(ss, force) {
   const sh = ss.getSheetByName(REG_SHEET), d = ss.getSheetByName(DICT_SHEET);
   if (!sh || !d) return false;
   const groups = d.getRange(D_FIRST, 1, D_LAST - D_FIRST + 1, 3).getValues().filter(r => r[0] && String(r[1]) === T_SPEND).map(r => String(r[2]).trim());
   const pal = regPalette_(groups), sig = md5Short_(JSON.stringify(pal));
-  const dp = PropertiesService.getDocumentProperties();
-  if (!force && dp.getProperty('reg_colors') === sig) return false;
+  const dp = PropertiesService.getDocumentProperties(), r0 = REG_FIRST;
+  const mine = rule => { try { const c = rule.getBooleanCondition(); return rule.getRanges().every(g => g.getRow() === r0) && c && String(c.getCriteriaValues()[0]).indexOf('$I' + r0) >= 0; } catch (e) { return false; } };
+  if (!force && dp.getProperty('reg_colors') === sig && sh.getConditionalFormatRules().filter(mine).length === pal.length + 2) return false;
   // P: ключ кольору (своя категорія «собі»/«інвестиції», тип або група витрат)
   const P = [];
   for (let r = REG_FIRST; r <= REG_LAST; r++) {
@@ -306,8 +311,7 @@ function regColors_(ss, force) {
   ensureSize_(sh, REG_LAST, colNum_(RH.last));
   setF_(sh.getRange(REG_FIRST, colNum_('P'), P.length, 1), P);
   sh.getRange(REG_HEAD, colNum_('P')).setValue('колір');
-  const area = sh.getRange(REG_FIRST, 1, REG_LAST - REG_FIRST + 1, REG_COLS.length), r0 = REG_FIRST;
-  const mine = rule => { try { const c = rule.getBooleanCondition(); return rule.getRanges().every(g => g.getRow() === r0) && c && String(c.getCriteriaValues()[0]).indexOf('$I' + r0) >= 0; } catch (e) { return false; } };
+  const area = sh.getRange(REG_FIRST, 1, REG_LAST - REG_FIRST + 1, REG_COLS.length);
   const keep = sh.getConditionalFormatRules().filter(rule => !mine(rule));
   const F = (f, bg, fg) => { const b = SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied(f).setBackground(bg).setRanges([area]); if (fg) b.setFontColor(fg); return b.build(); };
   const rules = [F('=AND($A' + r0 + '<>"",$I' + r0 + '<>"так")', REG_OFF_BG, REG_OFF_FG)]

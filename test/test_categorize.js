@@ -456,4 +456,55 @@ t('upgrade of a version-20 table to 21: new categories and rules in free rows, �
   assert.strictEqual(K(c, 'STEPS').find(x => x.v === 21).done(env.ss), true);
 });
 
+t('податки ФОП за кодом бюджету в описі (0.5.10): єдиний податок, військовий збір, ЄСВ; код усередині довшого числа чи в надходженні: ні; рахунок ФОП теж', () => {
+  const env = setup(), c = env.ctx, rules = c.readRules_(env.ss), FOP = K(c, 'K_FOP');
+  const want = [
+    ['ГУК у Тест.обл/Тестова сіл/18050400', -150000, 'Єдиний податок'], ['ГУК у Тест. обл./11011700', -90000, 'Військовий збір'],
+    ['ГУ ДПС у Тест. обл./71040000', -190000, 'ЄСВ'], ['ГУК у Тест. обл./1805040012', -150000, '↔ Переказ (уточніть)'],
+    ['ГУК у Тест. обл./18050400', 150000, '↔ Переказ (уточніть)'],
+  ];
+  want.forEach(w => assert.strictEqual(cat(c, rules, { description: w[0], amount: w[1], mcc: 4829 }), w[2], w[0] + ' ' + w[1]));
+  assert.strictEqual(cat(c, rules, { description: 'Сплата', comment: '*;101;1234567890;18050400;єдиний податок', amount: -100, mcc: 4829 }), 'Єдиний податок', 'код у коментарі');
+  assert.strictEqual(c.categorize_({ id: 'x', mcc: 4829, comment: '', description: 'ГУК у Тест. обл./11011700' }, -900, rules, { name: 'ФОП', kind: FOP }).cat, 'Військовий збір');
+  assert.strictEqual(c.codeIn_('a/18050400', '18050400'), true); assert.strictEqual(c.codeIn_('118050400', '18050400'), false);
+});
+
+t('оновлення таблиці версії 22 до 23: правила кодів у вільні рядки один раз; старі червоні «ГУК …» отримують податок і «✅ факт»', () => {
+  const env = setup(), c = env.ctx, rs = env.ss.getSheetByName('Правила');
+  rs.getRange('A5:G204').getValues().forEach((r, i) => { if (/^(18050400|11011700|71040000)$/.test(String(r[1]))) rs.getRange(5 + i, 1, 1, 7).setValues([['', '', '', '', '', '', '']]); });
+  const k = day(env, -1), it = (id, desc, amount, hhmm) => ({ id: id, time: sec(env, k, hhmm), description: desc, mcc: 4829, amount: amount, balance: 4000000 });
+  env.state.items = [it('t1', 'ГУК у Тест.обл/Тестова сіл/18050400', -150000, '09:00'), it('t2', 'ГУК у Тест. обл./11011700', -90000, '09:10')];
+  c.connectMono();
+  c.importBank_(env.ss);
+  const got = () => c.readJournal_(env.ss).filter(o => o.bank && o.bank[0]).map(o => o.bank[0] + ' ' + o.c + ' · ' + o.e).sort();
+  assert.deepStrictEqual(got(), ['t1 ↔ Переказ (уточніть) · 🏦 чернетка', 't2 ↔ Переказ (уточніть) · 🏦 чернетка']);
+  env.docProps.setProperty('schema_v', '22'); env.docProps.deleteProperty('tax_v23');
+  assert.strictEqual(K(c, 'STEPS').find(x => x.v === 23).done(env.ss), false);
+  assert.strictEqual(c.schemaTick_(env.ss), true);
+  assert.strictEqual(env.docProps.getProperty('schema_v'), String(c.schemaLast_()));
+  assert.deepStrictEqual(got(), ['t1 Єдиний податок · ✅ факт', 't2 Військовий збір · ✅ факт']);
+  const n0 = c.readRules_(env.ss).length;
+  assert.strictEqual(c.rulesUpgrade23_(env.ss).length, 0); assert.strictEqual(c.readRules_(env.ss).length, n0, 'без дублів');
+  assert.ok(c.readRules_(env.ss).some(r => r.text === '71040000' && r.category === 'ЄСВ'));
+});
+
+t('«На картці» з чернетками з банку (0.5.10): AH бере суму банку для чернетки з номером операції; «Перевірка» не додає чернетки вдруге; крок 24 на старій таблиці', () => {
+  const env = setup(), c = env.ctx, j = env.ss.getSheetByName('Журнал'), chk = env.ss.getSheetByName('Перевірка');
+  const f = j.getRange('AH5').getFormula();
+  assert.ok(/^=IF\(B5="","",IF\(AND\(M5=2,Y5<>""\),N\(AA5\),IF\(I5="",""/.test(f), f);
+  const row = chk.getRange('A5:A40').getValues().findIndex(r => /Розбіжність з банком/.test(r[0]));
+  assert.ok(row >= 0 && !/AA\$5/.test(chk.getRange(5 + row, 2).getFormula()), chk.getRange(5 + row, 2).getFormula());
+  // стара таблиця: стара формула AH, «Перевірка» з окремим SUMIFS чернеток, кольорів «Регулярних» немає
+  j.getRange('AH5').setFormula('=IF(OR(B5="",I5=""),"",0)'); j.getRange('AH3004').setFormula('=IF(OR(B3004="",I3004=""),"",0)');
+  const reg = env.ss.getSheetByName('Регулярні'), n0 = reg.cf.length;
+  reg.setConditionalFormatRules(reg.cf.filter(x => x.spec.ranges.every(g => g.getLastRow() <= 3)));
+  env.docProps.setProperty('schema_v', '23');
+  assert.strictEqual(K(c, 'STEPS').find(x => x.v === 24).done(env.ss), false);
+  assert.strictEqual(c.schemaTick_(env.ss), true);
+  assert.strictEqual(j.getRange('AH5').getFormula(), f);
+  assert.ok(/N\(AA3004\)/.test(j.getRange('AH3004').getFormula()));
+  assert.strictEqual(reg.cf.length, n0, 'кольори «Регулярних» знову');
+  assert.strictEqual(K(c, 'STEPS').find(x => x.v === 24).done(env.ss), true);
+});
+
 console.log(n + ' tests passed');

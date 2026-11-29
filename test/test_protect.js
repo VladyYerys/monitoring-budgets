@@ -218,7 +218,7 @@ t('оновлення таблиці версії 21 до 22: копія жур�
   env.docProps.setProperty('schema_v', '21');
   assert.strictEqual(K(c, 'STEPS').find(x => x.v === 22).done(env.ss), false);
   assert.strictEqual(c.schemaTick_(env.ss), true);
-  assert.strictEqual(env.docProps.getProperty('schema_v'), '22');
+  assert.strictEqual(env.docProps.getProperty('schema_v'), String(c.schemaLast_()));
   assert.ok(env.ss.getSheetByName('🛡 Захист журналу').isSheetHidden());
   assert.ok(env.triggers.some(x => x.getHandlerFunction() === 'mbsChange'));
   assert.strictEqual(JSON.stringify(c.readJournal_(env.ss).map(o => [o.b, o.c, o.e])), before);

@@ -54,6 +54,10 @@ const STEPS = [
     auto: ss => stepShops21_(ss), done: ss => !!PropertiesService.getDocumentProperties().getProperty('shops_v21') || !ss.getSheetByName(RULES_SHEET) },
   { v: 22, title: '🛡 Журнал без стирання: стерте записане й видалені рядки повертаються; прибрати рядки: меню «' + WIPE_T + '…»',
     auto: ss => stepProtect22_(ss), done: ss => !ss.getSheetByName(JOURNAL) || (!!ss.getSheetByName(SHADOW_SHEET) && hasTrigger_(TRG.change)) },
+  { v: 23, title: '🧾 Податки ФОП за кодом бюджету в описі («ГУК у … обл./18050400»): єдиний податок, військовий збір, ЄСВ; старі чернетки отримують категорію',
+    auto: ss => stepTax23_(ss), done: ss => !!PropertiesService.getDocumentProperties().getProperty('tax_v23') || !ss.getSheetByName(RULES_SHEET) },
+  { v: 24, title: '💳 «На картці» з чернетками з банку (операція без категорії вже змінила залишок); кольори «Регулярних» знову, якщо зникли',
+    auto: ss => stepCard24_(ss), done: ss => !ss.getSheetByName(JOURNAL) || journalColOk_(ss, JC.signedAll) },
 ];
 /** Остання версія таблиці в цьому коді. */
 function schemaLast_() { return STEPS[STEPS.length - 1].v; }
@@ -286,7 +290,32 @@ function stepRefund16_(ss) {
     'Імпорт з банку робить це сам для «Скасування. …» від Mono: бере категорію покупки з журналу.'];
 }
 
-/** Версія 21: категорії й правила для маркетплейсів, потім правила для старих чернеток без категорії. */
+/** Колонка журналу з формулою як у цьому коді (перший і останній рядок). */
+function journalColOk_(ss, c) {
+  const sh = ss.getSheetByName(JOURNAL), f = journalFormulas_()[c], col = colNum_(c);
+  return sh.getRange(J_FIRST, col).getFormula() === rowF_(f, J_FIRST) && sh.getRange(J_LAST, col).getFormula() === rowF_(f, J_LAST);
+}
+
+/** Версія 24: формула AH (сума зі знаком) з чернетками з банку; «Перевірка» без окремого додавання чернеток; кольори «Регулярних». Ваші рядки не змінюються. */
+function stepCard24_(ss) {
+  const sh = ss.getSheetByName(JOURNAL), f = journalFormulas_().AH, rows = [];
+  for (let r = J_FIRST; r <= J_LAST; r++) rows.push([rowF_(f, r)]);
+  setF_(sh.getRange(J_FIRST, colNum_(JC.signedAll), rows.length, 1), rows);
+  if (ss.getSheetByName(CHECK_SHEET)) buildCheck_(ss);
+  if (ss.getSheetByName(REG_SHEET)) regColors_(ss, true);
+  return ['«На картці» тепер з чернетками з банку: операція без категорії вже змінила залишок картки. «Мої» й статистика, як і раніше, чекають категорію.',
+    '«' + REG_SHEET + '»: кольори рядків поставлено знову (увімкнені: колір групи, вимкнені сірі).'];
+}
+
+/** Версія 23: правила податків за кодом бюджету у вільні рядки «Правил», потім старі червоні перекази й чернетки без категорії. */
+function stepTax23_(ss) {
+  const out = rulesUpgrade23_(ss).map(c => 'правило «' + c + '»');
+  const n = ss.getSheetByName(JOURNAL) ? draftsRecat_(ss) : 0;
+  if (n) out.push('чернеток отримали категорію: ' + n);
+  PropertiesService.getDocumentProperties().setProperty('tax_v23', '1');
+  return ['Оновлено: ' + (out.join('; ') || 'нічого') + '.'];
+}
+
 /** Версія 22: схована копія журналу і розклад onChange (видалені рядки назад). Дані журналу не змінюються. */
 function stepProtect22_(ss) {
   const out = [];
@@ -297,6 +326,7 @@ function stepProtect22_(ss) {
   return ['Оновлено: ' + (out.join('; ') || 'нічого') + '. Стерте записане в журналі повертається само; прибрати рядки: меню «' + WIPE_T + '…».'];
 }
 
+/** Версія 21: категорії й правила для маркетплейсів, потім правила для старих чернеток без категорії. */
 function stepShops21_(ss) {
   const out = dictAddCats_(ss, [[CAT_PROM, T_SPEND, '🛍 Покупки'], [CAT_MONO, T_SPEND, '🛍 Покупки'], [CAT_NP, T_SPEND, '🛍 Покупки'], [CAT_CASH, T_SPEND, '📦 Інше']]);
   rulesUpgrade21_(ss).forEach(c => out.push('правило «' + c + '»'));
