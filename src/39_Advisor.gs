@@ -162,6 +162,7 @@ function advLevel_(ss) {
 function advVal_(v, label, tz) {
   if (v === null) return 'немає даних';
   if (Object.prototype.toString.call(v) === '[object Date]') { const k = dateKey_(v, tz); return k.slice(8) + '.' + k.slice(5, 7) + '.' + k.slice(0, 4); }
+  if (typeof v === 'string' && (v.trim() === '' || isNaN(Number(v)))) return v;            // текст (категорія, порада)
   if (/ставка/.test(label)) return (Math.round(Number(v) * 1000) / 10).toString().replace('.', ',') + ' %';
   if (/^(Днів|Чернеток|Червоних|Невідомих|Планів|З ліміту без причини)/.test(label)) return String(Math.round(Number(v) || 0));
   return money0_(v).replace(' ₴', ' грн');
@@ -173,7 +174,7 @@ function advNoDigits_(s) { return String(s || '').replace(/\d{6,}/g, '…').slic
 /** Чиста функція над прочитаними даними: текст знімка (Markdown-заголовки «#»/«##»). */
 /** Розділ знімка (версія 0.5.13): касовий розрив і «з ліміту» за планом, з тим, що перенести. Немає ризику: розділу немає. */
 function gapSnapshot_(rows, today, D, credit, tz) {
-  const out = [], lim = planLimitAlert_(rows, today, credit), low = D('Найнижча точка за планом'), lowD = D('Дата найнижчої точки');
+  const out = [], lim = planLimitAlert_(rows, today, credit, null, tz), low = D('Найнижча точка за планом'), lowD = D('Дата найнижчої точки');
   const limit = credit ? Number(D('Кредитний ліміт') || 0) : 0, margin = Number(D('Межа «близько до ліміту»') || 0);
   const avail = low === null ? null : Number(low) + limit;
   if (!lim && (avail === null || avail >= margin)) return out;
@@ -210,7 +211,10 @@ function snapshotText_(ss, opt) {
     modOn_('fop') ? '- ФОП: дохід ФОП і податки рахуються окремо від сімейного бюджету; у сім\'ю йде лише переказ з рахунку ФОП на картку.' : '', '');
   advRulesLines_(ss).forEach(l => out.push(l));
   // головне
-  const labels = ['Доступно моїх сьогодні', 'Можна на день', 'Днів до кінця місяця', 'На картці зараз', 'Прогноз на кінець місяця (за планом)',
+  // з версії 34 «мої» від зарплати до зарплати: період, коли за планом увійдете в ліміт, касовий розрив
+  const P = MAIN_PER;
+  const labels = ['Доступно моїх сьогодні', 'Можна на день', P.days, P.start, P.end, P.tot, P.prev, P.nKey, P.nEnd, P.nTot, P.cross, P.crossWhat, P.crossSum, P.crossEnd,
+    P.crossTot, P.gapFrom, P.gapTo, P.gapMax, P.gapClose, P.advice, 'На картці зараз', 'Прогноз на кінець місяця (за планом)',
     'Прогноз на кінець наступного місяця (за планом)', MAIN_NEXT_FREE, MAIN_NEXT_DAY, 'Витрачаєте ≈ на день', 'Як зараз: на картці на кінець місяця', 'Найнижча точка за планом', 'Дата найнижчої точки',
     'Витрати цього місяця: факт', 'Витрати цього місяця: план', 'Непомітні цього місяця', 'Чернеток чекають підтвердження']
     .concat(credit ? ['Кредитний ліміт', 'Борг за лімітом зараз', 'Доступно з лімітом', 'З ліміту цього місяця', 'Відкладено на погашення (бюджетний місяць)',

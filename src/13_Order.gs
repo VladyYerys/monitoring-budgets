@@ -17,7 +17,8 @@ function onEdit(e) {
   if (!quietOk_()) return;
   const sh = e.range.getSheet();
   if (sh.getName() === REG_SHEET) {                                  // «Регулярні»: плани оновить mbsTick (regIfDue_)
-    if (e.range.getLastRow() >= REG_FIRST && (e.range.getColumn() <= REG_IN_N || (e.range.getColumn() >= colNum_(RL.name) && e.range.getColumn() <= colNum_(RL.ok)))) {
+    const c0 = e.range.getColumn();
+    if (e.range.getLastRow() >= REG_FIRST && (c0 <= REG_IN_N || c0 === colNum_(REG_FLEX.col) || (c0 >= colNum_(RL.name) && c0 <= colNum_(RL.ok)))) {
       PropertiesService.getDocumentProperties().setProperty('reg_edit', String(Date.now()));
       try { regStyleRows_(sh.getParent(), e.range.getRow(), e.range.getLastRow()); } catch (x) { /* стиль поставить оновлення планів */ }   // «так»/«ні», категорія: колір одразу
     }

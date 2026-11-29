@@ -32,14 +32,14 @@ t('all sheets, the empty starter sheet removed, marked as template, success dial
 t('journal: headers, formulas in every row 5…3004, lists for status / category / hole / reason, service columns hidden', () => {
   const env = built(), j = env.ss.getSheetByName('Журнал');
   assert.strictEqual(JSON.stringify(j.getRange('A4:J4').getValues()[0].slice(0, 5)), JSON.stringify(['Дата', 'Сума, ₴', 'Категорія', 'Коментар', 'Статус']));
-  ['I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'AI'].forEach(c => {
+  ['I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'AI', 'AJ', 'AK'].forEach(c => {
     assert.ok(j.getRange(c + '5').getFormula().indexOf('5') > 0, c);
     assert.ok(j.getRange(c + '3004').getFormula().indexOf('3004') > 0, c + '3004');
     assert.strictEqual(j.cell(3005, env.colNum(c)).f, '', c + '3005');
   });
   assert.ok(/'Довідник'!\$A\$5:\$B\$84/.test(j.getRange('I5').getFormula()));
   assert.strictEqual(JSON.stringify(j.getRange('E5').getDataValidation().getCriteriaValues()[0]), JSON.stringify(['✅ факт', '🏦 чернетка', 'план', '🔁 план регулярний']));
-  assert.ok(j.hidden.some(h => h[0] === 12 && h[1] === 24));                        // L…AI
+  assert.ok(j.hidden.some(h => h[0] === 12 && h[1] === 26));                        // L…AK (AJ, AK: період «моїх», версія 34)
   assert.strictEqual(j.getRange('K4').getValue(), 'Прогноз (для планів)');
   assert.strictEqual(j.getRange('Y4').getValue(), 'Банк: номер операції');
   assert.strictEqual(j.getRange('AE4').getValue(), 'Черговість запису (службовий)');
@@ -107,7 +107,7 @@ t('rules, bank log, main (labels the bot reads), checks, charts, schedules, prot
   assert.strictEqual(r[0], 'так'); assert.ok(r[4]);
   const cats = new Set(env.ss.getSheetByName('Довідник').getRange('A5:A84').getValues().map(x => x[0]));
   env.ss.getSheetByName('Правила').getRange('E5:E40').getValues().filter(x => x[0]).forEach(x => assert.ok(cats.has(x[0]), 'категорія правила є в довіднику: ' + x[0]));
-  const main = env.ss.getSheetByName('Головне'), labels = main.getRange('A4:A40').getValues().map(x => x[0]);
+  const main = env.ss.getSheetByName('Головне'), labels = main.getRange('A4:A120').getValues().map(x => x[0]);
   ['Доступно моїх сьогодні', 'Можна на день', 'На картці зараз', 'Прогноз на кінець місяця (за планом)', 'Чернеток чекають підтвердження', 'Межа «близько до ліміту»']
     .forEach(l => assert.ok(labels.indexOf(l) >= 0, l));
   assert.strictEqual((main.charts || []).length, 0, 'графіки переїхали на «Charts»');

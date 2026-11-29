@@ -120,7 +120,7 @@ t('credit module off → no limit tiles, charts or reasons (8 + 6 charts); on �
   assert.strictEqual(m.charts.length, 6);
   assert.ok(titles(sh).indexOf('Мій графік') >= 0);
   assert.ok(!titles(sh).concat(titles(m)).some(x => /ліміт|Борг|Чому/.test(x)), titles(sh).join(' | '));
-  assert.strictEqual(sh.getRange('N4').getValue(), '≈ МОЖНА НА ДЕНЬ ДО КІНЦЯ МІСЯЦЯ');
+  assert.strictEqual(sh.getRange('N4').getValue(), '≈ МОЖНА НА ДЕНЬ ДО ЗАРПЛАТИ');
   assert.strictEqual(sh.getRange('B147').getValue(), 'Мої гроші й прогноз');
   assert.strictEqual(sh.getMaxRows(), 177);
   assert.strictEqual(m.getRange('L1').getValue(), 'Мої гроші й прогноз');

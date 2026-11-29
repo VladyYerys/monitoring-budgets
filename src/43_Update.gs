@@ -96,7 +96,7 @@ function migratePlan_() {
     { sheet: JOURNAL, ranges: [rows('A' + J_FIRST, 'H' + J_LAST), rows(JC.bankId + J_FIRST, JC.order + J_LAST)], acct: true },
     { sheet: FOP_SHEET, ranges: [rows('A' + FOP_RATE_FIRST, 'L' + FOP_RATE_LAST), rows('A' + FOP_FIRST, 'E' + FOP_LAST), FOP_YEAR, rows('J' + FOP_Q_FIRST, 'K' + (FOP_Q_FIRST + 19))] },
     { sheet: REG_SHEET, ranges: [rows('A' + REG_FIRST, 'I' + REG_LAST)], reg: [rows(RC.kind + REG_FIRST, RC.closed + REG_LAST),     // K…P і ліміти: лише зі стару копії версії 30+
-      rows(RL.name + REG_LIM_FIRST, RL.avail + REG_LIM_LAST)] },
+      rows(RL.name + REG_LIM_FIRST, RL.avail + REG_LIM_LAST)], flex: rows(REG_FLEX.col + REG_FIRST, REG_FLEX.col + REG_LAST) },   // V «↔ Можна переносити»: з копії версії 35+
     { sheet: DEBTS_SHEET, debts: true },                                 // старий аркуш «Борги» (до версії 30) → рядки «Регулярних»
     { sheet: DASH_SHEET, ranges: [rows(colStr_(DASH_LIMIT_COL) + (DASH_HOLE_HEAD + 1), colStr_(DASH_LIMIT_COL) + (DASH_HOLE_HEAD + CH_HOLES))] },
     { sheet: SETTINGS_SHEET, mods: true },                               // модулі: блок на «Налаштуваннях» (у старих копіях ще на «Старті»)
@@ -182,6 +182,7 @@ function migrateCore_(src, dst) {
     }
     const ranges = p.ranges.slice();
     if (p.reg && regIsX_(a)) p.reg.forEach(r => ranges.push(r));
+    if (p.flex && regHasFlex_(a) && regHasFlex_(b)) ranges.push(p.flex);
     if (p.acct && a.getMaxColumns() >= colNum_(JC.acct) && String(a.getRange(JC.acct + J_HEAD).getValue()).indexOf('Рахунок') === 0) ranges.push(JC.acct + J_FIRST + ':' + JC.acct + J_LAST);
     ranges.forEach(r => {
       const g = a.getRange(r), w = { r: g.getRow(), c: g.getColumn(), nr: g.getNumRows(), nc: g.getNumColumns() };

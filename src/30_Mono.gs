@@ -505,6 +505,7 @@ function runImport_(attempt) {
   if (!err) {
     beat_('import', true);
     removeTriggers_(TRG.impRetry); dp.deleteProperty('imp_retry');
+    if (r && (r.drafts || r.changed || r.updated)) dp.setProperty('reg_edit', String(Date.now()));   // бюджети тижнями й порада: mbsTick (regIfDue_) перерахує
     if (tgReady_()) {
       const why = ntSkip_(ss, 'import', { ops: (r.newOps || []).length + (r.partsNew || []).length + (r.partsClosed || []).length + (r.errors || []).length + (r.lost || 0) + (r.changed || 0) });
       if (why) { rec.tg = 'skip'; ntMark_(ss, 'import', '⏭ ' + at + ': ' + why); }                 // «🔔 Сповіщення»: скажімо, нових операцій немає

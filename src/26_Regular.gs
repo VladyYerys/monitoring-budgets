@@ -32,6 +32,8 @@
 const REG_SHEET = 'Регулярні';
 const REG_HEAD = 4, REG_FIRST = 5, REG_LAST = 54;
 const REG_TAG = '[Регулярний] ';
+/** Бюджет на місяць тижневими планами (версія 35): «[Бюджет] Назва: тиждень з дд.мм». Імпорт з банку їх не закриває (це не платіж). */
+const BUD_TAG = '[Бюджет] ';
 const REG_PER = ['щомісяця', 'щокварталу', 'щороку'];
 const REG_CLOSE_DAYS = 5, REG_TOL = 0.25;
 const REG_COLS = ['Назва', 'Категорія', 'Сума, ₴', 'День (1–31)', 'Як часто', 'З (перший платіж)', 'До (порожньо: без кінця)', 'Хто', 'Увімкнено', 'Стан (пише скрипт)'];
@@ -118,8 +120,34 @@ function buildRegular_(ss) {
 function regIsX_(sh) {
   return !!sh && sh.getMaxColumns() >= REG_N && String(sh.getRange(REG_HEAD, 11).getValue()) === REG_X_COLS[0];
 }
-/** Скільки колонок рядка переносити й фарбувати: нова будова A…U, стара A…J. */
-function regWidth_(sh) { return regIsX_(sh) ? REG_N : REG_COLS.length; }
+/*
+ * V «↔ Можна переносити» (версія 35): «так» / «ні»; порожньо: сам (так: позика «я винен» чи платіж «Повернення боргу», заощадження,
+ * розваги й подарунки, благодійність; ні: кредити, частинами, розстрочки, бюджети й решта). Такі плани «Прогноз» пропонує перенести на наступну зарплату,
+ * коли період закінчується в мінусі. AQ…AR (сховані): порада скрипта (коментар плану → «↔ можна на дд.мм»), AQ2: коротко для шапки.
+ */
+const REG_FLEX = { col: 'V', head: '↔ Можна переносити', yes: 'так', no: 'ні' };
+const REG_FLEX_GROUPS = ['🎉 Розваги й подарунки', '🤝 Благодійність'];
+const REG_ADV = { key: 'AQ', to: 'AR' }, REG_ADV_ROW = 2;
+function regHasFlex_(sh) { return regIsX_(sh) && sh.getMaxColumns() >= colNum_(REG_FLEX.col) && String(sh.getRange(REG_HEAD, colNum_(REG_FLEX.col)).getValue()) === REG_FLEX.head; }
+/** Скільки колонок рядка переносити й фарбувати: нова будова A…U (з версії 35 A…V), стара A…J. */
+function regWidth_(sh) { return regIsX_(sh) ? (regHasFlex_(sh) ? REG_N + 1 : REG_N) : REG_COLS.length; }
+
+/** Колонка V «↔ Можна переносити» і сховані AQ…AR для порад (версія 35). Ваші «так» / «ні» не чіпає. */
+function regFlexColumn_(sh) {
+  ensureSize_(sh, REG_LAST + 3, colNum_(REG_ADV.to));
+  const c = colNum_(REG_FLEX.col);
+  sh.getRange(REG_HEAD, c).setValue(REG_FLEX.head).setFontWeight('bold').setWrap(true).setBackground(HDR_HEAD_BG).setFontColor(HDR_HEAD_FG)
+    .setHorizontalAlignment('center').setVerticalAlignment('middle')
+    .setNote('«так»: план можна пересунути на наступну зарплату, «ні»: дата тверда. Порожньо: таблиця вирішує сама (так: позика «я винен» чи «Повернення боргу», ' +
+      'заощадження, розваги й подарунки, благодійність; ні: кредити, частинами, розстрочки, бюджети, решта). Коли період «моїх» закінчується ' +
+      'в мінусі, «Прогноз» журналу пише на таких планах «↔ можна на дд.мм», а шапка: що саме перенести.');
+  sh.getRange(REG_FIRST, c, REG_LAST - REG_FIRST + 1, 1).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList([REG_FLEX.yes, REG_FLEX.no])
+    .setAllowInvalid(false).build()).setHorizontalAlignment('center');
+  try { sh.setColumnWidth(c, 110); } catch (e) { /* ширина не критична */ }
+  sh.getRange(REG_HEAD, colNum_(REG_ADV.key), 1, 2).setValues([['Порада: план (коментар)', 'куди перенести']]);
+  sh.hideColumns(colNum_(REG_ADV.key), 2);
+  return sh;
+}
 
 /** Колонки K…U (заголовки, списки, формати, примітки) і таблиця лімітів W…AC. Ваші значення не чіпає. */
 function regColumns_(ss, sh) {
@@ -152,6 +180,7 @@ function regColumns_(ss, sh) {
     .forEach(x => { try { sh.setColumnWidth(colNum_(x[0]), x[1]); } catch (e) { /* ширина не критична */ } });
   try { sh.showColumns(11, colNum_(RL.ok) - 10); } catch (e) { /* стара будова ховала N…U */ }
   regLimitsBuild_(sh);
+  regFlexColumn_(sh);
   return sh;
 }
 
@@ -548,12 +577,13 @@ function regOwn_(ss) { return regList_(ss).filter(r => r.on || !r.ex); }
 /** Чиста функція: вид з клітинки (порожньо й невідоме: платіж). */
 function regKind_(v) { const k = String(v || '').trim(); return REG_KINDS.indexOf(k) >= 0 ? k : RK.pay; }
 
-/** Правила з аркуша: [{ i, name, cat, amt, day, per, from, to, who, on, ex, hint, kind, total, fee, bank, lim, closed, debt, budget }]. */
+/** Правила з аркуша: [{ i, name, cat, amt, day, per, from, to, who, on, ex, hint, kind, total, fee, bank, lim, closed, debt, budget, flexSet }]. */
 function regList_(ss) {
   const sh = ss.getSheetByName(REG_SHEET), tz = ss.getSpreadsheetTimeZone();
   if (!sh) return [];
   const x30 = regIsX_(sh), n = REG_LAST - REG_FIRST + 1;
   const notes = sh.getRange(REG_FIRST, 1, n, 1).getNotes();
+  const flex = regHasFlex_(sh) ? sh.getRange(REG_FIRST, colNum_(REG_FLEX.col), n, 1).getValues() : [];
   return sh.getRange(REG_FIRST, 1, n, x30 ? REG_IN_N : 9).getValues().map((r, i) => {
     const kind = x30 ? regKind_(r[10]) : RK.pay, debt = REG_DEBT_KINDS.indexOf(kind) >= 0;
     return {
@@ -567,6 +597,7 @@ function regList_(ss) {
       total: x30 && debt ? Math.max(0, Number(r[11]) || 0) : 0, fee: x30 && debt && kind !== RK.parts ? Math.max(0, Number(r[12]) || 0) : 0,
       bank: x30 ? String(r[13] || '').trim() : '', lim: x30 ? String(r[14] || '').trim() : '',
       closed: x30 && r[15] !== '' && r[15] !== null && r[15] !== undefined ? (dateKey_(r[15], tz) || String(r[15]).trim()) : '',
+      flexSet: flex[i] ? String(flex[i][0] || '').trim() : '',
     };
   }).filter(x => x.name && x.cat && x.amt > 0);
 }
@@ -684,13 +715,15 @@ function regDefaults_(ss) {
  * Зарплата для бюджетного місяця «від зарплати до зарплати»: найбільше увімкнене щомісячне надходження «мої» (категорія «Довідника»
  * з типом «Надходження» і «Мої гроші: надходження»; не борг і не бюджет, «До» ще не минуло). → правило або null
  */
-function regSalary_(ss, rules) {
+function regSalary_(ss, rules) { return regSalaries_(ss, rules)[0] || null; }
+/** Усі такі надходження, від найбільшого. */
+function regSalaries_(ss, rules) {
   const d = ss.getSheetByName(DICT_SHEET), mine = {}, today = todayKey_(ss);
   if (d) d.getRange(D_FIRST, 1, D_LAST - D_FIRST + 1, 5).getValues().forEach(r => {
     if (String(r[0]).trim()) mine[String(r[0]).trim()] = String(r[1]).trim() === T_IN && String(r[4]).trim() === MINE_IN;
   });
   return (rules || regList_(ss)).filter(r => r.on && !r.debt && !r.budget && r.per === REG_PER[0] && mine[r.cat] && (!r.to || r.to >= today))
-    .sort((a, b) => b.amt - a.amt || a.i - b.i)[0] || null;
+    .sort((a, b) => b.amt - a.amt || a.i - b.i);
 }
 const REG_SALARY_SHARE = 0.5;                                        // надходження від половини зарплати й більше: це вона (D5)
 
@@ -701,12 +734,15 @@ const REG_SALARY_SHARE = 0.5;                                        // надх
 function regBdaySync_(ss, rules) {
   const set = ss.getSheetByName(SETTINGS_SHEET);
   if (!set) return false;
-  const s = regSalary_(ss, rules), cur = set.getRange('B5:D5').getValues()[0];
-  const want = s ? [s.day, 'сам з «' + REG_SHEET + '»: «' + s.name + '» ' + s.day + '-го (прийшла до ' + REG_EARLY + ' днів раніше: теж рахується); D5: від цієї суми надходження вважається зарплатою',
-    Math.round(s.amt * REG_SALARY_SHARE)] : [cur[0] === '' || cur[0] === null ? 25 : cur[0], 'зарплати на «' + REG_SHEET + '» немає: день тут вручну (або додайте зарплату на «' +
-    REG_SHEET + '» з «так», і день стане сам)', ''];
-  if (String(cur[0]) === String(want[0]) && String(cur[1]) === want[1] && String(cur[2]) === String(want[2])) return false;
-  set.getRange('B5:D5').setValues([want]);
+  const all = regSalaries_(ss, rules), s = all[0] || null, cur = set.getRange('B5:E5').getValues()[0];
+  // E5 (версія 34): категорія зарплати, якщо всі зарплати (від суми D5) однієї категорії; новий період «моїх» відкриває лише вона
+  const min = s ? Math.round(s.amt * REG_SALARY_SHARE) : 0, cats = all.filter(r => r.amt >= min).map(r => r.cat).filter((c, i, a) => a.indexOf(c) === i);
+  const want = s ? [s.day, 'сам з «' + REG_SHEET + '»: «' + s.name + '» ' + s.day + '-го (прийшла до ' + REG_EARLY + ' днів раніше: теж рахується); D5: від цієї суми ' +
+    'надходження вважається зарплатою, E5: її категорія; кожна зарплата починає новий період «моїх»', min, cats.length === 1 ? cats[0] : ''] :
+    [cur[0] === '' || cur[0] === null ? 25 : cur[0], 'зарплати на «' + REG_SHEET + '» немає: день тут вручну (або додайте зарплату на «' +
+    REG_SHEET + '» з «так», і день стане сам)', '', ''];
+  if (String(cur[0]) === String(want[0]) && String(cur[1]) === want[1] && String(cur[2]) === String(want[2]) && String(cur[3]) === String(want[3])) return false;
+  set.getRange('B5:E5').setValues([want]);
   set.getRange('C5').setFontColor('#5f6368').setWrap(false);
   set.getRange('D5').setNumberFormat('#,##0');
   return true;
@@ -735,6 +771,10 @@ function regPlansSync_(ss) {
     sh.getRange(REG_FIRST, colNum_(RC.paid), n, 5).setValues(ext);
     try { regStyleRows_(ss); regBudgetsSync_(ss, rules, today); } catch (e) { /* бюджети: наступного разу */ }
   }
+  // версія 35: бюджети на місяць тижневими планами, потім порада, що перенести (журнал читаємо знову лише після змін)
+  let cur = r.added || r.updated || r.removed ? null : rows;
+  try { const b = budPlansSync_(ss, rules, cur || (cur = readJournal_(ss)), today, horizon); if (b.added || b.updated || b.removed) cur = null; r.budgets = b; } catch (e) { /* наступного разу */ }
+  try { forecastAdviceSync_(ss, rules, cur || readJournal_(ss), today); } catch (e) { /* наступного разу */ }
   PropertiesService.getDocumentProperties().setProperties({ reg_day: today, reg_t: String(Date.now()) });
   return r;
 }

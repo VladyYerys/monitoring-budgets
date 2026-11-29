@@ -8,7 +8,7 @@
  */
 
 const TEMPLATE_MARK = 'monitoring-budgets-template';   // мітка шаблону: її шукає CI перед заливкою (ci/guard.js)
-const TEMPLATE_VERSION = '0.5.13';
+const TEMPLATE_VERSION = '0.5.14';
 const SUPPORT_URL = 'https://send.monobank.ua/jar/6ChdYHjkd9';   // «❤️ Підтримати автора»: публічна банка автора
 const APP_NAME = 'Monitoring Budgets';
 const REPO_URL = 'https://github.com/VladyYerys/monitoring-budgets';                 // відкритий код, «Що нового», питання (issues)
@@ -42,6 +42,7 @@ const J_RANGE = n => "'" + JOURNAL + "'!$" + n + '$' + J_FIRST + ':$' + n + '$' 
  * Y…AD: що прийшло з банку (номер операції, опис, сума зі знаком, MCC, час, залишок після операції); AE: черговість запису;
  * AF: рахунок (з «Рахунків»; порожньо: основна картка). Їх пише скрипт; при сортуванні вони їдуть разом зі своїм рядком.
  * AG: вид рахунку, AH: сума зі знаком для будь-якого рахунку (формули; чернетка з банку: сума банку, бо гроші вже рухались).
+ * AI: як план змінить «мої»; AJ: період «моїх» (з якої зарплати, версія 34); AK: дата, коли тут «мої» йдуть у мінус (вхід у ліміт).
  * L (сума зі знаком) рахує лише основну картку:
  * з неї «Дні» й контрольні точки; інші картки сім'ї йдуть у «мої» і «Місяці», рахунок ФОП: лише на аркуш «ФОП».
  */
@@ -51,12 +52,12 @@ const JC = {
   signed: 'L', state: 'M', plan: 'N', fact: 'O', holeEff: 'P', bmonth: 'Q', mineKind: 'R',
   mineIn: 'S', out: 'T', mineRun: 'U', fromMine: 'V', fromLimit: 'W', limitWhy: 'X',
   bankId: 'Y', bankDesc: 'Z', bankAmt: 'AA', bankMcc: 'AB', bankTime: 'AC', bankBal: 'AD', order: 'AE',
-  acct: 'AF', acctKind: 'AG', signedAll: 'AH', planMine: 'AI',
+  acct: 'AF', acctKind: 'AG', signedAll: 'AH', planMine: 'AI', period: 'AJ', cross: 'AK',
 };
 const J_INPUT_N = 8;                                      // A…H
-const J_INPUT_LAST = 'H', J_SERVICE_FIRST = 'L', J_SERVICE_LAST = 'AI';
+const J_INPUT_LAST = 'H', J_SERVICE_FIRST = 'L', J_SERVICE_LAST = 'AK';
 const BANK_N = 6;                                         // Y…AD
-const J_READ_N = 35;                                      // A…AI одним читанням
+const J_READ_N = 37;                                      // A…AK одним читанням
 const J_MOVE_N = BANK_N + 2;                              // Y…AF: їдуть разом із рядком при сортуванні
 
 const STATUS_FACT = '✅ факт', STATUS_DRAFT = '🏦 чернетка', STATUS_PLAN = 'план', STATUS_REG = '🔁 план регулярний';
@@ -85,7 +86,7 @@ const DC = { name: 'A', type: 'B', group: 'C', hole: 'D', mine: 'E', plan: 'F', 
 const D_RANGE = (c, a, b) => "'" + DICT_SHEET + "'!$" + c + '$' + (a || D_FIRST) + ':$' + c + '$' + (b || D_LAST);
 
 /* ---------- налаштування ---------- */
-const SET = { start: 'B4', bday: 'B5', bmin: 'D5', goal: 'B6', card: 'B7', margin: 'B8', version: 'B9', rate: 'B10', mode: 'B13', advisor: 'B23', support: 'B24',
+const SET = { start: 'B4', bday: 'B5', bmin: 'D5', bcat: 'E5', goal: 'B6', card: 'B7', margin: 'B8', version: 'B9', rate: 'B10', mode: 'B13', advisor: 'B23', support: 'B24',
   prio: 'B27', cushion: 'B28', floor: 'B29', debtsMust: 'B30', fopPct: 'B31', rules: 'B32',
   autoFact: 'B35' };                                                     // B35: операції з банку з категорією одразу «✅ факт»   // B27…B32: «Мої правила для радника Gemini»
 const SET_MEMBERS_FIRST = 14, SET_MEMBERS_N = 5, SET_SHARED_ROW = 19, SET_ALL_ROW = 20;   // учасники B14:B18, «спільне» B19, «уся сім'я» B20

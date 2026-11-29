@@ -26,12 +26,14 @@ t('new table: three header rows A…J with labels and formulas from «Голов
     assert.ok(j.merges.indexOf('D' + k + ':E' + k) >= 0);
   });
   assert.ok(/" · \+"&TEXT/.test(F(env, 'F1')) && /швидше норми/.test(F(env, 'F1')));
-  assert.ok(/CHOOSE\(MONTH\(EOMONTH\(TODAY\(\),1\)\),"Січень",.*"Грудень"\)&": вільно ≈ "/.test(F(env, 'G1')));
-  assert.ok(/MATCH\("Наступний місяць: вільно"/.test(F(env, 'H1')) && /Наступний місяць: вільно на день/.test(F(env, 'G1')), 'вільно: з «моїх» наступного місяця');
+  // версія 34: період «моїх» (до наступної зарплати), не наступний місяць
+  assert.ok(/MATCH\("Фокус-період: до"/.test(F(env, 'G1')) && /": вільно ≈ "/.test(F(env, 'G1')) && /": бракує"/.test(F(env, 'G1')), F(env, 'G1'));
+  assert.ok(/MATCH\("Фокус-період: на кінець за планом"/.test(F(env, 'H1')) && /Фокус-період: вільно на день/.test(F(env, 'G1')), 'вільно: «мої» періоду після планів');
+  assert.ok(/Вхід у ліміт: дата/.test(F(env, 'K1')) && /Розрив за планом: з/.test(F(env, 'K2')) && /Порада: що перенести/.test(F(env, 'K3')) && /Попередній період/.test(F(env, 'K3')));
   assert.ok(/'Дні'!\$M\$6/.test(F(env, 'H2')) && /на картці/.test(F(env, 'G2')) && /Найнижча точка за планом/.test(F(env, 'H3')) && /Мін\. на картці/.test(F(env, 'G3')));
   assert.ok(/Грейс: строк/.test(F(env, 'I1')) && /Грейс: внести до строку/.test(F(env, 'J1')) && /Грейс: комісія, якщо все переказами/.test(F(env, 'J2')));
   assert.ok(/Чернеток чекають підтвердження/.test(F(env, 'J3')));
-  for (const a of ['A1', 'B1', 'C1', 'D1', 'F1', 'G1', 'H1', 'I1', 'J1', 'B3']) assert.ok((F(env, a) || '').indexOf('{') < 0, 'без масивів у формулах: ' + a);
+  for (const a of ['A1', 'B1', 'C1', 'D1', 'F1', 'G1', 'H1', 'I1', 'J1', 'B3', 'K1', 'K2', 'K3']) assert.ok((F(env, a) || '').indexOf('{') < 0, 'без масивів у формулах: ' + a);
   assert.ok(j.notes && /жовтої лінії/.test(j.notes.A3), 'підказка в примітці');
   assert.strictEqual(V(env, 'A4'), 'Дата', 'рядок заголовків на місці');
   const cf = j.cf.filter(r => r.spec.ranges.every(g => g.getLastRow() <= 3));
@@ -57,13 +59,13 @@ t('modules: credit off → «Можна на день» instead of grace; budget
   j.getRange('A5:E6').setValues([[new Date(), 120, 'Продукти', 'мій рядок', '✅ факт'], [new Date(), 50, 'Кава та перекуси', 'ще', '✅ факт']]);
   const before = JSON.stringify(j.getRange('A5:H6').getValues());
   c.modSet_(env.ss, 'credit', false); c.journalHeader_(env.ss);
-  assert.strictEqual(V(env, 'I1'), 'Можна на день'); assert.ok(/Можна на день/.test(F(env, 'J1')) && /Днів до кінця місяця/.test(F(env, 'J2')));
+  assert.strictEqual(V(env, 'I1'), 'Можна на день'); assert.ok(/Можна на день/.test(F(env, 'J1')) && /Днів до кінця періоду/.test(F(env, 'J2')) && V(env, 'I2') === 'Днів до зарплати');
   c.modSet_(env.ss, 'budgets', false); c.journalHeader_(env.ss);
   assert.strictEqual(V(env, 'C1'), 'Витрати місяця'); assert.ok(/Витрати цього місяця: факт/.test(F(env, 'F1')) && !F(env, 'D1'));
   c.modSet_(env.ss, 'credit', true); c.modSet_(env.ss, 'budgets', true); c.journalHeader_(env.ss);
   assert.ok(/Грейс: строк/.test(F(env, 'I1')) && /LARGE/.test(F(env, 'C1')));
   assert.strictEqual(JSON.stringify(j.getRange('A5:H6').getValues()), before, 'дані журналу не змінились');
-  assert.strictEqual(j.cf.filter(r => r.spec.ranges.every(g => g.getLastRow() <= 3)).length, 7, 'правила шапки не дублюються');
+  assert.strictEqual(j.cf.filter(r => r.spec.ranges.every(g => g.getLastRow() <= 3)).length, 12, 'правила шапки не дублюються (з версії 34 ще 5 для K1:K3)');
   // через перемикач (блок «🧩 Модулі» на «Налаштуваннях»)
   const st = env.ss.getSheetByName('Налаштування'), r = 44 + K(c, 'MODS').findIndex(m => m.id === 'credit');
   st.getRange(r, 2).setValue('ні'); c.mbsEdit({ range: st.getRange(r, 2) });
@@ -116,7 +118,7 @@ t('next month «вільно» from «мої» (version 19): income into the bud
   c.schemaTick_(env.ss);
   assert.strictEqual(env.docProps.getProperty('schema_v'), String(c.schemaLast_()));
   assert.ok(/MINIFS/.test(days.getRange('B2').getFormula()) && d.getRange('V5').getFormula() !== '' && c.mainHasLabel_(env.ss, 'Наступний місяць: вільно'));
-  assert.ok(/Наступний місяць: вільно"/.test(env.ss.getSheetByName('Журнал').getRange('H1').getFormula()));
+  assert.ok(/Фокус-період: на кінець за планом"/.test(env.ss.getSheetByName('Журнал').getRange('H1').getFormula()));
   assert.strictEqual(K(c, 'STEPS').find(x => x.v === 19).done(env.ss), true);
 });
 

@@ -171,9 +171,12 @@ t('limits: used = remainders (parts and instalments with empty O go to the Mono 
   assert.ok(/ЛІМІТИ БОРГІВ/.test(r.getRange('O1').getFormula()) && /\$AN\$35/.test(r.getRange('O2').getFormula()));
   c.modulesApply_(env.ss, true);
   const k = env.ss.getSheetByName('Журнал').getRange('K1:K3').getFormulas().map(x => x[0]);
-  assert.ok(/Борги цього місяця/.test(k[0]) && /'Журнал'|\$I\$5:\$I\$3004,"Борги"/.test(k[0]) && /'Регулярні'!\$X\$5/.test(k[2]) && /'Регулярні'!\$AB\$5/.test(k[2]), k.join('\n'));
+  // з версії 34 K1:K2 над «Прогнозом»: коли увійдете в ліміт і розрив; борги одним рядком у K3 (з тривогою ліміту частинами)
+  assert.ok(/Вхід у ліміт: дата/.test(k[0]) && /Розрив за планом: з/.test(k[1]), k.join('\n'));
+  assert.ok(/Борги цього місяця/.test(k[2]) && /\$I\$5:\$I\$3004,"Борги"/.test(k[2]) && /'Регулярні'!\$AB\$5/.test(k[2]) && /ліміт частинами перевищено/.test(k[2]), k.join('\n'));
   c.modSet_(env.ss, 'debts', false); c.modulesApply_(env.ss, true);
-  assert.strictEqual(env.ss.getSheetByName('Журнал').getRange('K1').getFormula(), '', 'модуль вимкнено: K порожня');
+  const k2 = env.ss.getSheetByName('Журнал').getRange('K1:K3').getFormulas().map(x => x[0]);
+  assert.ok(/Вхід у ліміт: дата/.test(k2[0]) && !/Борги цього місяця/.test(k2[2]) && /Порада: що перенести/.test(k2[2]), 'модуль вимкнено: K3 порада чи попередній період');
   assert.ok(!/🤝|Ліміт «/.test(c.buildMorning_(env.ss, {}).text), 'модуль вимкнено: у Telegram нічого');
 });
 

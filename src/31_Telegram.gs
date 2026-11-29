@@ -179,13 +179,14 @@ function buildMorning_(ss, opts) {
   const m = { ss: ss, tz: tz, opts: opts, today: today, yday: addDays_(today, -1), D: D, rows: readJournal_(ss).filter(o => !o.blank && o.key),
     dp: PropertiesService.getDocumentProperties(), up: PropertiesService.getUserProperties(), lines: [], alerts: [], issues: [], okJobs: [], checkLine: '' };
   m.need = lbl => { const v = D(lbl); if (v === null) m.issues.push('на «' + MAIN_SHEET + '» немає значення «' + lbl + '»'); return v; };
+  try { m.flex = planFlexFn_(regList_(ss), regDict_(ss).dict); } catch (e) { m.flex = null; }        // що можна переносити (версія 35)
   MORNING_BLOCKS.forEach(b => { if (!b[0] || ntOn_(b[0], ss)) b[1](m); });      // вимкнений блок на «🔔 Сповіщення»: його немає в підсумку
   const yOps = m.rows.filter(o => o.key === m.yday && !isPlan_(o.e) && Number(o.m) !== 1).length;
   return { text: morningText_(m), alerts: m.alerts, issues: m.issues, today: today, yOps: yOps };
 }
 
 /** Блоки ранкового підсумку: [id рядка на «🔔 Сповіщення» (порожньо: завжди), функція]. Самоперевірка рахується завжди, показ: morningText_. */
-const MORNING_BLOCKS = [['', morningSummary_], ['m.family', morningFamily_], ['m.mine', morningMineAlerts_], ['m.grace', morningGrace_], ['m.soon', morningSoon_],
+const MORNING_BLOCKS = [['', morningSummary_], ['m.family', morningFamily_], ['m.mine', morningMineAlerts_], ['m.limitIn', morningLimitIn_], ['m.grace', morningGrace_], ['m.soon', morningSoon_],
   ['m.budgets', morningBudgets_], ['m.due', morningDue_], ['m.bank', morningBank_], ['m.income', morningIncome_], ['m.forecast', morningForecast_],
   ['m.debts', m => regDebtsMorning_(m)], ['m.fop', m => fopMorning_(m)], ['', morningSelfCheck_], ['m.version', m => morningVersion_(m)]];
 
@@ -207,7 +208,9 @@ function morningSummary_(m) {
   m.lastOk = m.dp.getProperty('bank_last_ok') || '';
   m.stale = !!m.up.getProperty('mono_token') && hasTrigger_(TRG.imp) && (!m.lastOk ||
     new Date(m.lastOk).getTime() < Utilities.parseDate(m.yday + ' 21:00:00', m.tz, 'yyyy-MM-dd HH:mm:ss').getTime());
-  const own = m.need('Доступно моїх сьогодні'), perDay = D('Можна на день'), daysLeft = D('Днів до кінця місяця');
+  const own = m.need('Доступно моїх сьогодні'), perDay = D('Можна на день');
+  const daysLeft = D(MAIN_PER.days) !== null ? D(MAIN_PER.days) : D('Днів до кінця місяця'), pEnd = D(MAIN_PER.end) !== null ? dateKey_(D(MAIN_PER.end), m.tz) : '';
+  const fEnd = D(MAIN_PER.fEnd) !== null ? dateKey_(D(MAIN_PER.fEnd), m.tz) : '', fTot = D(MAIN_PER.fTot), fDay = D(MAIN_PER.fDay);
   m.credit = modOn_('credit');
   m.own = own; m.limit = m.credit ? D('Кредитний ліміт') : 0; m.margin = Number(D('Межа «близько до ліміту»') || 0);
   const drafts = m.rows.filter(o => o.e === STATUS_DRAFT);
@@ -219,10 +222,11 @@ function morningSummary_(m) {
   m.lines.push((m.opts.test ? '🧪 <i>Тест (надіслано вручну)</i>\n' : '') + '🌅 <b>Підсумок · ' + wd + ' ' + dd_(m.today) + '</b>',
     'Вчора витрачено: <b>' + money0_(spent + yDraftSum) + '</b>' + (yDrafts.length ? ' (з них у чернетках ' + yDrafts.length + ' на ' + money0_(yDraftSum) + ', підтвердіть)' : '') +
       (fromLimit > 0.005 ? ', з ліміту ' + money0_(fromLimit) : '') + (m.stale ? ', ⚠️ <b>неповні дані</b> (див. тривоги)' : ''),
-    '💚 Доступно «моїх»: <b>' + num(own) + '</b>' + (perDay !== null && Number(own) > 0 ? ' · ≈ <b>' + money0_(perDay) + '</b> на день' + (daysLeft ? ' (' + daysLeft + ' дн.)' : '') : ''),
+    '💚 Доступно «моїх»: <b>' + num(own) + '</b>' + (perDay !== null && Number(own) > 0 ? ' · ≈ <b>' + money0_(perDay) + '</b> на день' +
+      (daysLeft ? ' (' + daysLeft + ' дн.' + (/^\d{4}-/.test(pEnd) ? ' до ' + dd_(pEnd) : '') + ')' : '') : ''),
     '📅 На картці на кінець місяця за планом: <b>' + num(D('Прогноз на кінець місяця (за планом)')) + '</b>',
-    D(MAIN_NEXT_FREE) !== null ? '🗓 Наступний місяць вільно (з «моїх», після планів і бюджетів): <b>' + money0_(D(MAIN_NEXT_FREE)) + '</b>' +
-      (D(MAIN_NEXT_DAY) !== null && D(MAIN_NEXT_DAY) > 0 ? ' · ≈ ' + money0_(D(MAIN_NEXT_DAY)) + ' на день' : '') : '',
+    fTot !== null && /^\d{4}-/.test(fEnd) ? '🗓 Період «моїх» до ' + dd_(fEnd) + ' (до зарплати): на кінець за планом <b>' + money0_(fTot) + '</b>' +
+      (fDay !== null && Number(fDay) > 0 ? ' · ≈ ' + money0_(fDay) + ' на день' : '') : '',
     asNow !== null && pace !== null ? '🧭 Якщо тратити як зараз (≈ ' + money0_(pace) + ' на день): на кінець місяця ' + money0_(asNow) : '',
     D('Прогноз на кінець наступного місяця (за планом)') !== null ? '📆 Кінець наступного місяця за планом: ' + money0_(D('Прогноз на кінець наступного місяця (за планом)')) : '',
     m.limit ? '💳 Борг за лімітом: <b>' + num(D('Борг за лімітом зараз')) + '</b> (ліміт ' + money0_(m.limit) + ')' : '💳 На картці: <b>' + num(D('На картці зараз')) + '</b>',
@@ -230,18 +234,22 @@ function morningSummary_(m) {
 }
 
 function morningMineAlerts_(m) {
-  const plan = Number(m.own) < 0 ? null : planLimitAlert_(m.rows, m.today, m.credit);              // «мої» ще є, але план їх з'їсть
-  if (plan) m.alerts.push(plan);
-  if (m.own !== null && Number(m.own) < 0) m.alerts.push('▲▲ <b>«Мої» закінчились</b>: мінус ' + money0_(-m.own) + (m.credit ? ': далі витрати йдуть з ліміту.' :
-    ': витрачено більше, ніж надійшло цього бюджетного місяця.'));
+  if (m.own !== null && Number(m.own) < 0) m.alerts.push('▲▲ <b>«Мої» закінчились</b>: мінус ' + money0_(-m.own) + (m.credit ? ': далі витрати йдуть з ліміту до наступної зарплати.' :
+    ': витрачено більше, ніж надійшло з останньої зарплати.'));
   if (!m.credit) return;
   const noReason = m.rows.filter(o => Number(o.m) === 0 && Number(o.w) > 0.005 && !o.h);
   if (noReason.length) m.alerts.push('❓ <b>З ліміту без причини: ' + noReason.length + '</b>: ' +
     mList_(noReason.map(o => dd_(o.key) + ' ' + esc_(o.c) + ' ' + money0_(o.w)), 5) + '. Вкажіть причину в колонці H.');
 }
 
+/** Коли за планом «мої» підуть у мінус (версія 34; окремий рядок на «🔔 Сповіщення»), і що перенести на наступну зарплату. */
+function morningLimitIn_(m) {
+  const a = planLimitAlert_(m.rows, m.today, m.credit, m.flex, m.tz);
+  if (a) m.alerts.push(a);
+}
+
 function morningSoon_(m) {
-  const soon = m.rows.filter(o => (isPlan_(o.e) || Number(o.m) === 1) && (o.key === m.today || o.key === addDays_(m.today, 1)));
+  const soon = m.rows.filter(o => (isPlan_(o.e) || Number(o.m) === 1) && !isBudPlan_(o) && (o.key === m.today || o.key === addDays_(m.today, 1)));
   if (soon.length) m.lines.push('🗓 Сьогодні/завтра за планом: ' + mList_(soon.map(mLabel_), 6));
 }
 
@@ -252,7 +260,7 @@ function morningBudgets_(m) {
 }
 
 function morningDue_(m) {
-  const due = m.rows.filter(o => isPlan_(o.e) && o.key < m.today);
+  const due = m.rows.filter(o => isPlan_(o.e) && !isBudPlan_(o) && o.key < m.today);
   if (due.length) m.alerts.push('🗓 <b>План настав, підтвердіть: ' + due.length + '</b>: ' + mList_(due.map(mLabel_), 5) + '.');
 }
 
@@ -300,18 +308,19 @@ function morningForecast_(m) {
   m.alerts.push('📉 <b>Прогноз</b>: ' + (lowD ? dd_(dateKey_(lowD, m.tz)) + ' ' : '') +
     (avail < 0 ? (m.limit ? 'вийде за ліміт на ' : 'картка піде в мінус на ') + money0_(-avail) : 'доступно лише ' + money0_(avail)) + ' (межа ' + money0_(m.margin) + ').');
   const need = m.margin - avail, lowKey = lowD ? dateKey_(lowD, m.tz) : m.today;
-  m.alerts.push(gapTip_(gapMoves_(m.rows, m.today, lowKey, need), need, modOn_('advisor')));
+  m.alerts.push(gapTip_(gapMoves_(m.rows, m.today, lowKey, need, m.flex), need, modOn_('advisor')));
 }
 
 /**
  * Чиста функція (версія 0.5.13): що перенести, щоб не піти в касовий розрив до дати lowKey. Найбільші плани витрат з сьогодні
  * до lowKey (без боргів і розстрочок, податків, надходжень і відкладень), поки не набереться need; next: перше надходження після lowKey.
+ * flex (версія 35, необов'язково): замість цього лише плани, які можна переносити (позначка «↔ Можна переносити» на «Регулярних»; борг людині теж).
  */
-function gapMoves_(rows, today, lowKey, need) {
+function gapMoves_(rows, today, lowKey, need, flex) {
   const plans = rows.filter(o => Number(o.m) === 1 && o.key >= today), by = (a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
   const next = plans.filter(o => o.key > lowKey && o.r === MINE_IN && Number(o.b) > 0).sort(by)[0] || null;
-  const cands = plans.filter(o => o.key <= lowKey && Number(o.ai) < 0 && o.r !== MINE_SET_ASIDE && [T_DEBT, T_TAX].indexOf(o.i) < 0 && TYPES_IN.indexOf(o.i) < 0)
-    .sort((a, b) => Number(b.b) - Number(a.b) || by(a, b));
+  const cands = plans.filter(o => o.key <= lowKey && Number(o.ai) < 0 && o.r !== MINE_SET_ASIDE &&
+    (flex ? flex(o) : [T_DEBT, T_TAX].indexOf(o.i) < 0 && TYPES_IN.indexOf(o.i) < 0)).sort((a, b) => Number(b.b) - Number(a.b) || by(a, b));
   const moves = [];
   let sum = 0;
   for (const o of cands) { if (sum >= need) break; moves.push(o); sum += Number(o.b) || 0; }
@@ -327,24 +336,35 @@ function planName_(o) {
 /** Підказка до прогнозу: що перенести (і куди), або чому нічого. */
 function gapTip_(g, need, advisor) {
   const ai = advisor ? ' Детальніше: радник Gemini, запитайте «Як не піти в касовий розрив?».' : '';
-  if (!g.moves.length) return '💡 Переносити нічого: до цієї дати лише борги, розстрочки й податки. Зменшіть бюджети категорій або домовтеся про інший день платежу.' + ai;
+  if (!g.moves.length) return '💡 Переносити нічого: до цієї дати лише борги, розстрочки, податки й плани з твердою датою (позначка «↔ Можна переносити» на аркуші «' + REG_SHEET +
+    '»). Зменшіть бюджети категорій або домовтеся про інший день платежу.' + ai;
   return '💡 <b>Щоб не піти в розрив</b>, перенесіть ' + (g.next ? 'на після ' + dd_(g.next.key) + ' (надходження ' + money0_(g.next.b) + ')' : 'на пізніше') + ': ' +
     mList_(g.moves.map(o => dd_(o.key) + ' «' + esc_(planName_(o)) + '» ' + money0_(o.b)), 4) +
     (g.sum >= need ? '.' : '. Цього замало (' + money0_(g.sum) + ' з ' + money0_(need) + '): ще зменшіть бюджети категорій.') + ai;
 }
 
 /**
- * Чиста функція (версія 0.5.13): перший план у найближчі 31 день, з якого «мої» за прогнозом (J) підуть у мінус, і скільки
- * з ліміту до наступного надходження. → текст або null
+ * Чиста функція (версії 0.5.13 і 34): перший план у найближчі 31 день, на якому «мої» за прогнозом (J) ідуть з плюса в мінус, і скільки
+ * з ліміту до наступної зарплати (з версії 34 «мої» рахуються від зарплати до зарплати; без періодів: до наступного надходження).
+ * flex (необов'язково): що з гнучких планів перенести на наступну зарплату (48_Forecast.gs). → текст або null
  */
-function planLimitAlert_(rows, today, credit) {
+function planLimitAlert_(rows, today, credit, flex, tz) {
   const plans = rows.filter(o => Number(o.m) === 1 && o.key >= today && o.key <= addDays_(today, 31)).sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : a.row - b.row));
-  const first = plans.find(o => typeof o.j === 'number' && o.j < 0 && Number(o.ai) < 0);
+  const first = plans.find(o => typeof o.j === 'number' && o.j < 0 && Number(o.ai) < 0 && o.j - Number(o.ai) >= 0);
   if (!first) return null;
-  const next = plans.find(o => o.key > first.key && o.r === MINE_IN && Number(o.b) > 0);
+  const kOf = v => (tz ? dateKey_(v, tz) : typeof v === 'string' ? v : ''), pk = kOf(first.aj), per = /^\d{4}-\d\d-\d\d$/.test(pk);
+  const next = plans.find(o => o.key > first.key && o.r === MINE_IN && Number(o.b) > 0 && (!per || kOf(o.aj) > pk));
   const until = plans.filter(o => o.key >= first.key && (!next || o.key < next.key) && typeof o.j === 'number'), low = Math.min.apply(null, until.map(o => Number(o.j)));
-  return '▲ <b>За планом «мої» закінчаться</b> ' + dd_(first.key) + ' («' + esc_(planName_(first)) + '» ' + money0_(first.b) + '): до ' +
-    (next ? dd_(next.key) + ' (надходження ' + money0_(next.b) + ')' : 'кінця бюджетного місяця') + (credit ? ' з ліміту' : ' понад «мої»') + ' до ' + money0_(-Math.min(0, low)) + '.';
+  const days = dayDiff_(first.key, today);
+  let out = '▲ <b>За планом «мої» закінчаться</b> ' + (days === 0 ? 'сьогодні' : days === 1 ? 'завтра' : 'через ' + days + ' дн.') + ', ' + dd_(first.key) +
+    ' («' + esc_(planName_(first)) + '» ' + money0_(first.b) + '): до ' + (next ? dd_(next.key) + ' (надходження ' + money0_(next.b) + ')' : 'кінця планів') +
+    (credit ? ' з ліміту' : ' понад «мої»') + ' до ' + money0_(-Math.min(0, low)) + '.';
+  if (flex && per) {
+    const p = periodMoves_(rows, today, flex, tz).periods.find(x => x.key === pk);
+    if (p && p.items.length) out += ' ↔ Можна перенести на ' + dd_(p.to) + ': ' + mList_(p.items.map(o => '«' + esc_(planName_(o)) + '» ' + money0_(o.b)), 4) +
+      (p.sum < p.need - 0.5 ? ' (усе одно бракує ' + money0_(p.need - p.sum) + ')' : '') + '.';
+  }
+  return out;
 }
 
 /** Самоперевірка: «сьогодні» в таблиці, розклади (імпорт, копія, порядок), «Перевірка», календар. */

@@ -37,6 +37,7 @@
     "src/45_ConnectUi.gs",
     "src/46_Qr.gs",
     "src/47_Notify.gs",
+    "src/48_Forecast.gs",
     "src/90_Menu.gs"
   ]
 }

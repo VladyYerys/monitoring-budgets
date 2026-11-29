@@ -5,9 +5,11 @@
  *   A:B  💚 Мої зараз · 💳 На картці · ✍️ Писати у рядок № … ↓ (посилання на рядок для вводу)
  *   C:F  три найгірші бюджети: стан (⛔ перевищено, ▲ швидше норми, ✓), смужка (синє: витрачено в межах плану,
  *        червоне: понад план), «витрачено / план · +понад». Модуль «💰 Бюджети» вимкнено: витрати місяця, непомітні, на день.
- *   G:H  наступний місяць: вільно ≈ на день · «як зараз» на кінець наступного місяця · найнижча точка з датою
+ *   G:H  період «моїх» (версія 34): до якого дня, вільно ≈ на день (або «бракує») · «як зараз» на кінець наступного місяця ·
+ *        найнижча точка з датою
  *   I:J  грейс: внести до строку · комісія, якщо все переказами · чернетки. Модуль «💳 Ліміт» вимкнено: чернетки, на день, днів.
- *   K    (модуль «🤝 Борги й розстрочки», версія 17) борги місяця ще до сплати · найближчий платіж · ліміт частинами (з «Боргів», рядок 28).
+ *   K    (над «Прогнозом», версія 34) коли «мої» за планом підуть у мінус · касовий розрив · що перенести або з чим закрито
+ *        попередній період; з модулем «🤝 Борги й розстрочки» третій рядок: борги місяця й найближчий платіж.
  * Усе формулами (оновлюється одразу після правки). Бюджети рахують службові колонки «Довідника» M…R (сховані), смужку
  * малює SPARKLINE за параметрами T5:U8 (без масивів у формулах: так працює в будь-якому регіоні таблиці).
  * Вмикання й вимикання модулів переписує лише формули шапки; ваші дані не змінюються.
@@ -53,7 +55,6 @@ function headerFormulas_(ss) {
   const A = '$A$' + J_FIRST + ':$A$' + J_LAST;
   const first = 'MATCH(TRUE,INDEX(' + A + '="",0),0)+' + (J_FIRST - 1);
   const row = '(' + first + '+IF(' + first + '>' + J_FIRST + ',N(INDEX($A:$A,' + first + '-1))>TODAY(),0))';
-  const months = '"' + MONTHS_UA.map(m => m[0].toUpperCase() + m.slice(1)).join('","') + '"';
   const T = x => 'TEXT(' + x + ',"#,##0")';
   const out = [[], [], []];
   // A:B
@@ -75,10 +76,10 @@ function headerFormulas_(ss) {
     out[2].push('Витрачаєте ≈ на день', '', '', '=IFERROR(' + T(g('Витрачаєте ≈ на день')) + ',"")');
   }
   // G:H
-  const nx = 'EOMONTH(TODAY(),1)';
-  // «вільно»: «мої» наступного місяця після планів і бюджетів (версія 19); «як зараз» і «мін.»: на картці, лише від сьогодні
-  out[0].push('=CHOOSE(MONTH(' + nx + '),' + months + ')&": вільно ≈ "&' + T('MAX(0,' + g(MAIN_NEXT_DAY) + ')') + '&" ₴/день"',
-    '=IFERROR(' + g(MAIN_NEXT_FREE) + ',"")');
+  const nx = 'EOMONTH(TODAY(),1)', P = MAIN_PER;
+  // «вільно»: «мої» періоду від зарплати після всіх його планів (версія 34; до того: наступний місяць); «як зараз» і «мін.»: на картці, від сьогодні
+  out[0].push('=IFERROR(IF(' + g(P.fEnd) + '=0,"Період: вільно","До "&TEXT(' + g(P.fEnd) + ',"dd.mm")&IF(' + g(P.fTot) + '>=0,": вільно ≈ "&' + T(g(P.fDay)) +
+    '&" ₴/день",": бракує")),"Період: вільно")', '=IFERROR(' + g(P.fTot) + ',"")');
   out[1].push('="Як зараз · на картці "&TEXT(' + nx + ',"dd.mm")', '=IFERROR(N(' + dayAt_('M', nx) + '),"")');
   out[2].push('=IFERROR("Мін. на картці · "&TEXT(' + g('Дата найнижчої точки') + ',"dd.mm"),"Мін. на картці")', '=IFERROR(' + g('Найнижча точка за планом') + ',"")');
   // I:J
@@ -87,7 +88,7 @@ function headerFormulas_(ss) {
     out[1].push('=IFERROR("Комісія "&TEXT(' + g('Грейс: ставка комісії за переказ з ліміту') + '*100,"0.0")&" %","Комісія")', '=IFERROR(' + g('Грейс: комісія, якщо все переказами') + ',"")');
   } else {
     out[0].push('Можна на день', '=IFERROR(' + g('Можна на день') + ',"")');
-    out[1].push('Днів до кінця місяця', '=IFERROR(' + g('Днів до кінця місяця') + ',"")');
+    out[1].push('Днів до зарплати', '=IFERROR(' + g(MAIN_PER.days) + ',"")');
   }
   out[2].push('🏦 Чернеток', '=IFERROR(' + g('Чернеток чекають підтвердження') + ',"")');
   return out;
@@ -132,27 +133,40 @@ function journalHeader_(ss) {
   j.setFrozenRows(J_HEAD);
 }
 
-/** Колонка K шапки: борги й покупки частинами (модуль «🤝 Борги й розстрочки»; плани типу «Борги», ліміт з «Регулярних»); модуль вимкнено: порожньо. */
+/*
+ * Колонка K шапки (над «Прогнозом», версія 34): K1 коли «мої» за планом підуть у мінус (дата, що, до якого дня і з чим),
+ * K2 касовий розрив за «Днями» (з якого по який день, скільки бракує, що закриє), K3 що перенести (порада скрипта) або з чим
+ * закрито попередній період. Модуль «🤝 Борги й розстрочки» увімкнено: K3 борги місяця й найближчий платіж.
+ */
 function headerParts_(ss) {
   const j = ss.getSheetByName(JOURNAL);
   if (!j) return false;
   ensureSize_(j, 3, colNum_('K'));
   const k = j.getRange('K1:K3');
   k.clearContent().setBackground(null);
+  const v = l => 'INDEX(\'' + MAIN_SHEET + '\'!$B$1:$B$150,MATCH("' + l + '",\'' + MAIN_SHEET + '\'!$A$1:$A$150,0))', n = l => 'N(' + v(l) + ')';
+  const P = MAIN_PER, T = x => 'TEXT(' + x + ',"#,##0")', D = x => 'TEXT(' + x + ',"dd.mm")';
+  const over = 'IF(' + SET_REF('card') + '="' + CARD_DEBIT + '"," понад «мої»"," з ліміту")';
+  const k1 = '=IFERROR(IF(' + n(P.cross) + '>0,"▲ У ліміт "&' + D(v(P.cross)) + '&" ("&' + v(P.crossWhat) + '&" "&' + T(n(P.crossSum)) + '&")"&IF(' + n(P.crossEnd) + '>0," · до "&' +
+    D(v(P.crossEnd)) + '&": ",". На кінець планів: ")&' + signedF_(n(P.crossTot)) + ',IF(' + n('Доступно моїх сьогодні') + '<0,"▲ «Мої» вже в мінусі: "&' +
+    signedF_(n('Доступно моїх сьогодні')) + '&IF(' + n(P.end) + '>0," до "&' + D(v(P.end)) + ',""),"✓ За планами «мої» не закінчуються")),"")';
+  const k2 = '=IFERROR(IF(' + n(P.gapFrom) + '>0,"⛔ Розрив "&' + D(v(P.gapFrom)) + '&IF(' + n(P.gapTo) + '>' + n(P.gapFrom) + ',"–"&' + D(v(P.gapTo)) + ',"")&": бракує до "&' +
+    T(n(P.gapMax)) + '&" ₴"&IF(' + n(P.gapClose) + '>0," · закриє надходження "&' + D(v(P.gapClose)) + ',""),"✓ Розриву на картці за планом немає"),"")';
+  let k3 = '=IFERROR(IF(' + v(P.advice) + '<>"",' + v(P.advice) + ',IF(' + v(P.prev) + '="","",IF(' + n(P.prev) + '<0,"↩ Попередній період закрито з "&' + signedF_(n(P.prev)) + '&' +
+    over + (modOn_('credit') ? '&IFERROR(" · борг за лімітом "&' + T(n('Борг за лімітом зараз')) + '&" ₴","")' : '') + ',"✓ Попередній період закрито з "&' + signedF_(n(P.prev)) + '))),"")';
   const reg = ss.getSheetByName(REG_SHEET);
-  if (!modOn_('debts') || !reg || !regIsX_(reg)) return false;
-  const R = c => '$' + c + '$' + J_FIRST + ':$' + c + '$' + J_LAST, typ = R(JC.type) + ',"' + T_DEBT + '"';
-  const m0 = '(EOMONTH(TODAY(),-1)+1)', m1 = 'EOMONTH(TODAY(),0)', T = x => 'TEXT(' + x + ',"#,##0")';
-  const next = 'MINIFS(' + R(JC.date) + ',' + R(JC.state) + ',1,' + R(JC.date) + ',">="&TODAY(),' + typ + ')';
-  const B = c => "'" + REG_SHEET + "'!$" + c + '$' + REG_LIM_FIRST, st = 'LEFT(' + B(RL.state) + ')';
-  setF_(k, [
-    ['="💳 Борги цього місяця: ще "&' + T('SUMIFS(' + R(JC.plan) + ',' + typ + ',' + R(JC.date) + ',">="&' + m0 + ',' + R(JC.date) + ',"<="&' + m1 + ')') + '&" ₴"'],
-    ['=IF(' + next + '=0,"Найближчого платежу немає","Найближчий "&TEXT(' + next + ',"dd.mm")&": "&' + T('SUMIFS(' + R(JC.plan) + ',' + typ + ',' + R(JC.date) + ',' + next + ')') + '&" ₴")'],
-    ['=IF(' + B(RL.max) + '="","Ліміт частинами: впишіть на «' + REG_SHEET + '» (колонка ' + RL.max + ')",IF(' + st + '="⛔","⛔ Ліміт частинами перевищено: «' + REG_SHEET + '», ' + RL.state + REG_LIM_FIRST +
-      '",IF(' + st + '="⚠","⚠️ Ліміт частинами: «' + REG_SHEET + '», ' + RL.state + REG_LIM_FIRST + '","Ліміт частинами: вільно "&' + T(B(RL.free)) + '&" з "&' + T(B(RL.max)) + ')))'],
-  ]);
-  k.setFontSize(10).setVerticalAlignment('middle').setBackground('#f3e8fd').setFontColor('#202124').setWrap(false);
-  try { j.setColumnWidth(colNum_('K'), 300); } catch (e) { /* ignore */ }
+  if (modOn_('debts') && reg && regIsX_(reg)) {
+    const R = c => '$' + c + '$' + J_FIRST + ':$' + c + '$' + J_LAST, typ = R(JC.type) + ',"' + T_DEBT + '"';
+    const m0 = '(EOMONTH(TODAY(),-1)+1)', m1 = 'EOMONTH(TODAY(),0)';
+    const next = 'MINIFS(' + R(JC.date) + ',' + R(JC.state) + ',1,' + R(JC.date) + ',">="&TODAY(),' + typ + ')';
+    const st = 'LEFT(\'' + REG_SHEET + '\'!$' + RL.state + '$' + REG_LIM_FIRST + ')';
+    k3 = '="💳 Борги цього місяця: ще "&' + T('SUMIFS(' + R(JC.plan) + ',' + typ + ',' + R(JC.date) + ',">="&' + m0 + ',' + R(JC.date) + ',"<="&' + m1 + ')') + '&" ₴"&IF(' + next +
+      '=0,""," · найближчий "&TEXT(' + next + ',"dd.mm")&": "&' + T('SUMIFS(' + R(JC.plan) + ',' + typ + ',' + R(JC.date) + ',' + next + ')') + '&" ₴")&IF(' + st +
+      '="⛔"," · ⛔ ліміт частинами перевищено",IF(' + st + '="⚠"," · ⚠ ліміт частинами майже весь",""))';
+  }
+  setF_(k, [[k1], [k2], [k3]]);
+  k.setFontSize(10).setVerticalAlignment('middle').setBackground('#f8f9fa').setFontColor('#202124').setWrap(false);
+  try { if (j.getColumnWidth(colNum_('K')) < 300) j.setColumnWidth(colNum_('K'), 300); } catch (e) { /* ignore */ }
   return true;
 }
 
@@ -169,6 +183,11 @@ function headerColors_(j) {
     B().whenTextStartsWith('✓').setBackground('#d9f2e3').setFontColor('#146c2e').setRanges([R('C1:C3')]).build(),
     B().whenTextContains(' · +').setFontColor('#c5221f').setRanges([R('F1:F3')]).build(),
     B().whenNumberLessThan(0).setFontColor('#c5221f').setRanges([R('H1:H3')]).build(),
+    B().whenTextStartsWith('⛔').setBackground('#f8cfcb').setFontColor('#a50e0e').setRanges([R('K1:K3')]).build(),
+    B().whenTextStartsWith('▲').setBackground('#fde3cf').setFontColor('#8a4b08').setRanges([R('K1:K3')]).build(),
+    B().whenTextStartsWith('↔').setBackground('#e8f0fe').setFontColor('#1a56b0').setRanges([R('K1:K3')]).build(),
+    B().whenTextStartsWith('↩').setBackground('#fef7e0').setFontColor('#7a5c00').setRanges([R('K1:K3')]).build(),
+    B().whenTextStartsWith('✓').setBackground('#d9f2e3').setFontColor('#146c2e').setRanges([R('K1:K3')]).build(),
   ];
   j.setConditionalFormatRules(rules.concat(keep));
 }

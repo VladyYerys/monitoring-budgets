@@ -68,8 +68,8 @@ const STEPS = [
     auto: ss => stepBudgetMonth28_(ss), done: ss => !ss.getSheetByName(JOURNAL) || (journalHas_(ss, 'J', '"' + J_BEFORE + '"') &&
       journalHas_(ss, JC.bmonth, 'MINIFS(')) },                                                // Q і J з версій 31 і 33 інші, тож лише ознаки
   { v: 29, title: '🔮 Прогноз для планів: «Мої після операції» й для майбутніх; колонка «Прогноз»: ⛔ касовий розрив, ⚠ близько до ліміту, ▲ з ліміту; у Telegram: що перенести',
-    auto: ss => stepForecast29_(ss), done: ss => !ss.getSheetByName(JOURNAL) || (journalHas_(ss, 'J', '$AI$' + J_FIRST + ':$AI') && journalColOk_(ss, JC.forecast) &&
-      journalColOk_(ss, JC.planMine)) },
+    auto: ss => stepForecast29_(ss), done: ss => !ss.getSheetByName(JOURNAL) || (journalHas_(ss, 'J', '$AI$' + J_FIRST + ':$AI') && journalHas_(ss, JC.forecast, 'N(AI{r})') &&
+      journalColOk_(ss, JC.planMine)) },                                                     // K і J з версії 34 інші, тож лише ознаки
   { v: 30, title: '🔁 Усе в «Регулярних»: вид рядка (частинами з комісією 0, розстрочка з вашою комісією, кредит, позика, бюджет на місяць), сума всього, графік до останнього платежу, ' +
     'ліміти боргів; аркуш «' + DEBTS_SHEET + '» перенесено; у шапці бюджети цього тижня',
     auto: ss => stepUnify30_(ss), done: ss => !ss.getSheetByName(REG_SHEET) || (regIsX_(ss.getSheetByName(REG_SHEET)) && !ss.getSheetByName(DEBTS_SHEET) &&
@@ -79,7 +79,13 @@ const STEPS = [
   { v: 32, title: '🔔 Аркуш «' + NOTIFY_SHEET + '»: усі сповіщення Telegram рядками, «так» / «ні» й умова (скажімо, після імпорту лише якщо є нові операції); ' +
     '«' + START_SHEET + '» сховано (його читає ШІ)', auto: ss => stepNotify32_(ss), done: ss => !!ss.getSheetByName(NOTIFY_SHEET) },
   { v: 33, title: '🏦 Чернетки з банку одразу в «моїх» (сумою банку, навіть без категорії); «Комісії й відсотки банку»: витрата, не борг',
-    auto: ss => stepDrafts33_(ss), done: ss => !ss.getSheetByName(JOURNAL) || (journalColOk_(ss, JC.mineIn) && journalColOk_(ss, JC.out) && journalColOk_(ss, 'J')) },
+    auto: ss => stepDrafts33_(ss), done: ss => !ss.getSheetByName(JOURNAL) || (journalColOk_(ss, JC.mineIn) && journalColOk_(ss, JC.out) && journalHas_(ss, 'J', 'Y{r}="")')) },
+  { v: 34, title: '📅 «Мої» від кожної зарплати до наступної (дві зарплати на місяць: два періоди); мінус старого періоду лишається в ньому «з ліміту», новий починається з нуля. ' +
+    '«Прогноз»: ▶ новий період, ⛔ раз на день з тим, до якого дня й що закриє, «кінець періоду»; над ним: коли увійдете в ліміт і розрив',
+    auto: ss => stepPeriods34_(ss), done: ss => !ss.getSheetByName(JOURNAL) || periodsOk_(ss) },
+  { v: 35, title: '↔ Колонка «Можна переносити» на «Регулярних» і порада, що перенести на наступну зарплату; бюджет на місяць тижневими планами в прогнозі; ' +
+    'у Telegram окремо: коли увійдете в ліміт',
+    auto: ss => stepFlex35_(ss), done: ss => flexOk_(ss) },
 ];
 /** Остання версія таблиці в цьому коді. */
 function schemaLast_() { return STEPS[STEPS.length - 1].v; }
@@ -311,6 +317,81 @@ function stepDrafts33_(ss) {
   return ['Чернетки з банку (без категорії, червоний «↔ переказ», «⏳ в обробці») тепер одразу в «моїх» сумою банку: гроші вже пішли чи прийшли, хоч ще не розібрано. ' +
     'Статистика категорій, як і раніше, чекає категорію.', fee ? '«Комісії й відсотки банку» тепер тип «Витрати» (група «📦 Інше»), не «Борги».' :
     '«Комісії й відсотки банку»: тип у «Довіднику» ваш, не змінювали.'];
+}
+
+/** Версія 34 вже є: формули періоду (AJ, AK, U, J, K), колонка N «Днів», рядки періоду на «Головному». */
+function periodsOk_(ss) {
+  const j = ss.getSheetByName(JOURNAL), days = ss.getSheetByName(DAYS_SHEET);
+  if (j.getMaxColumns() < colNum_(JC.cross)) return false;
+  return journalHas_(ss, JC.period, 'MAXIFS(') && journalHas_(ss, JC.cross, 'ISNUMBER(J{r})') && journalHas_(ss, JC.mineRun, '$AJ$') && journalHas_(ss, 'J', '$AJ$') &&
+    journalHas_(ss, JC.forecast, 'TEXTJOIN(') && (!days || (days.getMaxColumns() >= DAYS_HEAD.length && String(days.getRange(DAYS_FIRST - 1, DAYS_HEAD.length).getValue()) ===
+    DAYS_HEAD[DAYS_HEAD.length - 1])) && (!ss.getSheetByName(MAIN_SHEET) || mainHasLabel_(ss, MAIN_PER.key));
+}
+
+/**
+ * Версія 34: «мої» від кожної зарплати до наступної. Журнал: AJ (період), AK (вхід у ліміт), U і J по періоду, K новий «Прогноз»,
+ * кольори; «Налаштування» E5 (категорія зарплати); «Дні» (N, «мої» по періоду); «Головне» і шапка журналу. Ваші записи не змінюються.
+ */
+function stepPeriods34_(ss) {
+  const sh = ensureSize_(ss.getSheetByName(JOURNAL), J_LAST, colNum_(J_SERVICE_LAST)), fs = journalFormulas_();
+  [JC.period, JC.mineRun, 'J', JC.cross, JC.forecast].forEach(c => {
+    const rows = [];
+    for (let r = J_FIRST; r <= J_LAST; r++) rows.push([rowF_(fs[c], r)]);
+    setF_(sh.getRange(J_FIRST, colNum_(c), rows.length, 1), rows);
+  });
+  sh.getRange(J_HEAD, colNum_(JC.period), 1, 2).setValues([[J_HEADERS.AJ, J_HEADERS.AK]]).setFontWeight('bold').setWrap(true);
+  sh.getRange(JC.period + J_FIRST + ':' + JC.cross + J_LAST).setNumberFormat('dd.mm.yyyy');
+  sh.hideColumns(colNum_(JC.period), 2);
+  journalForecastLook_(sh);
+  journalColors_(sh);
+  let s = null;
+  if (ss.getSheetByName(REG_SHEET)) { try { regBdaySync_(ss); s = regSalaries_(ss); } catch (e) { /* день і категорію зарплати поставить оновлення планів */ } }
+  if (ss.getSheetByName(DAYS_SHEET)) buildDays_(ss);
+  if (ss.getSheetByName(MAIN_SHEET)) buildMain_(ss);
+  else if (headerIsNew_(ss)) journalHeader_(ss);
+  const ch = ss.getSheetByName(CH_SHEET), k = CH_KEYS.indexOf('daysLeft'), key = chartsKeys_().find(x => x[0] === 'daysLeft');
+  if (ch && k >= 0 && !chartsDataOld_(ss)) {                                            // «можна на день» на Charts: до зарплати, не до кінця місяця
+    ch.getRange(k + 2, 1).setValue(key[1]);
+    setF_(ch.getRange(k + 2, 2), [[chFill_(key[2])]]);
+    try { dashRefresh_(ss); } catch (e) { /* плитки оновить наступне оновлення графіків */ }
+  }
+  const n = s ? s.filter(r => r.amt >= Math.round(s[0].amt * REG_SALARY_SHARE)).length : 0;
+  return ['«Мої» тепер рахуються від кожної зарплати до наступної' + (n > 1 ? ' (зарплат на аркуші «' + REG_SHEET + '»: ' + n + ', тож і періодів на місяць ' + n + ')' : '') +
+    '. Мінус старого періоду лишається в ньому як «з ліміту», новий період починається із зарплати: видно, коли саме ви входите в ліміт.' +
+    (s && s.length ? '' : ' Зарплати на аркуші «' + REG_SHEET + '» ще немає, тож період поки що бюджетний місяць; додайте її з «так».'),
+    'Статистика («Місяці», Charts, бюджети) лишається помісячною.',
+    '«Прогноз (для планів)»: ▶ на рядку зарплати (новий період і з чим закрито попередній), ⛔ раз на день з тим, до якого дня розрив і що його закриє, ' +
+    '«кінець періоду» на останньому плані перед зарплатою; червона лише сама клітинка. Легенда: примітка на заголовку «Прогнозу».',
+    'Над «Прогнозом» (K1:K3): коли за планом увійдете в ліміт, касовий розрив і з чим закрито попередній період.'];
+}
+
+/** Версія 35 вже є: колонка «↔ Можна переносити» на «Регулярних», рядок «коли увійдете в ліміт» на «🔔 Сповіщення». */
+function flexOk_(ss) {
+  const reg = ss.getSheetByName(REG_SHEET), nt = ss.getSheetByName(NOTIFY_SHEET);
+  const ntOk = !nt || nt.getRange(NT_FIRST, NT_W, Math.max(1, Math.min(nt.getMaxRows() - NT_FIRST + 1, NT.length + 5)), 1).getValues().some(r => String(r[0]) === 'm.limitIn');
+  return (!reg || !regIsX_(reg) || regHasFlex_(reg)) && ntOk;
+}
+
+/** Версія 35: «↔ Можна переносити» (V) і сховані AQ…AR на «Регулярних», «🔔 Сповіщення» з новим рядком, плани (тижневі бюджети, порада). */
+function stepFlex35_(ss) {
+  const reg = ss.getSheetByName(REG_SHEET), out = [];
+  if (reg && regIsX_(reg)) {
+    regFlexColumn_(reg);
+    out.push('На аркуші «' + REG_SHEET + '» нова колонка «' + REG_FLEX.head + '» (V): «так» / «ні», порожньо: таблиця вирішує сама (так: позика «я винен» чи «Повернення боргу», заощадження, ' +
+      'розваги й подарунки, благодійність). Коли період «моїх» закінчується в мінусі, а наступний у плюсі, «Прогноз» пише на таких планах «↔ можна на дд.мм», ' +
+      'а шапка журналу (K3): що саме перенести.');
+  }
+  if (ss.getSheetByName(NOTIFY_SHEET)) {
+    buildNotify_(ss);
+    out.push('«' + NOTIFY_SHEET + '»: окремий рядок «▲ Коли увійдете в ліміт» (з якого платежу «мої» за планом підуть у мінус і що перенести).');
+  }
+  try { if (modOn_('backup') && PropertiesService.getDocumentProperties().getProperty('prot') === 'on') applyProtection_(ss); } catch (e) { /* захист не критичний */ }
+  if (reg && ss.getSheetByName(JOURNAL)) {
+    const r = regPlansSync_(ss), b = r.budgets || { added: 0 };
+    out.push('Бюджет на місяць (вид «' + RK.budget + '» на аркуші «' + REG_SHEET + '») тепер у прогнозі тижневими планами «' + BUD_TAG.trim() + '»: залишок бюджету ' +
+      'ділиться на тижні до кінця місяця, витрати категорії його зменшують.' + (b.added ? ' Додано тижневих планів: ' + b.added + '.' : ''));
+  }
+  return out.length ? out : ['Нічого оновлювати: «' + REG_SHEET + '» ще немає.'];
 }
 
 /** Версія 16: формула «Списання» (T) рахує мінус у витратах як повернення; підказка про суму. Ваші рядки й інші колонки не змінюються. */
