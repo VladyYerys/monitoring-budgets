@@ -90,6 +90,8 @@ function regDebtWanted_(rule, rows, facts, claimed, today, horizon, want, paid, 
         continue;
       }
     }
+    const man = doneByHand_(rows, key);                                        // версія 0.5.17: ви самі поставили «☑ план виконано»: сплачено його сумою
+    if (man) { sum += Number(man.b) || 0; n++; months[ym] = true; paid.push(key); st.paidYm = ym; continue; }
     if (date < today) { if (plan && plan.key >= today) future.push({ date: plan.key, key: key, b: Number(plan.b) || 0 }); continue; }
     future.push({ date: date, key: key, b: 0 });
   }

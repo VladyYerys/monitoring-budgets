@@ -162,7 +162,7 @@ function fopClosed_(ss) {
 
 /**
  * Плани з тегом у журналі (ФОП, борги): оновлює суми й дати своїх рядків («🔁 план регулярний», коментар «<тег>…»), додає нові,
- * прибирає зайві майбутні. Ваші рядки не чіпає. want: [{ key, date, amount, cat, who }]. drop (необов'язково): коментарі планів,
+ * прибирає зайві майбутні. Ваші рядки й «☑ план виконано» не чіпає. want: [{ key, date, amount, cat, who }]. drop (необов'язково): коментарі планів,
  * які прибрати навіть з минулою датою (місяць уже сплачено, правило вимкнено). → { added, updated, removed }
  */
 function tagPlansSync_(ss, tag, want, rows, drop) {
@@ -172,6 +172,11 @@ function tagPlansSync_(ss, tag, want, rows, drop) {
   rows = rows || readJournal_(ss);
   want.forEach(w => { byKey[w.key] = w; });
   const D = k => Utilities.parseDate(k, tz, 'yyyy-MM-dd');
+  rows.forEach(o => {                                              // версія 0.5.17: «☑ план виконано» (ваш чи скриптом) закриває свій план: без дубля, а зайвий дубль прибирається
+    if (!isDone_(o.e) || o.d.indexOf(tag) !== 0 || !o.key) return;
+    const w = byKey[o.d.split(' · ')[0]];
+    if (w && Math.abs(dayDiff_(o.key, w.date)) <= 40) delete byKey[w.key];
+  });
   rows.filter(o => o.e === STATUS_REG && o.d.indexOf(tag) === 0).forEach(o => {
     const w = byKey[o.d];
     if (!w) {

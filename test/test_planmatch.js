@@ -422,6 +422,47 @@ t('«📏 План і факт»: місяці, категорії, правил
   assert.ok(K(c, 'NT').some(x => x.id === 'planfact'));
 });
 
+t('ви самі поставили «☑ план виконано» (регулярний, частинами, бюджет): рядок лишається сірим, план не повертається й не дублюється; борг меншає; факт з банку дописується', () => {
+  const env = setup(), c = env.ctx, j = env.ss.getSheetByName('Журнал'), reg = env.ss.getSheetByName('Регулярні'), DONE = '☑ план виконано';
+  const free = () => 5 + reg.getRange('A5:A60').getValues().findIndex(r => !r[0]), D = x => env.Utilities.parseDate(x, 'Europe/Kiev', 'yyyy-MM-dd');
+  const today = day(env, 0), pd = day(env, 9), qd = day(env, 12);
+  reg.getRange(free(), 1, 1, 5).setValues([['Оренда', 'Оренда житла', 10000, Number(pd.slice(8)), 'щомісяця']]);
+  reg.getRange(free(), 1, 1, 14).setValues([['Навушники', '', 1250, Number(qd.slice(8)), 'щомісяця', '', '', '', 'так', '', 'частинами', 5000, '', 'TECHNOMIX']]);
+  reg.getRange(free(), 1, 1, 11).setValues([['Продукти на місяць', 'Продукти', 12400, '', 'щомісяця', '', '', '', 'так', '', 'бюджет на місяць']]);
+  c.regPlansSync_(env.ss);
+  const J = () => c.readJournal_(env.ss).filter(o => !o.blank);
+  const pick = f => J().find(o => o.e === REG && f(o));
+  const rent = pick(o => o.d.indexOf('[Регулярний] Оренда:') === 0 && o.key === pd), debt = pick(o => o.d.indexOf('[Регулярний] Навушники:') === 0 && o.key === qd);
+  const bud = pick(o => o.d.indexOf('[Бюджет] Продукти на місяць:') === 0 && o.key > today);
+  assert.ok(rent && debt && bud, JSON.stringify(J().map(o => [o.key, o.d, o.e])));
+  [rent, debt, bud].forEach(o => j.getRange(o.row, 5).setValue(DONE));
+  c.regPlansSync_(env.ss);
+  c.regPlansSync_(env.ss);
+  [rent, debt, bud].forEach(p => {
+    const now = J().filter(o => o.d.split(' · ')[0] === p.d);
+    assert.strictEqual(JSON.stringify(now.map(o => [o.key, o.b, o.d, o.e])), JSON.stringify([[p.key, p.b, p.d, DONE]]), 'лишився сірим, без дубля: ' + p.d);
+  });
+  const horizon = c.lastDayOf_(c.addDays_(c.lastDayOf_(today.slice(0, 7)), 1).slice(0, 7)), rules = c.regList_(env.ss);
+  const w = c.regWanted_(rules, c.readJournal_(env.ss), today, horizon, c.catTypes_(env.ss)), di = rules.find(x => x.name === 'Навушники').i;
+  assert.ok(w.paid.indexOf(rent.d) >= 0 && !w.want.some(x => x.key === rent.d || x.key === debt.d), 'місяць виконано');
+  assert.strictEqual(w.state[di].left, 3750, 'частинами: сплачено сумою позначеного плану');
+  // старий дубль (так робила версія 0.5.16): прибирається, «☑ план виконано» лишається
+  const r1 = J().length + 5;
+  j.getRange(r1, 1, 1, 5).setValues([[D(bud.key), bud.b, 'Продукти', bud.d, REG]]);
+  c.regPlansSync_(env.ss);
+  assert.strictEqual(J().filter(o => o.d === bud.d).map(o => o.e).join(), DONE);
+  // факт з банку прийшов: коментар з датою й сумою факту, рядок так само «☑ план виконано»
+  const r2 = J().length + 5;
+  j.getRange(r2, 1, 1, 5).setValues([[D(pd), 10000, 'Оренда житла', 'орендодавцю', FACT]]);
+  c.regPlansSync_(env.ss);
+  const got = J().filter(o => o.d.indexOf(rent.d) === 0 && o.e === DONE);
+  assert.strictEqual(got.length, 1); assert.strictEqual(got[0].d, c.doneNote_(rent.d, pd, 10000));
+  // ви повернули статус плану: знову план
+  j.getRange(J().find(o => o.d === debt.d).row, 5).setValue(REG);
+  c.regPlansSync_(env.ss);
+  assert.strictEqual(J().filter(o => o.d === debt.d).map(o => o.e).join(), REG);
+});
+
 t('крок 39 на старій таблиці: M, J, K, AJ, «Дні», колір, список статусів, аркуш «📏 План і факт», рядок на «🔔 Сповіщеннях»; крок зроблено', () => {
   const env = setup(), c = env.ctx, j = env.ss.getSheetByName('Журнал'), nt = env.ss.getSheetByName('🔔 Сповіщення');
   const fs = K(c, 'journalFormulas_()'), oldM = fs.M.replace('IF(E{r}="☑ план виконано",3,', '').replace(/\)$/, '');

@@ -702,6 +702,7 @@ function regWanted_(rules, rows, today, horizon, types) {
         continue;
       }
       parts.forEach(o => { claimed[o.row] = true; });
+      if (doneByHand_(rows, key)) { paid.push(key); st.paidYm = ym; continue; }   // версія 0.5.17: ви самі поставили «☑ план виконано»: місяць виконано
       const amt = got > 0 ? round2_(rule.amt - got) : round2_(rule.amt);         // Г: частину сплачено, план на залишок
       if (date < today) {                                                        // минуле без факту: план (якщо був) лишається
         if (plan && plan.key >= today) {                                         // ви перенесли прострочений платіж на майбутнє: так і лишаємо
@@ -855,7 +856,7 @@ function regIfDue_(ss) {
 /**
  * Версія 39: виконані плани лишаються в журналі. Місяць сплачено, а план ще стоїть: «☑ план виконано», B сума плану (частинами: повна),
  * D «[Регулярний] Назва: мм.рррр · ✓ факт дд.мм.рррр · сума» (факт разом з частинами). Уже виконаний: факт оновлюється. Місяць знову не сплачено
- * (факт видалили чи дали іншу категорію): рядок знову план. rows міняє на місці, щоб tagPlansSync_ бачив нові статуси. → скільки змінено
+ * (факт видалили чи дали іншу категорію): рядок знову план, але лише закритий скриптом (ваш «☑ план виконано» лишається). rows міняє на місці, щоб tagPlansSync_ бачив нові статуси. → скільки змінено
  */
 function regDoneSync_(ss, rows, w) {
   const sh = ss.getSheetByName(JOURNAL), z = colNum_(JC.bankDesc), of = (o, key) => o.d === key || o.d.indexOf(key + ' · ') === 0;
@@ -873,12 +874,20 @@ function regDoneSync_(ss, rows, w) {
   });
   w.want.forEach(x => {                                                   // план знову потрібен, а стоїть «виконаним»: назад у план
     if (rows.some(o => isPlan_(o.e) && o.d === x.key)) return;
-    const c = rows.find(o => isDone_(o.e) && of(o, x.key));
+    const c = rows.find(o => isDone_(o.e) && of(o, x.key) && !!doneParse_(o.d));   // лише закритий скриптом (є «✓ факт …»); ваш «☑ план виконано» не чіпаємо
     if (!c) return;
     sh.getRange(c.row, 4, 1, 2).setValues([[x.key, STATUS_REG]]);
     c.e = STATUS_REG; c.d = x.key; c.m = 1; n++;
   });
   return n;
+}
+
+/**
+ * Чиста функція (версія 0.5.17): рядок, якому ви самі поставили «☑ план виконано» (коментар плану без «✓ факт …» від скрипта).
+ * Такий план виконано, поки ви не зміните статус: не стає планом знову, не дублюється, борг зменшує на свою суму. → рядок або undefined
+ */
+function doneByHand_(rows, key) {
+  return rows.find(o => isDone_(o.e) && !!o.key && (o.d === key || o.d.indexOf(key + ' · ') === 0) && !doneParse_(o.d));
 }
 
 /**
