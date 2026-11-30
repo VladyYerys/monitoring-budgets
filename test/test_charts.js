@@ -20,7 +20,7 @@ function toggle(env, id, v) {
 const titles = sh => (sh.charts || []).map(ch => ch.opts.title);
 const by = (sh, s) => sh.charts.find(ch => ch.opts.title.indexOf(s) >= 0);
 const SERVICE = ['⚡ Швидке підключення', 'Місяці', 'Дні', 'Довідник', 'Налаштування', 'Головне', 'Правила', 'Рахунки', 'Залишки банку', 'Банк', 'Історія місяців', 'Історія категорій', 'Перевірка'];
-const VISIBLE = ['Журнал', 'Регулярні', 'Charts', 'charts_mob', '🔔 Сповіщення'];
+const VISIBLE = ['Журнал', 'Регулярні', 'Charts', 'charts_mob', '🔔 Сповіщення', '📏 План і факт'];
 
 t('«Дані графіків»: hidden; key figures by name; categories, «що зросло», groups, types, 60 days, pace, forecast, holes with limits from «Charts», reasons', () => {
   const env = setup(), c = env.ctx, d = env.ss.getSheetByName('Дані графіків');
@@ -175,7 +175,7 @@ t('upgrade of a version-8 table to 9: backup first, «Charts» and «charts_mob�
   same(titles(main), ['Мій графік'], 'наші старі графіки прибрано, ваш лишився');
   assert.strictEqual(main.isSheetHidden(), true, '«Головне» тепер службовий');
   const names = ss.getSheets().map(x => x.getName());
-  same(names.slice(0, 5), VISIBLE);
+  same(names.slice(0, 6), VISIBLE);
   assert.ok(names.indexOf('Мій аркуш') > names.indexOf('Дані графіків') && ss.getSheetByName('Мій аркуш').getRange('A1').getValue() === 'моє', 'ваш аркуш на місці');
   assert.strictEqual(c.schemaTick_(ss), false, 'вдруге нічого');
 });
@@ -191,7 +191,7 @@ t('upgrade of a version-9 table to 10: module «🗂 Службові аркуш
   assert.strictEqual(env.ss.getSheetByName('Налаштування').getRange(row, 2).getValue(), 'ні', 'ваш вибір лишився');
   assert.ok(/Довідник/.test(env.ss.getSheetByName('Налаштування').getRange(row, 3).getValue()));
   same(ss.getSheets().filter(s => !s.isSheetHidden()).map(s => s.getName()), VISIBLE);
-  same(ss.getSheets().map(s => s.getName()).slice(0, 5), VISIBLE);
+  same(ss.getSheets().map(s => s.getName()).slice(0, 6), VISIBLE);
   // «так» на старій таблиці: усе видно й після кроку
   const env2 = setup(), r2 = 44 + K(env2.ctx, 'MODS').findIndex(m => m.id === 'service');
   toggle(env2, 'service', 'так');

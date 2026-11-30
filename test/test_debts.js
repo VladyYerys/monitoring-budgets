@@ -244,7 +244,9 @@ t('💳 bank: with the sum all the payments become plans; «Погашення �
   const p0 = plans();
   assert.ok(p0.length >= 1 && p0[0].c === 'Дім і побут', JSON.stringify(p0.map(o => [o.key, o.c])));
   const pk = p0.map(o => o.key).sort()[0];
-  const late = pk.slice(0, 7) !== td.slice(0, 7), tag = late ? td : pk;
+  // перший план далі за вікно часткових платежів (PARTS_DAYS): погашення без плану, з міткою цього місяця. Останній день місяця, а план
+  // завтра (1-го): план за день від платежу, тож погашення бере його (раніше тест тут помилково чекав «без плану»)
+  const late = Math.abs(c.dayDiff_(pk, td)) > K(c, 'PARTS_DAYS'), tag = late ? td : pk;
   env.state.items = [{ id: 'p1', time: dsec(env, td, '06:25'), description: 'Погашення MEBLIMAX - monomarket', mcc: 5732, amount: -45030, balance: 3954970 }];
   let r = c.importBank_(env.ss);
   const row = c.readJournal_(env.ss).find(o => o.bank[0] === 'p1');
@@ -271,12 +273,12 @@ t('💳 pure planImport_: «Повне погашення» without a shop close
   assert.ok(p.drafts[0].d.indexOf('[Регулярний] Розстрочка на картку: 11.2026 · ') === 0, p.drafts[0].d);
   const plan = jr({ row: 50, key: '2026-11-24', b: 900, c: 'Кредит / розстрочка', i: 'Борги', d: '[Регулярний] Крісло: 11.2026', e: '🔁 план регулярний' });
   p = c.planImport_(ctx([{ id: 'x2', time: 2, amount: -90000, description: 'Погашення Невідомий - monomarket', mcc: 0 }], [plan], []));
-  assert.strictEqual(p.takes.length, 1, 'та сама сума, 2 дні'); assert.strictEqual(p.takes[0].c, 'Кредит / розстрочка');
+  assert.strictEqual(p.closes.length, 1, 'та сама сума, 2 дні'); assert.strictEqual(p.drafts[0].c, 'Кредит / розстрочка');
   const sub = jr({ row: 51, key: '2026-11-24', b: 900, c: 'Підписки', i: 'Витрати', d: '[Регулярний] Підписка: 11.2026', e: '🔁 план регулярний' });
   p = c.planImport_(ctx([{ id: 'x5', time: 5, amount: -90000, description: 'Погашення Невідомий - monomarket', mcc: 0 }], [sub], []));
-  assert.strictEqual(p.takes.length, 0, 'план підписки не борг: не чіпаємо');
+  assert.strictEqual(p.closes.length, 0, 'план підписки не борг: не чіпаємо');
   p = c.planImport_(ctx([{ id: 'x3', time: 3, amount: -140000, description: 'Погашення Невідомий - monomarket', mcc: 0 }], [plan], []));
-  assert.strictEqual(p.takes.length, 0, 'інша сума: не той план');
+  assert.strictEqual(p.closes.length, 0, 'інша сума: не той план');
   p = c.planImport_(ctx([{ id: 'x4', time: 4, amount: -45030, description: 'Платіж MEBLIMAX - monomarket', mcc: 0 }], [], null));
   assert.strictEqual(JSON.stringify([p.drafts[0].c, p.drafts[0].d, p.newDebts.length]), JSON.stringify(['Кредит / розстрочка', 'Платіж MEBLIMAX - monomarket', 0]));
 });

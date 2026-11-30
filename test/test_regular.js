@@ -101,13 +101,16 @@ t('sheet and sync: lists, plans in the journal with the tag, updated in place, p
   const free = c.readJournal_(env.ss).find(o => o.blank).row;
   j.getRange(free, 1, 1, 5).setValues([[P(prev + '-12'), 10000, 'Оренда житла', 'переказ орендодавцю', '✅ факт']]);
   c.regPlansSync_(env.ss);
-  assert.ok(!plans().some(o => o.key < today), 'план сплаченого місяця прибрано');
+  assert.ok(!plans().some(o => o.key < today && o.e === '🔁 план регулярний'), 'план сплаченого місяця більше не план');
+  const done = plans().find(o => o.key < today);                                         // версія 39: лишається «☑ план виконано» з фактом у коментарі
+  assert.ok(done && done.e === '☑ план виконано' && done.b === 10000 && new RegExp(' · ✓ факт 12\\.' + prev.slice(5) + '\\.' + prev.slice(0, 4) + ' · 10 000 ₴$').test(done.d), JSON.stringify(done && [done.e, done.b, done.d]));
   assert.ok(c.readJournal_(env.ss).some(o => o.d === 'переказ орендодавцю') && c.readJournal_(env.ss).some(o => o.d === 'мій рядок'));
   assert.ok(!/прострочено/.test(r.getRange('J' + R()).getValue()));
   // вимкнули: майбутні плани геть
   r.getRange('I' + R()).setValue('ні');
   c.regPlansSync_(env.ss);
-  assert.strictEqual(plans().length, 0);
+  assert.strictEqual(plans().filter(o => o.e !== '☑ план виконано').length, 0);
+  assert.strictEqual(plans().filter(o => o.e === '☑ план виконано').length, 1, 'виконаний план лишається для «📏 План і факт»');
   assert.strictEqual(r.getRange('J' + R()).getValue(), 'вимкнено');
 });
 

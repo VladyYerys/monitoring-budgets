@@ -8,7 +8,7 @@
  */
 
 const TEMPLATE_MARK = 'monitoring-budgets-template';   // мітка шаблону: її шукає CI перед заливкою (ci/guard.js)
-const TEMPLATE_VERSION = '0.5.14';
+const TEMPLATE_VERSION = '0.5.15';
 const SUPPORT_URL = 'https://send.monobank.ua/jar/6ChdYHjkd9';   // «❤️ Підтримати автора»: публічна банка автора
 const APP_NAME = 'Monitoring Budgets';
 const REPO_URL = 'https://github.com/VladyYerys/monitoring-budgets';                 // відкритий код, «Що нового», питання (issues)
@@ -32,6 +32,7 @@ const ACC_SHEET = 'Рахунки';
 const FOP_SHEET = 'ФОП';
 const DEBTS_SHEET = 'Борги';                                          // до версії 30: тепер борги на «Регулярних»
 const NOTIFY_SHEET = '🔔 Сповіщення';                                  // версія 32: які сповіщення Telegram надсилати
+const PF_SHEET = '📏 План і факт';                                    // версія 39: де факт регулярних розійшовся з планом
 
 /* ---------- журнал ---------- */
 const J_HEAD = 4, J_FIRST = 5, J_LAST = 3004;        // 3 000 рядків
@@ -61,8 +62,11 @@ const J_READ_N = 37;                                      // A…AK одним �
 const J_MOVE_N = BANK_N + 2;                              // Y…AF: їдуть разом із рядком при сортуванні
 
 const STATUS_FACT = '✅ факт', STATUS_DRAFT = '🏦 чернетка', STATUS_PLAN = 'план', STATUS_REG = '🔁 план регулярний';
-const STATUSES = [STATUS_FACT, STATUS_DRAFT, STATUS_PLAN, STATUS_REG];
+/** Версія 39: виконаний регулярний план лишається рядком (дата й сума плану, у коментарі факт), ні в «мої», ні в статистику не йде (M = 3). */
+const STATUS_DONE = '☑ план виконано';
+const STATUSES = [STATUS_FACT, STATUS_DRAFT, STATUS_PLAN, STATUS_REG, STATUS_DONE];
 function isPlan_(e) { return e === STATUS_PLAN || e === STATUS_REG; }
+function isDone_(e) { return e === STATUS_DONE; }
 const CAT_TRANSFER = '↔ Переказ (уточніть)';
 const CAT_SELF = 'Заплати собі', CAT_INVEST = 'Інвестиції';
 const CAT_PROM = 'Prom.ua', CAT_MONO = 'monomarket', CAT_NP = 'Нова Пошта';   // версія 21: окремими категоріями (підкатегорії: ваші)
@@ -88,7 +92,7 @@ const D_RANGE = (c, a, b) => "'" + DICT_SHEET + "'!$" + c + '$' + (a || D_FIRST)
 /* ---------- налаштування ---------- */
 const SET = { start: 'B4', bday: 'B5', bmin: 'D5', bcat: 'E5', goal: 'B6', card: 'B7', margin: 'B8', version: 'B9', rate: 'B10', mode: 'B13', advisor: 'B23', support: 'B24',
   prio: 'B27', cushion: 'B28', floor: 'B29', debtsMust: 'B30', fopPct: 'B31', rules: 'B32',
-  autoFact: 'B35' };                                                     // B35: операції з банку з категорією одразу «✅ факт»   // B27…B32: «Мої правила для радника Gemini»
+  autoFact: 'B35', reasonsAuto: 'B37', bigBuy: 'B38' };          // B37, B38 (версія 40): причина «з ліміту» сама; від якої суми «велика покупка»                                                     // B35: операції з банку з категорією одразу «✅ факт»   // B27…B32: «Мої правила для радника Gemini»
 const SET_MEMBERS_FIRST = 14, SET_MEMBERS_N = 5, SET_SHARED_ROW = 19, SET_ALL_ROW = 20;   // учасники B14:B18, «спільне» B19, «уся сім'я» B20
 const MODE_SOLO = 'одна людина', MODE_FAMILY = 'сім\'я', WHO_SHARED = 'спільне', WHO_ALL = 'уся сім\'я';
 const SET_REF = k => "'" + SETTINGS_SHEET + "'!$" + SET[k].charAt(0) + '$' + SET[k].slice(1);

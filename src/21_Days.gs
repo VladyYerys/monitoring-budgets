@@ -18,8 +18,8 @@ function daysFormulas_(r, first) {
   const L = J_RANGE(JC.signed), A = J_RANGE(JC.date), N = J_RANGE(JC.plan), I = J_RANGE(JC.type);
   const cpA = CP_RANGE('A'), cpB = CP_RANGE('B'), cpC = CP_RANGE('C');
   // m1: бюджетний місяць дня (від зарплати до зарплати: після зарплати місяця вже наступний), версії 0.5.12 і 30;
-  // pk: період «моїх» дня (з версії 34: від кожної зарплати; без зарплат на «Регулярних»: бюджетний місяць)
-  const start = 'DATE(YEAR(' + SET_REF('start') + '),MONTH(' + SET_REF('start') + '),1)', m1 = budgetMonthF_('$A' + r), pk = periodKeyF_('$A' + r, m1);
+  // pk: період «моїх» дня (з версії 34: від кожної зарплати, з версії 37 лише тієї, що справді прийшла; без зарплат на «Регулярних»: бюджетний місяць)
+  const start = 'DATE(YEAR(' + SET_REF('start') + '),MONTH(' + SET_REF('start') + '),1)', m1 = budgetMonthF_('$A' + r), pk = periodKeyF_('$A' + r, m1, PAY_ACTUAL);
   const blank = f => '=IF($A' + r + '="","",' + f + ')';
   const prev = r - 1, last = DAYS_FIRST + DAYS_ROWS - 1;
   const close = 'N(IFERROR(INDEX($J$' + DAYS_FIRST + ':$J$' + last + ',MATCH($O' + r + '+1,$A$' + DAYS_FIRST + ':$A$' + last + ',0)),0))';   // надходження за планом наступного дня

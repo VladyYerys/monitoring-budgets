@@ -171,16 +171,18 @@ t('журнал і «Дні»: період AJ від зарплати (сума
   const env = setup(), j = env.ss.getSheetByName('Журнал'), days = env.ss.getSheetByName('Дні'), c = env.ctx;
   const aj = j.getRange('AJ5').getFormula(), u = j.getRange('U5').getFormula(), k = j.getRange('K5').getFormula(), ak = j.getRange('AK5').getFormula();
   assert.ok(/^=IF\(OR\(A5="",B5=""\),"",IF\(N\('Налаштування'!\$D\$5\)>0,IF\(MAXIFS\('Журнал'!\$A\$5:\$A\$3004,'Журнал'!\$R\$5:\$R\$3004,"надходження"/.test(aj), aj);
-  assert.ok(/'Журнал'!\$AG\$5:\$AG\$3004,"<>рахунок ФОП",'Журнал'!\$C\$5:\$C\$3004,IF\('Налаштування'!\$E\$5="","\*",'Налаштування'!\$E\$5\)\)/.test(aj) && /,Q5\),Q5\)\)$/.test(aj), aj);
+  assert.ok(/'Журнал'!\$AG\$5:\$AG\$3004,"<>рахунок ФОП",'Журнал'!\$C\$5:\$C\$3004,IF\('Налаштування'!\$E\$5="","\*",'Налаштування'!\$E\$5\)/.test(aj) && /,Q5\),Q5\)\)$/.test(aj), aj);
+  // версія 37: план бачить і плани зарплат, факт лише справжню (план зарплати на сьогодні не обнуляє «мої зараз»)
+  assert.ok(/'Журнал'!\$M\$5:\$M\$3004,IF\(M5=1,"<>9","<>1"\)\)/.test(aj), aj);
   assert.ok(/SUMIFS\(\$S\$5:\$S\$3004,\$AJ\$5:\$AJ\$3004,AJ5,\$A\$5:\$A\$3004,"<"&A5\)/.test(u) && !/\$Q\$5:\$Q\$3004,Q5/.test(u), u);
   assert.ok(/^=IF\(ISNUMBER\(J5\),IF\(AND\(J5<0,J5-IF\(M5=1,N\(AI5\),N\(S5\)-N\(T5\)\)>=0\),A5,""\),""\)$/.test(ak), ak);
-  assert.ok(/^=TEXTJOIN\(" · ",TRUE,/.test(k) && /"▶ новий період"/.test(k) && /" · попередній "/.test(k) && /"кінець періоду "/.test(k), k);
+  assert.ok(/^=IF\(M5=3,"",TEXTJOIN\(" · ",TRUE,/.test(k) && /"▶ новий період"/.test(k) && /" · попередній "/.test(k) && /"кінець періоду "/.test(k), k);
   assert.ok(/COUNTIFS\(\$A5:\$A\$3004,A5,\$M5:\$M\$3004,1\)=1/.test(k), 'останній план дня');
   assert.ok(/TEXT\(J5,"\+#,##0;""−""#,##0"\)/.test(k), 'знак у «кінець періоду»');
   assert.strictEqual(days.getRange(5, 14).getValue(), 'Доступно з лімітом за планом'); assert.strictEqual(days.getRange(5, 16).getValue(), 'Прогноз дня (для журналу)');
   assert.ok(/SUMIFS\(\$Q\$6:\$Q\$98,/.test(days.getRange('M7').getFormula()) && /"\[Бюджет\] \*"/.test(days.getRange('Q6').getFormula()), 'як зараз: бюджети тижнями не двічі');
   const dI = days.getRange('I6').getFormula(), dP = days.getRange('P6').getFormula(), dO = days.getRange('O6').getFormula();
-  assert.ok(/'Журнал'!\$AJ\$5:\$AJ\$3004/.test(dI) && !/'Журнал'!\$Q\$5:\$Q\$3004/.test(dI), dI);
+  assert.ok(/'Журнал'!\$AJ\$5:\$AJ\$3004/.test(dI) && !/'Журнал'!\$Q\$5:\$Q\$3004/.test(dI) && /'Журнал'!\$M\$5:\$M\$3004,"<>1"\)/.test(dI), dI);
   assert.ok(/^=IF\(\$A6="","",IF\(\$N6<0,IF\(AND\(\$A7<>"",N\(\$N7\)<0\),\$O7,\$A6\),""\)\)$/.test(dO), dO);
   assert.ok(/"⛔ бракує "/.test(dP) && /" · до "/.test(dP) && /"закриє надходження "/.test(dP) && /"⚠ на картці з лімітом лишиться "/.test(dP), dP);
   const cf = j.cf.find(x => x.spec.formula === '=LEFT($K5)="⛔"');
@@ -234,7 +236,7 @@ t('оновлення таблиці версії 33: кроки 34 і 35 (жу�
   assert.strictEqual(c.schemaTick_(env.ss), true);
   assert.strictEqual(env.docProps.getProperty('schema_v'), String(c.schemaLast_()));
   const rep = JSON.parse(env.docProps.getProperty('schema_last'));
-  assert.strictEqual(JSON.stringify(rep.steps.map(s => s.v)), JSON.stringify([34, 35]));
+  assert.strictEqual(JSON.stringify(rep.steps.map(s => s.v).filter(v => v <= 35)), JSON.stringify([34, 35]));
   ['U', 'J', 'K', 'AJ', 'AK'].forEach(col => [5, 3004].forEach(row => assert.strictEqual(j.getRange(col + row).getFormula(), c.rowF_(fs[col], row), col + row)));
   assert.strictEqual(j.getRange('AJ4').getValue(), 'Період «моїх»: з якої зарплати (службовий)');
   assert.strictEqual(env.ss.getSheetByName('Дні').getRange(5, 16).getValue(), 'Прогноз дня (для журналу)');
@@ -247,6 +249,47 @@ t('оновлення таблиці версії 33: кроки 34 і 35 (жу�
   [16, 28, 29, 33, 34, 35].forEach(v => assert.strictEqual(K(c, 'STEPS').find(x => x.v === v).done(env.ss), true, 'крок ' + v));
   assert.ok(rep.steps.find(s => s.v === 34).lines.some(x => /від кожної зарплати до наступної/.test(x)), JSON.stringify(rep.steps[0]));
   assert.ok(rep.steps.find(s => s.v === 35).lines.some(x => /Можна переносити/.test(x)), JSON.stringify(rep.steps[1]));
+});
+
+t('план синій усім рядком (A…K): мінус у J червоний на синьому, ▶ і ⚠ ▲ у K на синьому; стара таблиця: крок 36', () => {
+  const env = setup(), c = env.ctx, j = env.ss.getSheetByName('Журнал');
+  const at = f => j.cf.findIndex(x => x.spec.formula === f), rng = f => j.cf[at(f)].spec.ranges.map(g => g.getA1Notation()).join();
+  assert.strictEqual(rng('=$M5=1'), 'A5:K3004');
+  assert.ok(at('=($M5=1)*(N($J5)<0)') >= 0 && at('=($M5=1)*(N($J5)<0)') < at('=$M5=1') && rng('=($M5=1)*(N($J5)<0)') === 'J5:J3004', 'мінус плану раніше за синій');
+  assert.ok(at('=(LEFT($K5)="▶")*($M5=1)') < at('=LEFT($K5)="▶"') && at('=LEFT($K5)="⛔"') === 0, '▶ плану синій, ⛔ найперше');
+  j.cf.filter(x => /^=LEFT\(\$K5\)="[⚠▲]"$/.test(x.spec.formula) && x.spec.ranges[0].getA1Notation() === 'K5:K3004').forEach(x => assert.ok(x.spec.setBackground, x.spec.formula));
+  // стара таблиця: правило «план» лише A…H
+  const rules = j.getConditionalFormatRules().map(r => (r.getBooleanCondition() && String(r.getBooleanCondition().getCriteriaValues()[0]) === '=$M5=1' ?
+    K(c, 'SpreadsheetApp').newConditionalFormatRule().whenFormulaSatisfied('=$M5=1').setBackground('#e8f0fe').setRanges([j.getRange('A5:H3004')]).build() : r));
+  j.setConditionalFormatRules(rules);
+  env.docProps.setProperty('schema_v', '35');
+  assert.strictEqual(K(c, 'STEPS').find(x => x.v === 36).done(env.ss), false);
+  assert.strictEqual(c.schemaTick_(env.ss), true);
+  assert.strictEqual(rng('=$M5=1'), 'A5:K3004');
+  assert.strictEqual(j.cf.filter(x => x.spec.formula === '=$M5=1').length, 1, 'без дублів');
+  assert.strictEqual(K(c, 'STEPS').find(x => x.v === 36).done(env.ss), true);
+});
+
+t('версія 37: період відкриває лише зарплата, що прийшла (план зарплати на сьогодні не обнуляє «мої зараз»); шапка «Регулярних» без надходжень у платежах; стара таблиця: крок 37', () => {
+  const env = setup(), c = env.ctx, j = env.ss.getSheetByName('Журнал'), r = env.ss.getSheetByName('Регулярні'), main = env.ss.getSheetByName('Головне');
+  const mf = l => main.getRange(main.getRange('A1:A150').getValues().findIndex(x => x[0] === l) + 1, 2).getFormula();
+  assert.ok(/'Журнал'!\$M\$5:\$M\$3004,"<>1"\)/.test(mf('Період «моїх»: ключ')), 'ключ сьогодні: лише справжня зарплата');
+  assert.ok(/MAX\(TODAY\(\),MINIFS\(/.test(mf('Період «моїх»: до')) && /'Журнал'!\$M\$5:\$M\$3004,"<>9"\)/.test(mf('Наступний період: з')), 'зарплата за планом сьогодні: період до сьогодні, наступний з неї');
+  const v = k => r.getRange(k, env.colNum('AN')).getFormula();
+  [14, 15, 16, 17, 18, 21].forEach(k => assert.ok(/"<>Надходження"/.test(v(k)), 'плитки платежів без надходжень: ' + k + ' ' + v(k)));
+  assert.ok(/\$I\$5:\$I\$3004<>"Надходження"/.test(v(19)), v(19));
+  assert.ok(/"<>Надходження"\)\+SUMIFS/.test(r.getRange('AL5').getFormula()), '30 днів без надходжень: ' + r.getRange('AL5').getFormula());
+  // стара таблиця (версія 36): AJ, «Дні» I, «Головне» й шапка «Регулярних» без нових умов
+  const strip = f => f.split(",'Журнал'!$M$5:$M$3004,IF(M5=1,\"<>9\",\"<>1\")").join('');
+  j.getRange('AJ5').setFormula(strip(j.getRange('AJ5').getFormula()));
+  r.getRange(16, env.colNum('AN')).setFormula('=SUM(1)');
+  env.docProps.setProperty('schema_v', '36');
+  assert.strictEqual(K(c, 'STEPS').find(x => x.v === 37).done(env.ss), false);
+  assert.strictEqual(c.schemaTick_(env.ss), true);
+  assert.ok(/"<>9"/.test(j.getRange('AJ5').getFormula()) && /"<>Надходження"/.test(v(16)));
+  assert.strictEqual(K(c, 'STEPS').find(x => x.v === 37).done(env.ss), true);
+  const rep = JSON.parse(env.docProps.getProperty('schema_last'));
+  assert.ok(rep.steps.find(x => x.v === 37).lines.some(l => /справді прийшла/.test(l)) && rep.steps.find(x => x.v === 37).lines.some(l => /без зарплати/.test(l)));
 });
 
 console.log(n + ' tests passed');

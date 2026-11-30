@@ -36,7 +36,7 @@ function calWanted_(ss, today) {
   readJournal_(ss).forEach(o => {
     if (o.blank || !o.key || o.ord === '' || o.ord === null || o.ord === undefined) return;
     const k = 'P|' + o.ord, planned = isPlan_(o.e) || (o.e === '' && o.key > today);
-    if (!planned) { if (o.e === STATUS_FACT) paid[k] = o.key; return; }
+    if (!planned) { if (o.e === STATUS_FACT || isDone_(o.e)) paid[k] = o.key; return; }   // «☑ план виконано»: подія плану стає ✅
     if (o.key < today || o.key > horizon || TYPES_IN.indexOf(o.i) >= 0 || o.i === T_RESERVE || !(Number(o.b) > 0) || isBudPlan_(o)) return;   // бюджет тижнями: не платіж
     want[k] = { date: o.key, title: calTitle_(o), desc: 'Сума: ' + money0_(o.b) + '\nКатегорія: ' + o.c + (o.d ? '\nКоментар: ' + o.d : '') +
       '\n\nЗ таблиці «' + APP_NAME + '», оновлюється сама: правки тут перезапишуться.' };

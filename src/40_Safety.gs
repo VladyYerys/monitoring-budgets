@@ -34,6 +34,7 @@ function protectList_() {
     { sheet: MOB_SHEET, allow: [] },
     { sheet: SHADOW_SHEET, allow: [] },                                    // копія журналу для захисту від стирання
     { sheet: NOTIFY_SHEET, allow: ['D' + NT_FIRST + ':E' + (NT_FIRST + NT.length - 1)] },   // «Надсилати» й «Умова»; решту пише скрипт
+    { sheet: PF_SHEET, allow: [] },                                        // «📏 План і факт»: пише скрипт
   ];
 }
 

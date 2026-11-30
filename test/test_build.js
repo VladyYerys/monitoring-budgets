@@ -15,11 +15,11 @@ const allFormulas = env => env.ss.getSheets().flatMap(sh => Array.from(sh.cells.
 t('all sheets, the empty starter sheet removed, marked as template, success dialog', () => {
   const env = built();
   assert.strictEqual(JSON.stringify(env.ss.getSheets().map(s => s.getName())), JSON.stringify(
-    ['Журнал', 'Регулярні', 'Charts', 'charts_mob', '🔔 Сповіщення', '⚡ Швидке підключення', 'Місяці', 'Дні', 'Довідник', 'Налаштування', 'ФОП', 'Головне', 'Правила', 'Рахунки',
+    ['Журнал', 'Регулярні', 'Charts', 'charts_mob', '🔔 Сповіщення', '📏 План і факт', '⚡ Швидке підключення', 'Місяці', 'Дні', 'Довідник', 'Налаштування', 'ФОП', 'Головне', 'Правила', 'Рахунки',
       'Залишки банку', 'Банк', 'Історія місяців', 'Історія категорій', 'Перевірка', 'Дані графіків', '🛡 Захист журналу']));
   const hidden = env.ss.getSheets().filter(s => s.isSheetHidden()).map(s => s.getName());
   const shown = env.ss.getSheets().filter(s => !s.isSheetHidden()).map(s => s.getName());
-  assert.strictEqual(JSON.stringify(shown), JSON.stringify(['Журнал', 'Регулярні', 'Charts', 'charts_mob', '🔔 Сповіщення']), 'на виду лише п\'ять вкладок: ' + shown);
+  assert.strictEqual(JSON.stringify(shown), JSON.stringify(['Журнал', 'Регулярні', 'Charts', 'charts_mob', '🔔 Сповіщення', '📏 План і факт']), 'на виду лише шість вкладок: ' + shown);
   assert.strictEqual(hidden.length, 16, '«⚡ Швидке підключення» схований (його читає ШІ), «Борги» більше немає');
   assert.ok(env.triggers.some(x => x.getHandlerFunction() === 'mbsChange' && x.spec.onChange), 'розклад «видалені рядки назад»');
   assert.strictEqual(env.docProps.getProperty('mbs'), 'monitoring-budgets-template');
@@ -38,7 +38,7 @@ t('journal: headers, formulas in every row 5…3004, lists for status / category
     assert.strictEqual(j.cell(3005, env.colNum(c)).f, '', c + '3005');
   });
   assert.ok(/'Довідник'!\$A\$5:\$B\$84/.test(j.getRange('I5').getFormula()));
-  assert.strictEqual(JSON.stringify(j.getRange('E5').getDataValidation().getCriteriaValues()[0]), JSON.stringify(['✅ факт', '🏦 чернетка', 'план', '🔁 план регулярний']));
+  assert.strictEqual(JSON.stringify(j.getRange('E5').getDataValidation().getCriteriaValues()[0]), JSON.stringify(['✅ факт', '🏦 чернетка', 'план', '🔁 план регулярний', '☑ план виконано']));
   assert.ok(j.hidden.some(h => h[0] === 12 && h[1] === 26));                        // L…AK (AJ, AK: період «моїх», версія 34)
   assert.strictEqual(j.getRange('K4').getValue(), 'Прогноз (для планів)');
   assert.strictEqual(j.getRange('Y4').getValue(), 'Банк: номер операції');

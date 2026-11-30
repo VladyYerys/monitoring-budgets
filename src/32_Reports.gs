@@ -161,7 +161,7 @@ function extraReports_(ss) {
   const out = [], start = startKey_(ss);
   if (dp.getProperty('rep_week') !== w.key) {
     if (w.to >= start) {                                                               // тиждень до старту обліку: без звіту
-      const ops = readJournal_(ss).filter(o => !o.blank && o.key >= w.from && o.key <= w.to && !isPlan_(o.e) && Number(o.m) !== 1).length;
+      const ops = readJournal_(ss).filter(o => !o.blank && o.key >= w.from && o.key <= w.to && !isPlan_(o.e) && !isDone_(o.e) && Number(o.m) !== 1).length;
       const why = ntSkip_(ss, 'week', { weekOps: ops });                                // «🔔 Сповіщення»
       if (why) ntMark_(ss, 'week', '⏭ ' + why);
       else { tgSend_(weeklyText_(ss, today)); ntMark_(ss, 'week', '✅ надіслано'); out.push('тиждень'); }
@@ -172,6 +172,12 @@ function extraReports_(ss) {
   if (dp.getProperty('rep_month') !== ym) {
     try { monthCloseIfDue_(ss); } catch (e) { /* звіт напише, що рядка ще немає */ }
     if (ntOn_('month', ss)) { tgSend_(monthText_(ss, ym)); ntMark_(ss, 'month', '✅ надіслано'); out.push('місяць'); } else ntMark_(ss, 'month', '⏭ вимкнено');
+    try {                                                                              // версія 39: «📏 План і факт» за минулий місяць
+      const pf = ntOn_('planfact', ss) ? planFactText_(ss, ym) : null;
+      if (pf === null) ntMark_(ss, 'planfact', '⏭ вимкнено');
+      else if (!pf) ntMark_(ss, 'planfact', '⏭ виконаних регулярних планів не було');
+      else { tgSend_(pf); ntMark_(ss, 'planfact', '✅ надіслано'); out.push('план і факт'); }
+    } catch (e) { /* без цього звіту */ }
     dp.setProperty('rep_month', ym);
   }
   return out;
@@ -194,4 +200,153 @@ function monthNow() {
   if (!/^\d{4}-\d{2}$/.test(ym)) { show_('📅 Підсумок місяця', ['⚠️ Потрібно рррр-мм, наприклад ' + prev + '.']); return; }
   try { historyWrite_(ss, ym); tgSend_(monthText_(ss, ym)); show_('📅 Підсумок місяця', ['Записано в «Історію місяців» і надіслано ✓.']); }
   catch (e) { show_('📅 Підсумок місяця', ['⚠️ ' + esc_(e.message)]); }
+}
+
+/* ---------- «📏 План і факт» (версія 39) ---------- */
+
+/*
+ * Кожен виконаний регулярний план («☑ план виконано» в журналі: дата й сума плану, у коментарі «✓ факт дд.мм.рррр · сума») проти факту.
+ * Різниця: факт мінус план (плюс: заплатили більше чи надійшло більше). Дні: мінус раніше за план, плюс пізніше. Прострочено: план «Регулярних»
+ * з датою понад 5 днів тому, а факту немає. Аркуш оновлює синхронізація «Регулярних» (раз на день і після змін), Telegram: 1-го числа.
+ */
+const PF_MONTHS = 6, PF_RECENT = 3, PF_FIRST = 5, PF_W = 10;
+
+/** Чиста функція: виконані плани з журналу. types: { категорія: тип }. → [{ name, cat, planKey, plan, factKey, fact, inc, days }] */
+function pfItems_(rows, types) {
+  const out = [];
+  rows.forEach(o => {
+    if (!isDone_(o.e) || String(o.d).indexOf(REG_TAG) !== 0 || !o.key) return;
+    const p = doneParse_(o.d);
+    if (!p) return;
+    out.push({ name: planRuleOf_(p.key) || o.c, cat: o.c, planKey: o.key, plan: Number(o.b) || 0, factKey: p.date, fact: p.fact,
+      inc: (types || {})[o.c] === T_IN, days: dayDiff_(p.date, o.key) });
+  });
+  return out;
+}
+
+/** Чиста функція: підсумок списку виконаних планів. */
+function pfAgg_(list) {
+  const plan = round2_(list.reduce((s, x) => s + x.plan, 0)), fact = round2_(list.reduce((s, x) => s + x.fact, 0)), n = list.length;
+  return { n: n, plan: plan, fact: fact, diff: round2_(fact - plan), pct: plan ? (fact - plan) / plan : 0,
+    days: n ? Math.round(list.reduce((s, x) => s + x.days, 0) / n) : 0, early: list.filter(x => x.days < -PLAN_DAYS).length, late: list.filter(x => x.days > PLAN_DAYS).length };
+}
+
+/** Чиста функція: порада правилу за останні місяці: сума й день, які частіше збігаються з фактом. */
+function pfAdvice_(list) {
+  if (list.length < 2) return '';
+  const a = pfAgg_(list), out = [], avgFact = a.fact / a.n, avgPlan = a.plan / a.n;
+  if (Math.abs(a.pct) >= 0.05) out.push('сума ≈ ' + money0_(Math.round(avgFact / 10) * 10) + ' (зараз ' + money0_(avgPlan) + ')');
+  if (Math.abs(a.days) >= PLAN_DAYS) {
+    const ds = list.map(x => Number(x.factKey.slice(8, 10))).sort((x, y) => x - y), med = ds[Math.floor(ds.length / 2)];
+    out.push('день ≈ ' + med + ' (зараз ' + Number(list[list.length - 1].planKey.slice(8, 10)) + ')');
+  }
+  return out.length ? out.join('; ') : '✓ точно';
+}
+
+/**
+ * Чиста функція: таблиці «📏 План і факт». months: останні PF_MONTHS місяців (за датою плану, новіші зверху); cats і rules: останні PF_RECENT місяців
+ * (найбільша розбіжність угорі); missed: прострочені плани. → { months, cats, rules, total, missed }
+ */
+function pfStats_(rows, today, types) {
+  const items = pfItems_(rows, types), ym0 = today.slice(0, 7), months = [];
+  const missed = rows.filter(o => isPlan_(o.e) && String(o.d).indexOf(REG_TAG) === 0 && o.key && o.key < addDays_(today, -REG_CLOSE_DAYS));
+  let ym = ym0;
+  for (let i = 0; i < PF_MONTHS; i++, ym = prevYm_(ym)) {
+    const m = items.filter(x => x.planKey.slice(0, 7) === ym), miss = missed.filter(o => o.key.slice(0, 7) === ym);
+    months.push(Object.assign({ ym: ym, missed: miss.length }, pfAgg_(m)));
+  }
+  let from = ym0;
+  for (let i = 1; i < PF_RECENT; i++) from = prevYm_(from);
+  const recent = items.filter(x => x.planKey.slice(0, 7) >= from && x.planKey <= addDays_(today, 45));
+  const group = (key) => {
+    const g = {};
+    recent.forEach(x => { (g[x[key]] = g[x[key]] || []).push(x); });
+    return g;
+  };
+  const byCat = group('cat'), byRule = group('name');
+  const cats = Object.keys(byCat).map(c => {
+    const a = pfAgg_(byCat[c]), rs = {};
+    byCat[c].forEach(x => { (rs[x.name] = rs[x.name] || []).push(x); });
+    const worst = Object.keys(rs).map(r => ({ r: r, a: pfAgg_(rs[r]) })).filter(x => Math.abs(x.a.diff) >= 1).sort((x, y) => Math.abs(y.a.pct) - Math.abs(x.a.pct))[0];
+    return Object.assign({ cat: c, worst: worst ? '«' + worst.r + '» ' + (worst.a.pct > 0 ? '+' : '') + Math.round(worst.a.pct * 100) + ' %' : '' }, a);
+  }).sort((x, y) => Math.abs(y.diff) - Math.abs(x.diff) || (x.cat < y.cat ? -1 : 1));
+  const rules = Object.keys(byRule).map(r => {
+    const list = byRule[r].sort((x, y) => (x.planKey < y.planKey ? -1 : 1)), a = pfAgg_(list);
+    return Object.assign({ name: r, cat: list[0].cat, advice: pfAdvice_(list) }, a);
+  }).sort((x, y) => Math.abs(y.pct) - Math.abs(x.pct) || Math.abs(y.days) - Math.abs(x.days) || (x.name < y.name ? -1 : 1));
+  return { months: months, cats: cats, rules: rules, total: pfAgg_(recent), missed: missed.length, from: from };
+}
+
+/** Аркуш «📏 План і факт»: заголовок (дані пише pfSync_). */
+function buildPlanFact_(ss) {
+  const sh = ensureSize_(sheetOf_(ss, PF_SHEET), 120, PF_W);
+  sh.getRange(1, 1).setValue('📏 План і факт: регулярні платежі й надходження').setFontWeight('bold').setFontSize(14);
+  sh.getRange(2, 1).setValue('Кожен виконаний план («☑ план виконано» в журналі) проти факту. Різниця: факт мінус план (плюс: заплатили чи отримали більше). ' +
+    'Дні: мінус раніше за план, плюс пізніше. Прострочено: план без факту понад 5 днів. Порада: яку суму чи день поставити на «' + REG_SHEET + '». ' +
+    'Оновлюється сам разом з «' + REG_SHEET + '».').setFontColor('#5f6368').setWrap(false);
+  sh.setFrozenRows(3);
+  [[1, 190], [2, 110], [3, 110], [4, 110], [5, 110], [6, 95], [7, 95], [8, 80], [9, 80], [10, 330]].forEach(x => { try { sh.setColumnWidth(x[0], x[1]); } catch (e) { /* ширина */ } });
+  return sh;
+}
+
+/** «📏 План і факт» з журналу (аркуша немає: нічого). */
+function pfSync_(ss, rows, today) {
+  const sh = ss.getSheetByName(PF_SHEET);
+  if (!sh) return false;
+  const s = pfStats_(rows || readJournal_(ss), today || todayKey_(ss), catTypes_(ss)), tz = ss.getSpreadsheetTimeZone();
+  const pct = x => x.plan ? x.pct : '', out = [], blocks = [];
+  const block = (title, cols, lines, f) => {
+    const at = out.length, data = lines.length ? lines : [['немає даних'].concat(Array(cols.length - 1).fill(''))];
+    out.push([title].concat(Array(PF_W - 1).fill('')));
+    out.push(cols.concat(Array(PF_W - cols.length).fill('')));
+    data.forEach(l => out.push(l.concat(Array(PF_W - l.length).fill(''))));
+    out.push(Array(PF_W).fill(''));
+    blocks.push({ at: at, n: data.length, f: f });
+  };
+  block('📅 Місяці (за датою плану)', ['Місяць', 'Виконано', 'План, ₴', 'Факт, ₴', 'Різниця, ₴', 'Різниця, %', 'Дні (сер.)', 'Раніше', 'Пізніше', 'Прострочено'],
+    s.months.map(m => [ymName_(m.ym), m.n, m.plan, m.fact, m.diff, pct(m), m.n ? m.days : '', m.early, m.late, m.missed]), 'm');
+  block('🏷 Категорії: з ' + ymName_(s.from), ['Категорія', 'Виконано', 'План, ₴', 'Факт, ₴', 'Різниця, ₴', 'Різниця, %', 'Дні (сер.)', 'Раніше', 'Пізніше', 'Найбільше розійшлось'],
+    s.cats.map(c => [c.cat, c.n, c.plan, c.fact, c.diff, pct(c), c.days, c.early, c.late, c.worst]), 'c');
+  block('🔁 Правила: з ' + ymName_(s.from), ['Правило', 'Категорія', 'Разів', 'План сер., ₴', 'Факт сер., ₴', 'Різниця, %', 'Дні (сер.)', '', '', 'Порада'],
+    s.rules.map(r => [r.name, r.cat, r.n, round2_(r.plan / r.n), round2_(r.fact / r.n), pct(r), r.days, '', '', r.advice]), 'r');
+  const n0 = Math.max(sh.getMaxRows() - PF_FIRST + 1, out.length);
+  ensureSize_(sh, PF_FIRST + n0 - 1, PF_W);
+  sh.getRange(PF_FIRST, 1, n0, PF_W).clearContent().setFontWeight('normal').setBackground(null).setNumberFormat('General');
+  sh.getRange(PF_FIRST, 1, out.length, PF_W).setValues(out);
+  blocks.forEach(b => {
+    const r = PF_FIRST + b.at;
+    sh.getRange(r, 1).setFontWeight('bold');
+    sh.getRange(r + 1, 1, 1, PF_W).setFontWeight('bold').setBackground('#f1f3f4');
+    sh.getRange(r + 2, b.f === 'r' ? 4 : 3, b.n, b.f === 'r' ? 2 : 3).setNumberFormat('#,##0');
+    sh.getRange(r + 2, 6, b.n, 1).setNumberFormat('+0%;−0%;0%');
+    sh.getRange(r + 2, 7, b.n, 1).setNumberFormat('+0;−0;0');
+  });
+  sh.getRange(3, 1).setValue('Оновлено ' + Utilities.formatDate(new Date(), tz, 'dd.MM.yyyy HH:mm') + ' · виконаних планів з ' + ymName_(s.from) + ': ' + s.total.n +
+    (s.total.n ? ' · план ' + money0_(s.total.plan) + ', факт ' + money0_(s.total.fact) + ' (' + (s.total.diff > 0 ? '+' : '') + money0_(s.total.diff) + ')' : '') +
+    ' · прострочено зараз: ' + s.missed).setFontColor('#5f6368');
+  return true;
+}
+
+/** Telegram 1-го числа: «📏 План і факт» за місяць ym. Виконаних і прострочених планів немає: ''. */
+function planFactText_(ss, ym) {
+  const rows = readJournal_(ss), types = catTypes_(ss), today = todayKey_(ss);
+  const items = pfItems_(rows, types).filter(x => x.planKey.slice(0, 7) === ym);
+  const missed = rows.filter(o => isPlan_(o.e) && String(o.d).indexOf(REG_TAG) === 0 && o.key && o.key.slice(0, 7) === ym && o.key < addDays_(today, -REG_CLOSE_DAYS));
+  if (!items.length && !missed.length) return '';
+  const a = pfAgg_(items), sg = x => (x > 0 ? '+' : '') + money0_(x), pc = x => (x > 0 ? '+' : x < 0 ? '−' : '') + Math.abs(Math.round(x * 100)) + ' %';
+  const lines = ['📏 <b>План і факт: ' + ymName_(ym) + '</b>'];
+  if (items.length) {
+    lines.push('Виконано планів: <b>' + a.n + '</b> · план ' + money0_(a.plan) + ' · факт ' + money0_(a.fact) + ' (' + sg(a.diff) + (a.plan ? ', ' + pc(a.pct) : '') + ')');
+    if (a.early || a.late) lines.push('Раніше за план: ' + a.early + ' · пізніше: ' + a.late);
+    const top = items.filter(x => Math.abs(x.fact - x.plan) >= 1 || Math.abs(x.days) > PLAN_DAYS)
+      .sort((x, y) => Math.abs(y.fact - y.plan) - Math.abs(x.fact - x.plan) || Math.abs(y.days) - Math.abs(x.days)).slice(0, 4);
+    if (top.length) lines.push('Найбільше розійшлось:\n' + top.map(x => '• «' + esc_(x.name) + '» (' + esc_(x.cat) + '): ' + money0_(x.plan) + ' → ' + money0_(x.fact) +
+      (Math.abs(x.fact - x.plan) >= 1 ? ' (' + sg(round2_(x.fact - x.plan)) + ')' : '') + (x.days < -PLAN_DAYS ? ', раніше на ' + (-x.days) + ' дн.' : x.days > PLAN_DAYS ? ', пізніше на ' + x.days + ' дн.' : '')).join('\n'));
+    else lines.push('✓ Усе за планом.');
+  }
+  if (missed.length) lines.push('⚠️ Прострочено (план без факту): ' + missed.length + ': ' + esc_(missed.slice(0, 4).map(o => planName_(o)).join(', ')) + (missed.length > 4 ? ', …' : ''));
+  const adv = pfStats_(rows, today, types).rules.filter(r => r.advice && r.advice !== '✓ точно').slice(0, 3);
+  if (adv.length) lines.push('Порада для «' + REG_SHEET + '»:\n' + adv.map(r => '• «' + esc_(r.name) + '»: ' + esc_(r.advice)).join('\n'));
+  lines.push('Деталі: аркуш «' + PF_SHEET + '».');
+  return lines.join('\n');
 }

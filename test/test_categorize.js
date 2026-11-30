@@ -82,22 +82,23 @@ t('pure planImport_: between own accounts both rows become «між своїми
   p = c.planImport_(ctx([{ id: 'm1', time: 1, amount: -100000, description: 'Переказ на картку', mcc: 4829 }],
     [row({ row: 50, b: 999, c: '', e: '🏦 чернетка', bank: ['pb:1', 'x', 999, 0, '', ''], acct: 'Приват' })]));
   assert.strictEqual(p.drafts[0].c, '↔ Переказ (уточніть)');
-  // план оренди 15 000 на 08.11: переказ 15 200 10.11 → рядок плану стає чернеткою
+  // план оренди 15 000 на 08.11: переказ 15 200 10.11 → факт з категорією й коментарем плану, план лишається «☑ план виконано» (версія 39)
   const plan = row({ row: 60, key: '2026-11-08', b: 15000, c: 'Оренда житла', d: '[Регулярний] Оренда: 11.2026', e: '🔁 план регулярний' });
   p = c.planImport_(ctx([{ id: 'm2', time: 2, amount: -1520000, description: 'Переказ на картку', mcc: 4829 }], [plan]));
-  assert.strictEqual(p.drafts.length, 0);
-  assert.strictEqual(p.takes.length, 1); assert.strictEqual(p.takes[0].row, 60); assert.strictEqual(p.takes[0].c, 'Оренда житла');
-  assert.ok(p.takes[0].d.indexOf('[Регулярний] Оренда: 11.2026 · Переказ на картку') === 0, p.takes[0].d);
+  assert.strictEqual(p.drafts.length, 1); assert.strictEqual(p.takes.length, 0);
+  assert.strictEqual(p.closes.length, 1); assert.strictEqual(p.closes[0].row, 60); assert.strictEqual(p.drafts[0].c, 'Оренда житла');
+  assert.ok(p.drafts[0].d.indexOf('[Регулярний] Оренда: 11.2026 · Переказ на картку') === 0, p.drafts[0].d);
+  assert.strictEqual(p.closes[0].d, '[Регулярний] Оренда: 11.2026 · ✓ факт 10.11.2026 · 15 200 ₴');
   assert.strictEqual(p.stats.plans, 1);
   // за межами: 12 % суми чи 6 днів, чи інший напрям: ні
   [[-1680000, '2026-11-08'], [-1500000, '2026-11-02'], [1500000, '2026-11-08']].forEach(x => {
     const q = c.planImport_(ctx([{ id: 'm3', time: 3, amount: x[0], description: 'Переказ', mcc: 4829 }], [Object.assign({}, plan, { key: x[1] })]));
-    assert.strictEqual(q.takes.length, 0, JSON.stringify(x));
+    assert.strictEqual(q.closes.length, 0, JSON.stringify(x));
   });
   // зарплата: план-надходження; сума інша щомісяця (21 428,56 проти 23 500)
   const sal = row({ row: 61, key: '2026-11-12', b: 23500, c: 'Зарплата', d: '[Регулярний] Зарплата: 11.2026', e: '🔁 план регулярний' });
   p = c.planImport_(ctx([{ id: 'm4', time: 4, amount: 2142856, description: 'ТОВ «Тест»', comment: 'заробітна плата за 11.2026', mcc: 4829 }], [sal]));
-  assert.strictEqual(p.takes.length, 1, 'правило «Зарплата» + план тієї ж категорії');
+  assert.strictEqual(p.closes.length, 1, 'правило «Зарплата» + план тієї ж категорії');
   // історія: 3 з 3 → категорія; 2 → лише підказка
   const hist = i => row({ row: 70 + i, key: '2026-10-0' + (i + 1), b: 5000, c: 'Оренда житла', e: '✅ факт', bank: ['h' + i, 'Олена К.', -5000, 4829, '', ''] });
   p = c.planImport_(ctx([{ id: 'm5', time: 5, amount: -500000, description: 'Олена К.', mcc: 4829 }], [hist(0), hist(1), hist(2)]));
@@ -238,9 +239,9 @@ t('auto «✅ факт» in pure planImport_: between own accounts the other red
   assert.strictEqual(p.stats.facts, 2);
   const plan = row({ row: 60, key: '2026-11-08', b: 15000, c: 'Оренда житла', d: '[Регулярний] Оренда: 11.2026', e: '🔁 план регулярний' });
   p = c.planImport_(ctx([{ id: 'm2', time: 2, amount: -1500000, description: 'Переказ на картку', mcc: 4829, hold: true }], [plan]));
-  assert.strictEqual(p.takes[0].e, '🏦 чернетка', '«в обробці»: чернетка');
+  assert.strictEqual(p.drafts[0].e, '🏦 чернетка', '«в обробці»: чернетка');
   p = c.planImport_(Object.assign(ctx([{ id: 'm2', time: 2, amount: -1500000, description: 'Переказ на картку', mcc: 4829 }], [plan]), { autoFact: false }));
-  assert.strictEqual(p.takes[0].e, '🏦 чернетка', 'B35 «ні»');
+  assert.strictEqual(p.drafts[0].e, '🏦 чернетка', 'B35 «ні»');
 });
 
 t('upgrade of a version-13 table to 14: «одразу «✅ факт»» row added on «Налаштування» (B35 «так»); your «ні» stays', () => {
@@ -640,7 +641,7 @@ t('чернетки з банку в «моїх» (версія 33): S і T ра
   assert.ok(S.indexOf('IF(AND(M5=2,Y5<>""),IF(OR(R5="надходження",R5="відкладення",AND(OR(C5="",C5="↔ Переказ (уточніть)"),N(AA5)>0)),N(AA5),0)') >= 0, S);
   assert.ok(T.indexOf('IF(AND(M5=2,Y5<>""),IF(AND(R5<>"відкладення",OR(OR(C5="",C5="↔ Переказ (уточніть)"),OR(I5="Витрати"') >= 0 && T.indexOf('-N(AA5),0)') > 0, T);
   assert.ok(T.indexOf('IF(OR(N(AH5)<0,AND(N(O5)<0,N(AH5)>0)),O5,0)') > 0, 'факти й повернення як раніше');
-  assert.strictEqual(J.indexOf('=IF(AND(M5=2,Y5=""),"",IF(M5=1,'), 0, J);
+  assert.strictEqual(J.indexOf('=IF(M5=3,"",IF(AND(M5=2,Y5=""),"",IF(M5=1,'), 0, J);
   // стара таблиця (версія 32): старі S, T, J і комісія «Борги»
   const old = { S: '=IF(OR(Q{r}="",N(Q{r})<1,AG{r}="рахунок ФОП"),0,IF(R{r}="надходження",O{r},IF(R{r}="відкладення",-O{r},0)))',
     T: '=IF(OR(Q{r}="",N(Q{r})<1,AG{r}="рахунок ФОП"),0,IF(OR(N(AH{r})<0,AND(N(O{r})<0,N(AH{r})>0)),O{r},0))',

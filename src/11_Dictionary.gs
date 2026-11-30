@@ -142,6 +142,7 @@ function buildSettings_(ss) {
   settingsExtra_(sh);
   settingsRules_(sh);
   settingsAutoFact_(sh);
+  settingsReasons_(sh);
   const r = Number(SET_MARK_CELL.slice(1));
   sh.getRange(SET_MARK_CELL).setValue(TEMPLATE_MARK).setFontColor('#ffffff');   // мітка шаблону (див. 01_Guard.gs)
   sh.hideRows(r, 1);
@@ -216,6 +217,126 @@ function settingsAutoFactUpgrade_(ss) {
   settingsAutoFact_(sh);
   return ['«' + SETTINGS_SHEET + '», B35: операції з банку з визначеною категорією одразу «✅ факт»'];
 }
+const REASONS_AUTO_LABEL = 'Причина «з ліміту» (журнал, H): ставити саму (так / ні)';
+/** Рядки 37, 38 (версія 40): причина «з ліміту» сама; «велика покупка» від суми (0: від 15 % надходжень у «мої» за місяць). */
+function settingsReasons_(sh) {
+  sh.getRange(37, 1, 2, 3).setValues([
+    [REASONS_AUTO_LABEL, 'так', 'Ставиться лише в порожню H, коли витрата пішла з ліміту; ваша причина не змінюється. Зітерли: більше не ставиться в цей рядок.'],
+    ['«Велика покупка» з ліміту: від суми, ₴ (0: від ' + Math.round(REASON_BIG_SHARE * 100) + ' % надходжень у «мої» за місяць)', 0,
+      'Тричі поставили тому самому магазину ту саму причину: далі вона ставиться сама.']]);
+  sh.getRange(SET.reasonsAuto).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(['так', 'ні']).setAllowInvalid(false).build());
+  sh.getRange(SET.bigBuy).setNumberFormat('#,##0');
+  sh.getRange(37, 3, 2, 1).setFontColor('#5f6368');
+}
+
+/* ---------- причина «з ліміту» сама (версія 40) ---------- */
+
+/*
+ * Колонка H журналу («Причина (якщо з ліміту)»): коли витрата пішла з ліміту (W > 0), а H порожня, скрипт ставить причину зі списку
+ * «Довідника» (K). Перше, що підійшло:
+ *   1) ваша звичка: тому самому магазину (опис банку чи коментар) ви тричі й частіше (≥ 80 %) ставили ту саму причину;
+ *   2) кредит / розстрочка чи борг (тип «Борги») → «💳 Платіж за кредитом / розстрочкою»;
+ *   3) категорія: здоров'я → «🏥 Здоров'я», подарунки чи свята → «🎁 Подарунки / свята», подорожі → «✈️ Відпочинок», ремонт → «🛠️ Ремонт / поломка»;
+ *   4) велика сума: від суми з «Налаштувань» (B38) або від 15 % надходжень у «мої» за бюджетний місяць → «📦 Планова велика покупка»;
+ *   5) «чорна діра» (кава, доставка, таксі, дрібні покупки) → «🛒 Імпульс / не втримався»;
+ *   6) решта → «📅 Не вистачило до зарплати».
+ * Причину шукаємо в списку за словом (перейменували «Здоров'я» в «🏥 Лікування й здоров'я»: теж знайдеться); такої немає: наступна сходинка.
+ * Лише факти за останні 40 днів; рядок, куди скрипт уже ставив причину, вдруге не чіпаємо (ви зітерли: так і лишиться). Ваша звичка рахує лише
+ * ваші причини (не ті, що поставив скрипт і ви не змінили).
+ */
+const REASON_BIG_SHARE = 0.15, REASON_DAYS = 40, REASON_LEARN_MIN = 3, REASON_LEARN_SHARE = 0.8, REASON_KEEP = 1500;
+const REASON_WORDS = { credit: /кредит|розстроч/i, health: /здоров/i, gift: /подарун|свят/i, travel: /відпоч|подорож/i, repair: /ремонт|полом/i,
+  big: /велик/i, impulse: /імпульс/i, short: /не вистачил|до зарплат/i };
+const REASON_CATS = { health: /здоров|аптек|лік(и|ар)|медиц/i, gift: /подарун|свят/i, travel: /подорож|відпоч|туриз/i, repair: /ремонт/i };
+
+/** Чиста функція: магазин рядка для звички (опис банку, інакше коментар до « · »), малими літерами без цифр; коротше 3 знаків: ''. */
+function reasonShop_(o) {
+  const k = norm_(o.bank && o.bank[0] ? o.bank[1] : String(o.d || '').split(' · ')[0]);
+  return k.length >= 3 ? k : '';
+}
+
+/** Чиста функція: ключ рядка для пам'яті «скрипт уже ставив причину»: номер операції банку чи черговість запису. */
+function reasonKey_(o) { return o.bank && o.bank[0] ? 'b:' + o.bank[0] : o.ord !== '' && o.ord !== null && o.ord !== undefined ? 'o:' + o.ord : ''; }
+
+/**
+ * Чиста функція: причина для рядка або ''. o: рядок readJournal_ (b, c, d, f, bank); cx: { list (причини «Довідника»), types, holes (категорія → «чорна діра»),
+ * learned (магазин → причина), big (поріг суми або 0) }.
+ */
+function reasonFor_(o, cx) {
+  const find = w => (cx.list || []).find(x => REASON_WORDS[w].test(x)) || '';
+  const shop = reasonShop_(o), learned = shop && cx.learned ? cx.learned[shop] : '';
+  if (learned && (cx.list || []).indexOf(learned) >= 0) return learned;
+  const type = (cx.types || {})[o.c] || '';
+  if ((type === T_DEBT || REASON_WORDS.credit.test(o.c)) && find('credit')) return find('credit');
+  for (const k of ['health', 'gift', 'travel', 'repair']) if (REASON_CATS[k].test(o.c) && find(k)) return find(k);
+  if (cx.big > 0 && Number(o.b) >= cx.big && find('big')) return find('big');
+  const hole = String(o.f || (cx.holes || {})[o.c] || '');
+  if (hole && !/підписк|комісі/i.test(hole) && find('impulse')) return find('impulse');
+  return find('short');
+}
+
+/** Чиста функція: ваша звичка: магазин → причина (≥ 3 рази й ≥ 80 % тих рядків магазину, де причина є). auto: { ключ рядка: причина, яку ставив скрипт }. */
+function reasonLearn_(rows, auto) {
+  const m = {};
+  rows.forEach(o => {
+    const h = String(o.h || '').trim(), shop = h ? reasonShop_(o) : '';
+    if (!shop) return;
+    const k = reasonKey_(o);
+    if (k && auto && auto[k] === h) return;                                   // поставив скрипт, ви не змінили: не ваша звичка
+    const x = m[shop] || (m[shop] = { n: 0, r: {} });
+    x.n++; x.r[h] = (x.r[h] || 0) + 1;
+  });
+  const out = {};
+  Object.keys(m).forEach(s => {
+    const top = Object.keys(m[s].r).sort((a, b) => m[s].r[b] - m[s].r[a])[0], k = m[s].r[top];
+    if (k >= REASON_LEARN_MIN && k / m[s].n >= REASON_LEARN_SHARE) out[s] = top;
+  });
+  return out;
+}
+
+/** Причини «з ліміту» в журнал (модуль «💳 Кредитний ліміт», «Налаштування» B37 не «ні»). → скільки поставлено */
+function reasonsSync_(ss, rows) {
+  const j = ss.getSheetByName(JOURNAL), d = ss.getSheetByName(DICT_SHEET), set = ss.getSheetByName(SETTINGS_SHEET);
+  if (!j || !d || !modOn_('credit')) return 0;
+  if (set && String(set.getRange(SET.reasonsAuto).getValue()).trim() === 'ні') return 0;
+  const tz = ss.getSpreadsheetTimeZone(), today = todayKey_(ss), dp = PropertiesService.getDocumentProperties();
+  rows = rows || readJournal_(ss);
+  const list = d.getRange(D_REASONS_FIRST, 11, D_REASONS_LAST - D_REASONS_FIRST + 1, 1).getValues().map(r => String(r[0]).trim()).filter(Boolean);
+  if (!list.length) return 0;
+  const types = {}, holes = {};
+  d.getRange(D_FIRST, 1, D_LAST - D_FIRST + 1, 4).getValues().forEach(r => { const c = String(r[0]).trim(); if (c) { types[c] = String(r[1] || ''); holes[c] = String(r[3] || ''); } });
+  let auto = {};
+  try { auto = JSON.parse(dp.getProperty('reason_auto') || '{}') || {}; } catch (e) { auto = {}; }
+  const fixed = set ? Number(set.getRange(SET.bigBuy).getValue()) || 0 : 0, inc = {};
+  rows.forEach(o => { const q = dateKey_(o.q, tz); if (q) inc[q] = (inc[q] || 0) + (Number(o.s) || 0); });
+  const learned = reasonLearn_(rows, auto), from = addDays_(today, -REASON_DAYS), h = colNum_(JC.reason);
+  let n = 0;
+  rows.forEach(o => {
+    if (o.blank || o.e !== STATUS_FACT || !(Number(o.w) > 0) || String(o.h || '').trim() || !o.key || o.key < from || o.key > today) return;
+    const k = reasonKey_(o);
+    if (!k || auto[k] !== undefined) return;
+    const q = dateKey_(o.q, tz), big = fixed > 0 ? fixed : Math.round((inc[q] || 0) * REASON_BIG_SHARE);
+    const r = reasonFor_(o, { list: list, types: types, holes: holes, learned: learned, big: big });
+    if (!r) return;
+    j.getRange(o.row, h).setValue(r);
+    auto[k] = r; o.h = r; n++;
+  });
+  if (n) {
+    const keys = Object.keys(auto);
+    keys.slice(0, Math.max(0, keys.length - REASON_KEEP)).forEach(x => delete auto[x]);
+    dp.setProperty('reason_auto', JSON.stringify(auto));
+  }
+  return n;
+}
+
+/** Оновлення «Налаштувань» (версія 40): рядки B37, B38, якщо їх ще немає. */
+function settingsReasonsUpgrade_(ss) {
+  const sh = ss.getSheetByName(SETTINGS_SHEET);
+  if (!sh || String(sh.getRange('A37').getValue()) === REASONS_AUTO_LABEL) return [];
+  settingsReasons_(sh);
+  return ['«' + SETTINGS_SHEET + '», B37: причина «з ліміту» ставиться сама (так / ні); B38: від якої суми «велика покупка» (0: 15 % надходжень у «мої»).'];
+}
+
 /** Одразу «✅ факт»? Типово так (і коли рядка ще немає). */
 function autoFact_(ss) {
   const sh = ss.getSheetByName(SETTINGS_SHEET);

@@ -181,7 +181,7 @@ function buildMorning_(ss, opts) {
   m.need = lbl => { const v = D(lbl); if (v === null) m.issues.push('на «' + MAIN_SHEET + '» немає значення «' + lbl + '»'); return v; };
   try { m.flex = planFlexFn_(regList_(ss), regDict_(ss).dict); } catch (e) { m.flex = null; }        // що можна переносити (версія 35)
   MORNING_BLOCKS.forEach(b => { if (!b[0] || ntOn_(b[0], ss)) b[1](m); });      // вимкнений блок на «🔔 Сповіщення»: його немає в підсумку
-  const yOps = m.rows.filter(o => o.key === m.yday && !isPlan_(o.e) && Number(o.m) !== 1).length;
+  const yOps = m.rows.filter(o => o.key === m.yday && !isPlan_(o.e) && !isDone_(o.e) && Number(o.m) !== 1).length;
   return { text: morningText_(m), alerts: m.alerts, issues: m.issues, today: today, yOps: yOps };
 }
 
@@ -293,7 +293,7 @@ function morningIncome_(m) {
   const goal = Number(m.D('Орієнтир погашення на місяць') || 0), saved = Number(m.D('Відкладено на погашення (бюджетний місяць)') || 0);
   if (!(goal > 0) || saved >= goal) return;
   const prev = m.dp.getProperty('tg_prev_day'), from = prev && prev < m.today && prev >= addDays_(m.today, -7) ? prev : m.yday;
-  const inc = m.rows.filter(o => o.key >= from && o.key < m.today && o.r === MINE_IN && !isPlan_(o.e) && Number(o.b) >= 1000);
+  const inc = m.rows.filter(o => o.key >= from && o.key < m.today && o.r === MINE_IN && !isPlan_(o.e) && !isDone_(o.e) && Number(o.b) >= 1000);
   if (!inc.length) return;
   m.alerts.push('💰 <b>Прийшли надходження</b> ' + money0_(inc.reduce((s, o) => s + Number(o.b), 0)) + ' → відкладіть <b>' + money0_(goal - saved) +
     '</b> на погашення ліміту (цього місяця вже ' + money0_(saved) + ' з ' + money0_(goal) + ').');

@@ -578,14 +578,14 @@ function importBank_(ss) {
 
 function emptyReport_() {
   return { drafts: 0, lost: 0, transfers: 0, uncategorized: 0, matched: 0, other: 0, updated: 0, redated: 0, changed: 0, seen: 0, fees: 0, skipped: 0, vanished: 0,
-    pairs: 0, plans: 0, learned: 0, facts: 0, refunds: 0, parts: 0, partsNew: [], partsClosed: [],
+    pairs: 0, plans: 0, learned: 0, facts: 0, refunds: 0, parts: 0, partsNew: [], partsClosed: [], partial: 0, planDone: [], planMiss: [], payees: [],
     checkpoints: [], own: null, limit: null, newOps: [], todayOps: { out: 0, inc: 0, n: 0 }, notes: [], accounts: [] };
 }
 
 function mergeReport_(rep, r) {
-  ['drafts', 'lost', 'transfers', 'uncategorized', 'matched', 'other', 'updated', 'redated', 'changed', 'seen', 'fees', 'skipped', 'vanished', 'pairs', 'plans', 'learned', 'facts', 'refunds', 'parts']
+  ['drafts', 'lost', 'transfers', 'uncategorized', 'matched', 'other', 'updated', 'redated', 'changed', 'seen', 'fees', 'skipped', 'vanished', 'pairs', 'plans', 'learned', 'facts', 'refunds', 'parts', 'partial']
     .forEach(k => { rep[k] = (rep[k] || 0) + (r[k] || 0); });
-  ['checkpoints', 'newOps', 'notes', 'accounts', 'partsNew', 'partsClosed'].forEach(k => { rep[k] = (rep[k] || []).concat(r[k] || []); });
+  ['checkpoints', 'newOps', 'notes', 'accounts', 'partsNew', 'partsClosed', 'planDone', 'planMiss', 'payees'].forEach(k => { rep[k] = (rep[k] || []).concat(r[k] || []); });
   ['out', 'inc', 'n'].forEach(k => { rep.todayOps[k] = round2_(rep.todayOps[k] + ((r.todayOps || {})[k] || 0)); });
   if (r.own !== null && r.own !== undefined) { rep.own = r.own; rep.limit = r.limit; }
   return rep;
@@ -597,7 +597,8 @@ function accReport_(acc, items, res, dateOf, today) {
   Object.assign(r, { drafts: res.written + (res.taken || 0), lost: res.lost, transfers: p.stats.transfers, uncategorized: p.stats.uncategorized, matched: p.marks.length,
     other: p.stats.other, updated: p.stats.resized, redated: p.stats.redated, changed: p.stats.changed, seen: items.length, vanished: p.vanish.length, accounts: [acc.name],
     pairs: p.stats.own || 0, plans: p.stats.plans || 0, learned: p.stats.learned || 0, facts: p.stats.facts || 0, refunds: p.stats.refunds || 0, skipped: p.stats.skipped || 0,
-    parts: p.stats.parts || 0, partsNew: (res.debts || {}).added || [], partsClosed: (res.debts || {}).closed || [] });
+    parts: p.stats.parts || 0, partsNew: (res.debts || {}).added || [], partsClosed: (res.debts || {}).closed || [],
+    partial: p.stats.partial || 0, planDone: p.planDone || [], planMiss: p.planMiss || [], payees: res.learned || [] });
   if ((res.debts || {}).full) r.notes.push('на «' + REG_SHEET + '» немає вільних рядків для нової покупки частинами');
   const op = (d, cat) => ({ key: d.key, time: String(d.bank[4] || '').slice(11, 16), amt: Number(d.bank[2]) || 0, cat: cat || '', desc: String(d.bank[1] || ''), acc: acc.name });
   r.newOps = p.drafts.slice(0, res.written).map(d => op(d, d.c)).concat((p.takes || []).map(t => op(t, t.c)));
@@ -738,7 +739,7 @@ function upsertCheckpoints_(ss, cps) {
 
 function importSummary_(r) {
   return 'нових операцій ' + r.drafts + (r.transfers ? ' (переказів ' + r.transfers + ')' : '') + (r.uncategorized ? ', без категорії ' + r.uncategorized : '') +
-    (r.facts ? ' · одразу «✅ факт» ' + r.facts : '') + (r.plans ? ' · закрито планів ' + r.plans : '') + (r.pairs ? ' · між своїми ' + r.pairs : '') + (r.learned ? ' · за історією ' + r.learned : '') + (r.refunds ? ' · повернень ' + r.refunds : '') + (r.parts ? ' · частинами ' + r.parts : '') + (r.recat ? ' · за правилами ' + r.recat : '') +
+    (r.facts ? ' · одразу «✅ факт» ' + r.facts : '') + (r.plans ? ' · закрито планів ' + r.plans : '') + (r.partial ? ' · частково ' + r.partial : '') + (r.pairs ? ' · між своїми ' + r.pairs : '') + (r.learned ? ' · за історією ' + r.learned : '') + (r.refunds ? ' · повернень ' + r.refunds : '') + (r.parts ? ' · частинами ' + r.parts : '') + (r.recat ? ' · за правилами ' + r.recat : '') +
     ' · ваших рядків знайдено ' + r.matched + (r.other ? ' · з іншого джерела ' + r.other : '') + (r.lost ? ' · ⚠️ не вмістилось ' + r.lost : '') +
     (r.changed ? ' · ⚠️ розбіжностей сум ' + r.changed : '') + ((r.errors || []).length ? ' · ⚠️ ' + r.errors.join('; ') : '');
 }
@@ -749,7 +750,11 @@ function importReport_(r) {
       (r.uncategorized ? ', без категорії: <b>' + r.uncategorized + '</b>' : '') + '.',
     'Ваших рядків знайдено у виписці (без дубля): <b>' + r.matched + '</b>.' + (r.other ? ' Уже були з іншого джерела: <b>' + r.other + '</b>.' : '')];
   if (r.facts) lines.push('Одразу «✅ факт» (категорію визначено): <b>' + r.facts + '</b>. Вимкнути: «' + SETTINGS_SHEET + '», B35.');
-  if (r.plans) lines.push('Закрито планів («Регулярні»): <b>' + r.plans + '</b>: рядок плану став операцією з банку.');
+  if (r.plans || r.partial) lines.push('Закрито планів («Регулярні»): <b>' + r.plans + '</b>' + (r.partial ? ', частково: <b>' + r.partial + '</b>' : '') +
+    ': факт з банку окремим рядком з категорією плану, план лишився сірим «' + STATUS_DONE + '» (для «' + PF_SHEET + '»).' + ((r.planDone || []).length ? '<br>' + r.planDone.slice(0, 10).map(x => '✓ ' + esc_(x)).join('<br>') : ''));
+  (r.planMiss || []).slice(0, 6).forEach(x => lines.push('💡 ' + esc_(x) + '.'));
+  if ((r.payees || []).length) lines.push('🔁 Запам\'ятав отримувача («' + REG_SHEET + '», колонка ' + RC.bank + ' «Назва в банку»): ' + esc_(r.payees.join('; ')) +
+    '. Наступні перекази йому закриватимуть план за будь-якої суми; не той: виправте чи зітріть.');
   if (r.pairs) lines.push('Між своїми рахунками (пара сум на двох рахунках): <b>' + r.pairs + '</b>.');
   if (r.learned) lines.push('Категорія за історією (≥ 3 рази й ≥ 80 % однаково): <b>' + r.learned + '</b>.');
   if (r.refunds) lines.push('↩ Повернень за покупки: <b>' + r.refunds + '</b>: мінусом у категорії покупки (витрати категорії зменшились).');
@@ -795,7 +800,12 @@ function importText_(ss, r, meta) {
   const drafts = rows.filter(o => o.e === STATUS_DRAFT).length;
   if (drafts) lines.push('🏦 Чернетки чекають «✅ факт»: <b>' + drafts + '</b>');
   if (r.facts) lines.push('✅ Одразу факт: ' + r.facts);
-  if (r.plans) lines.push('✓ Закрито планів: ' + r.plans);
+  if (r.plans || r.partial) {
+    const done = r.planDone || [];
+    lines.push('✓ Закрито планів: ' + r.plans + (r.partial ? ', частково ' + r.partial : '') + (done.length ? ': ' + esc_(done.slice(0, 4).join('; ')) + (done.length > 4 ? '; …' : '') : ''));
+  }
+  (r.planMiss || []).slice(0, 3).forEach(x => lines.push('💡 ' + esc_(x)));
+  if ((r.payees || []).length) lines.push('🔁 Запам\'ятав отримувача: ' + esc_(r.payees.join('; ')));
   if (r.refunds) lines.push('↩ Повернень за покупки: ' + r.refunds);
   if ((r.partsNew || []).length) lines.push('💳 Нова покупка частинами: ' + esc_(r.partsNew.join(', ')) + ': впишіть «Суму всього» на «' + REG_SHEET + '» (' + RC.total + ').');
   if ((r.partsClosed || []).length) lines.push('✓ Повністю погашено: ' + esc_(r.partsClosed.join(', ')));

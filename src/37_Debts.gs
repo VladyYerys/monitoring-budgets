@@ -55,31 +55,40 @@ function regPays_(n) {
 
 /**
  * Борг: сплачені місяці (факти з тегом, потім за категорією й сумою), залишок і плани до horizon; графік далі до останнього платежу.
- * Дописує want і paid (як regWanted_), st: { next, nextAmt, paidYm, paid, nPaid, bodyPaid, left (null: без суми всього), count, last, lastAmt, short }.
+ * Дописує want і paid (як regWanted_), st: { next, nextAmt, paidYm, paid, nPaid, bodyPaid, left (null: без суми всього), count, last, lastAmt, short,
+ * done: [{ key, plan, fact, date }] (версія 39: виконані місяці) }. Раніше за дату плану, у його місяці: факт тієї ж категорії з назвою в коментарі.
  */
 function regDebtWanted_(rule, rows, facts, claimed, today, horizon, want, paid, st) {
   const name = rule.name, fee = rule.fee, pay = round2_(rule.amt + fee), amtOf = o => Number(o.o) || Number(o.b) || 0;
   const keyOf = ym => REG_TAG + name + ': ' + ym.slice(5) + '.' + ym.slice(0, 4), next = ym => addDays_(lastDayOf_(ym), 1).slice(0, 7);
-  const months = {};
+  const months = {}, tagSum = {}, tagDate = {}, done = st.done = [];
   let sum = 0, n = 0, start = rule.from ? rule.from.slice(0, 7) : addDays_(today, -REG_CLOSE_DAYS).slice(0, 7);
+  const from0 = rule.from ? addDays_(rule.from, -PARTS_DAYS) : '';             // версія 0.5.15: сплачене рахується лише від «З» (−10 днів)
   facts.forEach(o => {
-    if (claimed[o.row] || !regDebtMine_(o.d, name)) return;
+    if (claimed[o.row] || !regDebtMine_(o.d, name) || (from0 && o.key && o.key < from0)) return;
     claimed[o.row] = true; sum += amtOf(o); n++;
     const ym = regTagYm_(o.d, name);
-    if (ym) { months[ym] = true; if (ym < start) start = ym; }
+    if (ym) { months[ym] = true; if (ym < start) start = ym; tagSum[ym] = round2_((tagSum[ym] || 0) + amtOf(o)); if (!tagDate[ym] || o.key > tagDate[ym]) tagDate[ym] = o.key; }
   });
   const future = [], hz = horizon.slice(0, 7);
   for (let ym = start, k = 0; ym <= hz && k < 600; k++, ym = next(ym)) {
     const key = keyOf(ym);
-    if (months[ym]) { paid.push(key); st.paidYm = ym; continue; }
+    if (months[ym]) { paid.push(key); st.paidYm = ym; if (tagDate[ym]) done.push({ key: key, plan: null, fact: tagSum[ym], date: tagDate[ym] }); continue; }
     const date = regDate_(rule, ym, today);
     if (!date || date > horizon) continue;
-    const plan = rows.find(o => isPlan_(o.e) && o.d === key && o.key);
-    if (date <= addDays_(today, REG_CLOSE_DAYS)) {
+    const plan = rows.find(o => isPlan_(o.e) && o.d === key && o.key), end = plan ? plan.key : date, from = planEarly_(end, plan ? plan.ajKey : '');
+    if (date <= addDays_(today, REG_CLOSE_DAYS) || from <= today) {
       const near = x => Math.abs(dayDiff_(x, date)) <= REG_CLOSE_DAYS || (!!plan && Math.abs(dayDiff_(x, plan.key)) <= REG_CLOSE_DAYS);
-      const hit = facts.find(o => !claimed[o.row] && o.c === rule.cat && near(o.key) && !regTaggedOther_(o.d, name) &&
-        (Math.abs(amtOf(o) - pay) <= pay * REG_TOL + 0.005 || (o.d && o.d.indexOf(name) >= 0)));
-      if (hit) { claimed[hit.row] = true; sum += amtOf(hit); n++; months[ym] = true; paid.push(key); st.paidYm = ym; continue; }
+      const early = x => x >= from && x < end;                                  // версія 39: раніше, у місяці плану, з назвою рядка в коментарі
+      const named = o => name.length >= 3 && String(o.d).toLowerCase().indexOf(name.toLowerCase()) >= 0;
+      const hit = facts.find(o => !claimed[o.row] && o.c === rule.cat && !regTaggedOther_(o.d, name) && (
+        (near(o.key) && (Math.abs(amtOf(o) - pay) <= pay * REG_TOL + 0.005 || (o.d && o.d.indexOf(name) >= 0))) ||
+        (early(o.key) && named(o))));
+      if (hit) {
+        claimed[hit.row] = true; sum += amtOf(hit); n++; months[ym] = true; paid.push(key); st.paidYm = ym;
+        done.push({ key: key, plan: null, fact: round2_(amtOf(hit)), date: hit.key });
+        continue;
+      }
     }
     if (date < today) { if (plan && plan.key >= today) future.push({ date: plan.key, key: key, b: Number(plan.b) || 0 }); continue; }
     future.push({ date: date, key: key, b: 0 });

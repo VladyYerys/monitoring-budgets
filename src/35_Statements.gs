@@ -168,9 +168,10 @@ function importStatements() {
       const res = bankIngest_(ss, { acc: acc, items: p.items, dateOf: dateOf, timeOf: timeOf, src: 'csv' });
       total += res.written;
       lines.push('✓ ' + esc_(x.f.getName()) + ': операцій ' + p.items.length + ', нових ' + res.written + (res.plan.stats.facts ? ' (одразу «✅ факт»: ' + res.plan.stats.facts + ')' : '') +
-        (res.taken ? ', закрито планів ' + res.taken : '') +
+        (res.plan.stats.plans ? ', виконано планів ' + res.plan.stats.plans : '') + (res.plan.stats.partial ? ', частково ' + res.plan.stats.partial : '') +
         ', ваших рядків знайдено ' + res.plan.marks.length +
         (res.plan.stats.other ? ', уже були з банку ' + res.plan.stats.other : '') + (p.skipped ? ', пропущено рядків без дати чи суми ' + p.skipped : '') + '.');
+      (res.plan.planMiss || []).slice(0, 3).forEach(m => lines.push('💡 ' + esc_(m) + '.'));
       done[x.f.getId()] = x.stamp;
     });
     const keys = Object.keys(done);

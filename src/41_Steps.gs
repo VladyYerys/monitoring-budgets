@@ -86,12 +86,27 @@ const STEPS = [
   { v: 35, title: '↔ Колонка «Можна переносити» на «Регулярних» і порада, що перенести на наступну зарплату; бюджет на місяць тижневими планами в прогнозі; ' +
     'у Telegram окремо: коли увійдете в ліміт',
     auto: ss => stepFlex35_(ss), done: ss => flexOk_(ss) },
+  { v: 36, title: '🔵 Плани в журналі сині всім рядком: «Тип», «Мої після операції» й «Прогноз» теж (мінус лишається червоним)',
+    auto: ss => stepPlanColor36_(ss), done: ss => !ss.getSheetByName(JOURNAL) || planColorOk_(ss) },
+  { v: 37, title: '💚 «Мої» починає нова зарплата лише тоді, коли вона справді прийшла (з банку чи вашим записом), а не за планом на сьогодні; ' +
+    'шапка «Регулярних» не рахує зарплату як платіж',
+    auto: ss => stepPayActual37_(ss), done: ss => !ss.getSheetByName(JOURNAL) || payActualOk_(ss) },
+  { v: 38, title: '🔁 Плани закриваються переказами розумніше: одразу після зарплати (раніше за дату плану), відомому отримувачу за будь-якої суми, ' +
+    'частинами, одним переказом на два плани, між своїми картками; «💡 схоже, вже сплачено» в «Прогнозі» плану; «Погашення наступного платежу X»: магазин X',
+    auto: ss => stepPlanMatch38_(ss), done: ss => !ss.getSheetByName(JOURNAL) || planMatchOk_(ss) },
+  { v: 39, title: '☑ Виконаний регулярний план лишається в журналі сірим рядком «☑ план виконано» (ні в «мої», ні в статистику не йде), факт окремим рядком; ' +
+    'аркуш «' + PF_SHEET + '»: де факт розійшовся з планом (категорії, ₴ і %, раніше чи пізніше) і Telegram 1-го числа; оплата раніше закриває план усього місяця; ' +
+    '«Погашення наступного платежу X» закриває найближчий план X; назва рядка в коментарі',
+    auto: ss => stepPlanDone39_(ss), done: ss => !ss.getSheetByName(JOURNAL) || planDoneOk_(ss) },
+  { v: 40, title: '🧭 Причина «з ліміту» ставиться сама: ваша звичка (тричі той самий магазин), кредит, здоров\'я, подарунки, відпочинок, ремонт, велика сума ' +
+    '(від 15 % надходжень у «мої» чи суми з «Налаштувань», B38), «чорна діра»: імпульс; решта: «Не вистачило до зарплати». Вимкнути: «Налаштування», B37',
+    auto: ss => stepReasons40_(ss), done: ss => !ss.getSheetByName(SETTINGS_SHEET) || String(ss.getSheetByName(SETTINGS_SHEET).getRange('A37').getValue()) === REASONS_AUTO_LABEL },
 ];
 /** Остання версія таблиці в цьому коді. */
 function schemaLast_() { return STEPS[STEPS.length - 1].v; }
 const SCHEMA_RETRY_MS = 6 * 3600 * 1000;
 /** Порядок вкладок: робочі зліва, службові (зазвичай сховані) справа. */
-const SHEET_ORDER = [JOURNAL, REG_SHEET, DASH_SHEET, MOB_SHEET, NOTIFY_SHEET, START_SHEET, MONTHS_SHEET, DAYS_SHEET, DICT_SHEET, SETTINGS_SHEET, FOP_SHEET,
+const SHEET_ORDER = [JOURNAL, REG_SHEET, DASH_SHEET, MOB_SHEET, NOTIFY_SHEET, PF_SHEET, START_SHEET, MONTHS_SHEET, DAYS_SHEET, DICT_SHEET, SETTINGS_SHEET, FOP_SHEET,
   MAIN_SHEET, RULES_SHEET, ACC_SHEET, CP_SHEET, BANK_SHEET, HISTORY_SHEET, H_CAT_SHEET, CHECK_SHEET, CH_SHEET, SHADOW_SHEET];
 
 function buildIfMissing_(ss, name, fn, out) { if (!ss.getSheetByName(name)) { fn(ss); out.push('«' + name + '» ✓'); } }
@@ -392,6 +407,149 @@ function stepFlex35_(ss) {
       'ділиться на тижні до кінця місяця, витрати категорії його зменшують.' + (b.added ? ' Додано тижневих планів: ' + b.added + '.' : ''));
   }
   return out.length ? out : ['Нічого оновлювати: «' + REG_SHEET + '» ще немає.'];
+}
+
+/** Версія 36 вже є: правило «план» фарбує A…K. */
+function planColorOk_(ss) {
+  return ss.getSheetByName(JOURNAL).getConditionalFormatRules().some(r => {
+    const b = r.getBooleanCondition && r.getBooleanCondition();
+    return b && String(b.getCriteriaValues()[0]) === '=$M5=1' && r.getRanges().some(g => g.getA1Notation() === 'A' + J_FIRST + ':K' + J_LAST);
+  });
+}
+
+/** Версія 36: кольори журналу заново (план синій усім рядком). Ваші записи й інші правила кольорів не змінюються. */
+function stepPlanColor36_(ss) {
+  journalColors_(ss.getSheetByName(JOURNAL));
+  return ['Плани в журналі тепер сині всім рядком, разом із «Типом», «Моїми після операції» й «Прогнозом»: їх одразу видно серед фактів. ' +
+    'Мінус у «Моїх після операції» лишається червоним, ⛔ розрив теж червоний.'];
+}
+
+/** Версія 37 вже є: AJ журналу, «Дні» (I), «Головне» (ключ періоду) і шапка «Регулярних» з новими умовами. */
+function payActualOk_(ss) {
+  const days = ss.getSheetByName(DAYS_SHEET), main = ss.getSheetByName(MAIN_SHEET), reg = ss.getSheetByName(REG_SHEET);
+  if (ss.getSheetByName(JOURNAL).getMaxColumns() < colNum_(JC.period) || !journalHas_(ss, JC.period, PAY_ANY)) return false;
+  if (days && String(days.getRange(DAYS_FIRST, 9).getFormula()).indexOf(PAY_ACTUAL) < 0) return false;
+  if (main) {
+    const at = main.getRange(1, 1, Math.min(main.getMaxRows(), 150), 1).getValues().findIndex(x => String(x[0]) === MAIN_PER.key);
+    if (at >= 0 && String(main.getRange(at + 1, 2).getFormula()).indexOf(PAY_ACTUAL) < 0) return false;
+  }
+  return !reg || !regIsX_(reg) || !regHeaderNew_(ss) || String(reg.getRange(16, colNum_(RH.val)).getFormula()).indexOf('"<>' + T_IN + '"') >= 0;
+}
+
+/** Версія 37: період «моїх» лише від зарплати, що прийшла (журнал AJ, «Дні», «Головне», шапка); шапка «Регулярних» без надходжень у платежах. */
+function stepPayActual37_(ss) {
+  const sh = ensureSize_(ss.getSheetByName(JOURNAL), J_LAST, colNum_(J_SERVICE_LAST)), f = journalFormulas_()[JC.period], rows = [];
+  for (let r = J_FIRST; r <= J_LAST; r++) rows.push([rowF_(f, r)]);
+  setF_(sh.getRange(J_FIRST, colNum_(JC.period), rows.length, 1), rows);
+  if (ss.getSheetByName(DAYS_SHEET)) buildDays_(ss);
+  if (ss.getSheetByName(MAIN_SHEET)) buildMain_(ss);
+  const reg = ss.getSheetByName(REG_SHEET), out = ['План зарплати на сьогодні більше не обнуляє «Мої зараз»: новий період починається, коли зарплата справді прийшла ' +
+    '(з банку чи вашим записом). До того витрати сьогодні йдуть у старий період, а план зарплати й плани після неї рахуються вже в новому (прогноз).'];
+  if (reg && regIsX_(reg) && regHeaderNew_(ss)) {
+    regHeader_(ss);
+    out.push('Шапка «' + REG_SHEET + '»: «Цей місяць · ще», «найближчий» і «30 днів» рахують лише платежі, без зарплати й інших надходжень.');
+  }
+  return out;
+}
+
+/** Версія 40: рядки «Налаштувань» B37, B38 і причини одразу (останні 40 днів). */
+function stepReasons40_(ss) {
+  const out = settingsReasonsUpgrade_(ss);
+  let n = 0;
+  try { if (ss.getSheetByName(JOURNAL)) n = reasonsSync_(ss); } catch (e) { /* поставить розклад */ }
+  out.push('Причина «з ліміту» тепер ставиться сама в порожню H (ваші причини не змінюються)' + (n ? ': поставлено ' + n + ' за останні ' + REASON_DAYS + ' днів' : '') + '.');
+  return out;
+}
+
+/** Версія 39 зроблена: статус «☑ план виконано» (M = 3) в журналі й аркуш «📏 План і факт». */
+function planDoneOk_(ss) {
+  return journalHas_(ss, JC.state, '"' + STATUS_DONE + '"') && journalHas_(ss, JC.period, '"<>' + J_DONE_M + '"') && !!ss.getSheetByName(PF_SHEET);
+}
+
+/**
+ * Версія 39: журнал (M: «☑ план виконано» = 3; J і K порожні; AJ: зарплатою не буває; сірий колір; статус у списку E), «Дні» й «Головне»
+ * (період «моїх» без виконаних планів), аркуш «📏 План і факт», рядок «📏 План і факт» на «🔔 Сповіщеннях»; плани одразу.
+ */
+function stepPlanDone39_(ss) {
+  const sh = ensureSize_(ss.getSheetByName(JOURNAL), J_LAST, colNum_(J_SERVICE_LAST)), fs = journalFormulas_();
+  [JC.state, 'J', JC.forecast, JC.period].forEach(c => {
+    const rows = [];
+    for (let r = J_FIRST; r <= J_LAST; r++) rows.push([rowF_(fs[c], r)]);
+    setF_(sh.getRange(J_FIRST, colNum_(c), rows.length, 1), rows);
+  });
+  sh.getRange('E' + J_FIRST + ':E' + J_LAST).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(STATUSES).setAllowInvalid(true).build());
+  if (ss.getSheetByName(DAYS_SHEET)) buildDays_(ss);
+  if (ss.getSheetByName(MAIN_SHEET)) buildMain_(ss);
+  journalColors_(sh);                                                     // після «Головного» (воно ставить кольори шапки першими)
+  const had = !!ss.getSheetByName(PF_SHEET);
+  if (!had) {
+    buildPlanFact_(ss);
+    if (PropertiesService.getDocumentProperties().getProperty('prot') === 'on') { try { applyProtection_(ss); } catch (e) { /* захист поставить крок 4 */ } }
+  }
+  if (ss.getSheetByName(NOTIFY_SHEET)) buildNotify_(ss);
+  if (ss.getSheetByName(REG_SHEET)) { try { regPlansSync_(ss); } catch (e) { /* плани оновить розклад */ } }
+  else { try { pfSync_(ss); } catch (e) { /* аркуш оновить розклад */ } }
+  return ['Виконаний регулярний план більше не зникає: лишається на своїй даті сірим рядком «' + STATUS_DONE + '» (у коментарі дата й сума факту), ' +
+    'а факт з банку окремим рядком. У «мої», прогноз і статистику виконаний план не йде.',
+    (had ? 'Аркуш «' : 'Новий аркуш «') + PF_SHEET + '»: де факт розійшовся з планом за місяцями, категоріями й правилами (₴, %, раніше чи пізніше) і порада, ' +
+    'яку суму чи день поставити. 1-го числа те саме коротко в Telegram (вимкнути: «' + NOTIFY_SHEET + '»).',
+    'Оплата раніше за дату плану закриває план усього його місяця; «Погашення наступного платежу X» закриває найближчий план X; ' +
+    'назва рядка «Регулярних» у коментарі закриває саме його план.'];
+}
+
+/** Версія 38 зроблена: «Прогноз» (K) показує підказку плану з Z. */
+function planMatchOk_(ss) {
+  const sh = ss.getSheetByName(JOURNAL);
+  return sh.getMaxColumns() >= colNum_(JC.forecast) && journalHas_(ss, JC.forecast, 'LEFT(Z{r},5)');
+}
+
+/**
+ * Версія 38: K з підказкою «💡 схоже, вже сплачено»; «Назва в банку» (N) і для звичайних платежів; рядки боргів «наступного платежу X»
+ * (так назву брав старий імпорт з «Погашення наступного платежу X») стають «X» разом з коментарями журналу; плани й підказки оновлено.
+ */
+function stepPlanMatch38_(ss) {
+  const sh = ss.getSheetByName(JOURNAL), f = journalFormulas_()[JC.forecast], rows = [];
+  for (let r = J_FIRST; r <= J_LAST; r++) rows.push([rowF_(f, r)]);
+  setF_(sh.getRange(J_FIRST, colNum_(JC.forecast), rows.length, 1), rows);
+  const out = ['Плани «Регулярних» закриваються й тоді, коли ви платите одразу після зарплати (раніше за дату плану, та сама сума), ' +
+    'відомому отримувачу за будь-якої суми (його запам\'ятає «Назва в банку», колонка ' + RC.bank + '), частинами (решта лишається планом), одним переказом ' +
+    'на два плани чи переказом на свою картку. Не впевнено: «💡 схоже, вже сплачено» в «Прогнозі» плану й підказка в чернетці.'];
+  const reg = ss.getSheetByName(REG_SHEET);
+  if (reg && regIsX_(reg)) {
+    reg.getRange(REG_HEAD, colNum_(RC.bank)).setValue(REG_X_COLS[3]);
+    const names = partsRename38_(ss);
+    if (names.length) out.push('Борги з назвою «наступного платежу …» перейменовано: ' + names.join(', ') + ' (і в журналі).');
+  }
+  if (reg) { try { regPlansSync_(ss); } catch (e) { /* плани оновить розклад */ } }
+  return out;
+}
+
+/** Рядки боргів «наступного платежу X» → «X» (назва, «Назва в банку», теги журналу). Така назва вже є: рядок не чіпаємо. → [«старе → нове»] */
+function partsRename38_(ss) {
+  const reg = ss.getSheetByName(REG_SHEET), j = ss.getSheetByName(JOURNAL), out = [];
+  const n = REG_LAST - REG_FIRST + 1, v = reg.getRange(REG_FIRST, 1, n, REG_IN_N).getValues(), names = v.map(r => String(r[0]).trim()), map = {};
+  v.forEach((r, i) => {
+    const old = names[i];
+    if (!old || REG_DEBT_KINDS.indexOf(regKind_(r[10])) < 0 || !PARTS_NEXT_RE.test(old)) return;
+    const nw = old.replace(PARTS_NEXT_RE, '').trim();
+    if (!nw || names.indexOf(nw) >= 0) return;
+    reg.getRange(REG_FIRST + i, 1).setValue(nw);
+    if (PARTS_NEXT_RE.test(String(r[13]).trim())) reg.getRange(REG_FIRST + i, colNum_(RC.bank)).setValue(String(r[13]).trim().replace(PARTS_NEXT_RE, '').trim());
+    names[i] = nw; map[old] = nw; out.push('«' + old + '» → «' + nw + '»');
+  });
+  if (!out.length || !j) return out;
+  const d = j.getRange(J_FIRST, colNum_(JC.note), J_LAST - J_FIRST + 1, 1).getValues();
+  d.forEach((x, i) => {
+    const s = String(x[0] || '');
+    Object.keys(map).forEach(old => {
+      [REG_TAG, DEBT_TAG].forEach(tag => {
+        const a = tag + old;
+        if (s.indexOf(a) === 0 && (s.length === a.length || s.charAt(a.length) === ':' || s.slice(a.length, a.length + 3) === ' · '))
+          j.getRange(J_FIRST + i, colNum_(JC.note)).setValue(tag + map[old] + s.slice(a.length));
+      });
+    });
+  });
+  return out;
 }
 
 /** Версія 16: формула «Списання» (T) рахує мінус у витратах як повернення; підказка про суму. Ваші рядки й інші колонки не змінюються. */

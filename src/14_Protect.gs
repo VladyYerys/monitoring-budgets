@@ -262,7 +262,7 @@ function wipeJournal_(journal, g) {
   journal.forEach(o => {
     if (o.blank || !wipeHit_(g, o.key)) return;
     out.rows.push(o.row);
-    if (o.bank && o.bank[0]) out.bank++; else if (isPlan_(o.e) || Number(o.m) === 1) out.plans++; else out.mine++;
+    if (o.bank && o.bank[0]) out.bank++; else if (isPlan_(o.e) || isDone_(o.e) || Number(o.m) === 1) out.plans++; else out.mine++;
     if (o.key && (!out.first || o.key < out.first)) out.first = o.key;
   });
   return out;

@@ -101,19 +101,22 @@ function mainPeriodRows_() {
   const AJ = J(JC.period), AK = J(JC.cross), last = DAYS_FIRST + DAYS_ROWS - 1;
   const Dy = c => "'" + DAYS_SHEET + "'!$" + c + '$' + DAYS_FIRST + ':$' + c + '$' + last, DA = Dy('A'), DN = Dy('N'), DJ = Dy('J');
   const fbEnd = k => 'DATE(YEAR(' + k + '),MONTH(' + k + '),MAX(1,MIN(N(' + SET_REF('bday') + '),DAY(EOMONTH(' + k + ',0)))))-1';
-  const payNext = x => 'IF(' + payF_('MINIFS', '>', x) + '>0,' + payF_('MINIFS', '>', x) + '-1,"")';
+  const payNext = x => 'IF(' + payF_('MINIFS', '>', x) + '>0,' + payF_('MINIFS', '>', x) + '-1,"")', on = 'N(' + SET_REF('bmin') + ')>0';
+  // версія 37: поточний період від зарплати, що справді прийшла; наступна зарплата: найближча після нього, і план теж (не прийшла сьогодні: період ще триває)
+  const nx = payF_('MINIFS', '>', 'IF(' + L('sal') + '=1,' + L('key') + ',TODAY()-1)');
   const at = c => 'INDEX(' + J(c) + ',MATCH(' + L('cross') + ',' + AK + ',0))', prevK = 'MAXIFS(' + AJ + ',' + AJ + ',"<"&' + L('key') + ')';
   const nxK = k => 'MINIFS(' + AJ + ',' + AJ + ',">"&' + k + ')';
   return [
-    [P.key, '=' + periodKeyF_('TODAY()', budgetMonthF_('TODAY()')), date, 'дата зарплати, з якої почався період (без зарплат на «Регулярних»: бюджетний місяць)'],
-    [P.sal, '=IF(AND(N(' + SET_REF('bmin') + ')>0,' + payF_('MAXIFS', '<=', 'TODAY()') + '>0),1,0)', '0', '1: період від зарплати, 0: бюджетний місяць'],
+    [P.key, '=' + periodKeyF_('TODAY()', budgetMonthF_('TODAY()'), PAY_ACTUAL), date, 'дата зарплати, з якої почався період (лише та, що справді прийшла; без зарплат на «Регулярних»: бюджетний місяць)'],
+    [P.sal, '=IF(AND(' + on + ',' + payF_('MAXIFS', '<=', 'TODAY()', PAY_ACTUAL) + '>0),1,0)', '0', '1: період від зарплати, 0: бюджетний місяць (чи зарплати ще не було)'],
     [P.start, '=IF(' + L('sal') + '=1,' + L('key') + ',"")', date, 'з якої зарплати'],
-    [P.end, '=IF(' + L('sal') + '=1,' + payNext('TODAY()') + ',' + fbEnd(L('key')) + ')', date, 'день перед наступною зарплатою (порожньо: її ще немає в планах)'],
+    [P.end, '=IF(' + on + ',IF(' + nx + '>0,MAX(TODAY(),' + nx + '-1),""),' + fbEnd(L('key')) + ')', date,
+      'день перед наступною зарплатою; вона за планом сьогодні чи раніше, але ще не прийшла: сьогодні (порожньо: її немає в планах)'],
     [P.days, '=IF(' + L('end') + '="",{{Днів до кінця місяця}},' + L('end') + '-TODAY()+1)', '0', 'разом із сьогоднішнім'],
     [P.tot, '=' + periodTotF_(L('key')), money, '«мої» після всіх планів цього періоду'],
     [P.prev, '=IF(' + prevK + '>0,' + periodTotF_(prevK) + ',"")', money, 'з яким мінусом чи плюсом закрито попередній період (мінус: з ліміту)'],
-    [P.nKey, '=IF(' + L('sal') + '=1,IF(' + L('end') + '="","",' + L('end') + '+1),EDATE(' + L('key') + ',1))', date, 'наступна зарплата'],
-    [P.nEnd, '=IF(' + L('nKey') + '="","",IF(' + L('sal') + '=1,' + payNext(L('nKey')) + ',' + fbEnd(L('nKey')) + '))', date, ''],
+    [P.nKey, '=IF(' + on + ',IF(' + nx + '>0,' + nx + ',""),EDATE(' + L('key') + ',1))', date, 'наступна зарплата (за планом чи вже з банку)'],
+    [P.nEnd, '=IF(' + L('nKey') + '="","",IF(' + on + ',' + payNext(L('nKey')) + ',' + fbEnd(L('nKey')) + '))', date, ''],
     [P.nTot, '=IF(' + L('nKey') + '="","",' + periodTotF_(L('nKey')) + ')', money, '«мої» наступного періоду після всіх його планів'],
     [P.fNext, '=IF(AND(' + L('end') + '<>"",N(' + L('end') + ')<=TODAY(),' + L('nKey') + '<>""),1,0)', '0', 'поточний період закінчується сьогодні: шапка показує наступний'],
     [P.fEnd, '=IF(' + L('fNext') + '=1,' + L('nEnd') + ',' + L('end') + ')', date, ''],
@@ -124,7 +127,7 @@ function mainPeriodRows_() {
     [P.crossWhat, '=IF(' + L('cross') + '="","",' + at(JC.cat) + '&"")', '', ''],
     [P.crossSum, '=IF(' + L('cross') + '="","",N(' + at(JC.sum) + '))', money, ''],
     [P.crossKey, '=IF(' + L('cross') + '="","",' + at(JC.period) + ')', date, ''],
-    [P.crossEnd, '=IF(' + L('cross') + '="","",IF(' + L('sal') + '=1,IF(' + nxK(L('crossKey')) + '>0,' + nxK(L('crossKey')) + '-1,""),' + fbEnd(L('crossKey')) + '))', date,
+    [P.crossEnd, '=IF(' + L('cross') + '="","",IF(' + on + ',IF(' + nxK(L('crossKey')) + '>0,' + nxK(L('crossKey')) + '-1,""),' + fbEnd(L('crossKey')) + '))', date,
       'кінець того періоду'],
     [P.crossTot, '=IF(' + L('cross') + '="","",' + periodTotF_(L('crossKey')) + ')', money, '«мої» на кінець того періоду (мінус: з ліміту)'],
     [P.gapFrom, '=IF(MINIFS(' + DA + ',' + DN + ',"<0",' + DA + ',">="&TODAY())>0,MINIFS(' + DA + ',' + DN + ',"<0",' + DA + ',">="&TODAY()),"")', date,

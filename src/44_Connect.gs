@@ -283,7 +283,7 @@ function cnRegSuggest(deep) {
   const ss = cnSs_(), today = todayKey_(ss), from = addDays_(today, -CN_SCAN_DAYS), seen = {};
   const ops = [];
   readJournal_(ss).forEach(o => {
-    if (o.blank || !o.key || o.key < from || o.key > today || isPlan_(o.e) || !(Number(o.b) > 0) || o.kind === K_FOP) return;
+    if (o.blank || !o.key || o.key < from || o.key > today || isPlan_(o.e) || isDone_(o.e) || !(Number(o.b) > 0) || o.kind === K_FOP) return;
     if (o.bank && o.bank[0]) seen[String(o.bank[0]).replace(/#fee$/, '')] = 1;
     ops.push({ key: o.key, amt: (TYPES_IN.indexOf(o.i) >= 0 ? 1 : -1) * Number(o.b), desc: String((o.bank && o.bank[1]) || o.d || ''), cat: o.c });
   });
