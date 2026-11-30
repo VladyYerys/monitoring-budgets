@@ -212,7 +212,7 @@ function findConfirmedPlan_(journal, claimed, amt, key, types) {
     const b = Number(r.b) || 0, diff = Math.abs(b - Math.abs(amt));
     if (b <= 0 || diff > b * PLAN_TOL + 0.005) return;
     const dd = dayDiff_(key, r.key), from = planEarly_(r.key, r.ajKey);
-    if (Math.abs(dd) > PLAN_DAYS && !(dd < 0 && key >= from && dd >= -45)) return;
+    if (Math.abs(dd) > PLAN_DAYS && !(amt < 0 && dd < 0 && key >= from && dd >= -45)) return;   // надходження: лише ±5 днів
     const sc = diff / b + Math.abs(dd) / 100;
     if (!best || sc < best.sc) best = { r: r, sc: sc };
   });
@@ -415,7 +415,7 @@ function pickPlan_(journal, claimed, op, regs, types, left) {
     if (plan <= 0) return;
     const name = planRuleOf_(d), rule = name && regs ? regs[name] || null : null;
     const dd = dayDiff_(op.key, r.key), near = Math.abs(dd) <= PLAN_DAYS;
-    const early = !near && dd < 0 && dd >= -45 && op.key >= planEarly_(r.key, r.ajKey), late = !near && dd > 0 && dd <= PLAN_LATE;
+    const early = !inc && !near && dd < 0 && dd >= -45 && op.key >= planEarly_(r.key, r.ajKey), late = !near && dd > 0 && dd <= PLAN_LATE;   // надходження раніше не шукаємо
     const pay = !!(rule && rule.bank && (payeeSame_(rule.bank, op.who) || payeeSame_(rule.bank, op.desc)));
     const other = !!(rule && rule.bank && !pay && opPayee);
     const diff = Math.abs(plan - abs) / plan;

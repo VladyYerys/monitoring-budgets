@@ -139,7 +139,7 @@ function journalFormulas_() {
   const nextK = 'MINIFS(' + R('AJ') + ',' + R('AJ') + ',">"&AJ{r})', prevK = 'MAXIFS(' + R('AJ') + ',' + R('AJ') + ',"<"&AJ{r})';
   const tot = k => 'SUMIFS(' + R('S') + ',' + R('AJ') + ',' + k + ')-SUMIFS(' + R('T') + ',' + R('AJ') + ',' + k + ')+SUMIFS(' + R('AI') + ',' + R('AJ') + ',' + k + ')';
   const open = 'AND(' + min + '>0,AJ{r}=A{r},R{r}="' + MINE_IN + '",N(B{r})>=' + min + ',AG{r}<>"' + K_FOP + '",OR(' + SET_REF('bcat') + '="",C{r}=' + SET_REF('bcat') + '))';
-  const openText = '"' + K_NEW + ' новий період"&IF(' + nextK + '>0," до "&TEXT(' + nextK + '-1,"dd.mm"),"")&IF(' + prevK + '>0," · попередній "&TEXT(' + tot(prevK) +
+  const openText = '"' + K_NEW + ' новий період"&IF(' + nextK + '>0," до "&TEXT(' + nextK + '-1,"dd.mm"),"")&IF(AND(' + prevK + '>0,' + tot(prevK) + '<>0)," · попередній "&TEXT(' + tot(prevK) +
     ',"+#,##0;""−""#,##0")&IF(' + tot(prevK) + '<0,' + over + ',""),"")';
   const lastDay = 'COUNTIFS($A{r}:$A$' + J_LAST + ',A{r},$M{r}:$M$' + J_LAST + ',1)=1';
   const dayTxt = 'IFERROR(INDEX(' + D('P') + ',MATCH(A{r},' + D('A') + ',0))&"","")';
@@ -158,7 +158,7 @@ function journalFormulas_() {
       R('AJ') + ',AJ{r},' + R('A') + ',"<"&A{r})+SUMIFS($AI$' + J_FIRST + ':$AI{r},$AJ$' + J_FIRST + ':$AJ{r},AJ{r},$A$' + J_FIRST + ':$A{r},A{r})),' +
       'IF(U{r}<>"",U{r},IF(AND(Q{r}<>"",N(Q{r})<' + start + '),"' + J_BEFORE + '","")))))',
     // ⛔ касовий розрив (картка з лімітом на кінець дня за прогнозом «Днів» нижче нуля), ⚠ нижче межі B8, ▲ понад «мої»; частини через « · »
-    K: '=IF(M{r}=' + J_DONE_M + ',"",TEXTJOIN(" · ",TRUE,' + main + ',' + end + ',' + adv + ',' + hint + '))',
+    K: '=IF(OR(M{r}=' + J_DONE_M + ',J{r}="' + J_BEFORE + '"),"",TEXTJOIN(" · ",TRUE,' + main + ',' + end + ',' + adv + ',' + hint + '))',
     // план: як змінить «мої» (+ надходження, - відкладення й витрати з моїх); факти: 0
     AI: '=IF(N(M{r})<>1,0,IF(R{r}="' + MINE_IN + '",N{r},IF(R{r}="' + MINE_SET_ASIDE + '",-N{r},IF(OR(I{r}="",' + inList('I{r}', TYPES_IN.concat([T_RESERVE])) +
       ',AG{r}="' + K_FOP + '"),0,-N{r}))))',

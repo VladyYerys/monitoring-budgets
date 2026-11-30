@@ -26,9 +26,10 @@ t('new table: three header rows A…J with labels and formulas from «Голов
     assert.ok(j.merges.indexOf('D' + k + ':E' + k) >= 0);
   });
   assert.ok(/" · \+"&TEXT/.test(F(env, 'F1')) && /швидше норми/.test(F(env, 'F1')));
-  // версія 34: період «моїх» (до наступної зарплати), не наступний місяць
-  assert.ok(/MATCH\("Фокус-період: до"/.test(F(env, 'G1')) && /": вільно ≈ "/.test(F(env, 'G1')) && /": бракує"/.test(F(env, 'G1')), F(env, 'G1'));
-  assert.ok(/MATCH\("Фокус-період: на кінець за планом"/.test(F(env, 'H1')) && /Фокус-період: вільно на день/.test(F(env, 'G1')), 'вільно: «мої» періоду після планів');
+  // версія 41: весь бюджетний місяць «моїх» (хоч дві зарплати), назва місяця; період до зарплати лишається в K1
+  assert.ok(/CHOOSE\(MONTH\(N\(INDEX\('Головне'!\$B\$1:\$B\$120,MATCH\("Місяць «моїх»: ключ"/.test(F(env, 'G1')) && /"Грудень"\)/.test(F(env, 'G1')) &&
+    /": вільно ≈ "/.test(F(env, 'G1')) && /": бракує"/.test(F(env, 'G1')), F(env, 'G1'));
+  assert.ok(/MATCH\("Місяць «моїх»: на кінець за планом"/.test(F(env, 'H1')) && /Місяць «моїх»: вільно на день/.test(F(env, 'G1')), 'вільно: «мої» місяця після планів');
   assert.ok(/Вхід у ліміт: дата/.test(F(env, 'K1')) && /Розрив за планом: з/.test(F(env, 'K2')) && /Порада: що перенести/.test(F(env, 'K3')) && /Попередній період/.test(F(env, 'K3')));
   assert.ok(/'Дні'!\$M\$6/.test(F(env, 'H2')) && /на картці/.test(F(env, 'G2')) && /Найнижча точка за планом/.test(F(env, 'H3')) && /Мін\. на картці/.test(F(env, 'G3')));
   assert.ok(/Грейс: строк/.test(F(env, 'I1')) && /Грейс: внести до строку/.test(F(env, 'J1')) && /Грейс: комісія, якщо все переказами/.test(F(env, 'J2')));
@@ -118,7 +119,7 @@ t('next month «вільно» from «мої» (version 19): income into the bud
   c.schemaTick_(env.ss);
   assert.strictEqual(env.docProps.getProperty('schema_v'), String(c.schemaLast_()));
   assert.ok(/MINIFS/.test(days.getRange('B2').getFormula()) && d.getRange('V5').getFormula() !== '' && c.mainHasLabel_(env.ss, 'Наступний місяць: вільно'));
-  assert.ok(/Фокус-період: на кінець за планом"/.test(env.ss.getSheetByName('Журнал').getRange('H1').getFormula()));
+  assert.ok(/Місяць «моїх»: на кінець за планом"/.test(env.ss.getSheetByName('Журнал').getRange('H1').getFormula()));
   assert.strictEqual(K(c, 'STEPS').find(x => x.v === 19).done(env.ss), true);
 });
 

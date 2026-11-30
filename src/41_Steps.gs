@@ -101,12 +101,17 @@ const STEPS = [
   { v: 40, title: '🧭 Причина «з ліміту» ставиться сама: ваша звичка (тричі той самий магазин), кредит, здоров\'я, подарунки, відпочинок, ремонт, велика сума ' +
     '(від 15 % надходжень у «мої» чи суми з «Налаштувань», B38), «чорна діра»: імпульс; решта: «Не вистачило до зарплати». Вимкнути: «Налаштування», B37',
     auto: ss => stepReasons40_(ss), done: ss => !ss.getSheetByName(SETTINGS_SHEET) || String(ss.getSheetByName(SETTINGS_SHEET).getRange('A37').getValue()) === REASONS_AUTO_LABEL },
+  { v: 41, title: '📅 Шапка журналу (G1:H1): весь місяць «моїх» (хоч дві зарплати чи щотижня), а не до наступної зарплати; «Комісія за грейс» на «Регулярних» ' +
+    '(суму й строк ставить скрипт, щомісяця в останній день); «📏 План і факт» перед «🔔 Сповіщеннями»; «Прогноз» порожній у рядках до старту обліку',
+    auto: ss => stepMonthGrace41_(ss), done: ss => (!ss.getSheetByName(MAIN_SHEET) || mainHasLabel_(ss, MAIN_MON.tot)) &&
+      (!ss.getSheetByName(JOURNAL) || journalHas_(ss, JC.forecast, 'J{r}="' + J_BEFORE + '"')) &&
+      (!ss.getSheetByName(REG_SHEET) || PropertiesService.getDocumentProperties().getProperty('grace_rule') === '1') },
 ];
 /** Остання версія таблиці в цьому коді. */
 function schemaLast_() { return STEPS[STEPS.length - 1].v; }
 const SCHEMA_RETRY_MS = 6 * 3600 * 1000;
 /** Порядок вкладок: робочі зліва, службові (зазвичай сховані) справа. */
-const SHEET_ORDER = [JOURNAL, REG_SHEET, DASH_SHEET, MOB_SHEET, NOTIFY_SHEET, PF_SHEET, START_SHEET, MONTHS_SHEET, DAYS_SHEET, DICT_SHEET, SETTINGS_SHEET, FOP_SHEET,
+const SHEET_ORDER = [JOURNAL, REG_SHEET, DASH_SHEET, MOB_SHEET, PF_SHEET, NOTIFY_SHEET, START_SHEET, MONTHS_SHEET, DAYS_SHEET, DICT_SHEET, SETTINGS_SHEET, FOP_SHEET,
   MAIN_SHEET, RULES_SHEET, ACC_SHEET, CP_SHEET, BANK_SHEET, HISTORY_SHEET, H_CAT_SHEET, CHECK_SHEET, CH_SHEET, SHADOW_SHEET];
 
 function buildIfMissing_(ss, name, fn, out) { if (!ss.getSheetByName(name)) { fn(ss); out.push('«' + name + '» ✓'); } }
@@ -448,6 +453,32 @@ function stepPayActual37_(ss) {
   if (reg && regIsX_(reg) && regHeaderNew_(ss)) {
     regHeader_(ss);
     out.push('Шапка «' + REG_SHEET + '»: «Цей місяць · ще», «найближчий» і «30 днів» рахують лише платежі, без зарплати й інших надходжень.');
+  }
+  return out;
+}
+
+/** Версія 41: «Головне» (рядки місяця) і шапка журналу заново; рядок «Комісія за грейс» на «Регулярних»; плани одразу. */
+function stepMonthGrace41_(ss) {
+  const out = [], j = ss.getSheetByName(JOURNAL);
+  if (j) {                                                                // «Прогноз» (K): рядки до старту обліку без «▶ новий період»
+    const f = journalFormulas_()[JC.forecast], rows = [];
+    for (let r = J_FIRST; r <= J_LAST; r++) rows.push([rowF_(f, r)]);
+    setF_(j.getRange(J_FIRST, colNum_(JC.forecast), rows.length, 1), rows);
+  }
+  try { sheetsReorder_(ss); sheetsVisibility_(ss); } catch (e) { /* порядок вкладок не критичний */ }
+  if (ss.getSheetByName(MAIN_SHEET) && !mainHasLabel_(ss, MAIN_MON.tot)) {
+    buildMain_(ss);
+    out.push('Шапка журналу, G1:H1: «Грудень: бракує / вільно ≈ … ₴/день» за весь бюджетний місяць (усі зарплати місяця мінус усе витрачене й заплановане), ' +
+      'а не до наступної зарплати. Період до зарплати лишається в K1 і «Прогнозі».');
+  }
+  // нова порожня таблиця: рядка не додаємо (прикладів і так досить); таблиця вже з записами (оновлення): додаємо
+  const used = !!ss.getSheetByName(JOURNAL) && readJournal_(ss).some(o => !o.blank && !isPlan_(o.e));
+  const added = used && graceRuleAdd_(ss);
+  if (ss.getSheetByName(REG_SHEET)) PropertiesService.getDocumentProperties().setProperty('grace_rule', '1');   // видалите рядок: крок його не поверне
+  if (added) {
+    out.push('«' + REG_SHEET + '»: рядок «' + GRACE_RULE + '»: комісія, якщо борг на грейсі закривати переказами з ліміту (шапка, J2), на строк грейсу, щомісяця. ' +
+      'Суму й «З» ставить скрипт; не потрібна: «ні».');
+    try { regPlansSync_(ss); } catch (e) { /* плани поставить розклад */ }
   }
   return out;
 }

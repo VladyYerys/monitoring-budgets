@@ -674,7 +674,7 @@ function regWanted_(rules, rows, today, horizon, types) {
       const plan = rows.find(o => isPlan_(o.e) && o.d === key && o.key);              // план уже стоїть (дату могли перенести)
       const near = x => Math.abs(dayDiff_(x, date)) <= REG_CLOSE_DAYS || (!!plan && Math.abs(dayDiff_(x, plan.key)) <= REG_CLOSE_DAYS);
       const end = plan ? plan.key : date, from = planEarly_(end, plan ? plan.ajKey : '');
-      const early = x => x >= from && x < end && dayDiff_(x, end) >= -45;            // А (версія 39): раніше, у місяці плану чи від зарплати
+      const early = x => !inc && x >= from && x < end && dayDiff_(x, end) >= -45;    // А (версія 39): раніше, у місяці плану чи від зарплати; надходження лише ±5 днів
       const hasName = o => rule.name.length >= 3 && String(o.d).toLowerCase().indexOf(rule.name.toLowerCase()) >= 0;   // назва правила в коментарі
       const nearOther = o => rules.some(x => x !== rule && x.on && !x.budget && x.cat === rule.cat && (() => {   // це ±5 днів платіж іншого правила тієї ж категорії
         const d2 = regDate_(x, o.key.slice(0, 7), today);
@@ -687,7 +687,7 @@ function regWanted_(rules, rows, today, horizon, types) {
       let byCat = false;
       if (!hit) {
         hit = facts.find(o => !claimed[o.row] && o.c === rule.cat && !regTaggedOther_(o.d, rule.name) && !anyPart(o) && (
-          (near(o.key) && (amtOk(o) || (o.d && o.d.indexOf(rule.name) >= 0) || inc)) || (early(o.key) && amtOk(o) && !nearOther(o)) || (early(o.key) && hasName(o)) ||
+          (near(o.key) && (amtOk(o) || (o.d && o.d.indexOf(rule.name) >= 0) || (inc && !nearOther(o)))) || (early(o.key) && amtOk(o) && !nearOther(o)) || (early(o.key) && hasName(o)) ||
           ((near(o.key) || early(o.key)) && payee(o) && Number(o.b) >= rule.amt * (1 - REG_TOL) - 0.005)));
         byCat = !!hit;
       }
@@ -719,7 +719,7 @@ function regWanted_(rules, rows, today, horizon, types) {
   });
   rows.filter(o => isPlan_(o.e) && o.d.indexOf(REG_TAG) === 0 && o.key < today && paid.indexOf(o.d) < 0).forEach(o => {
     const r = rules.find(x => o.d.indexOf(REG_TAG + x.name + ':') === 0);
-    if (!r || !r.on || r.budget || (r.debt && (!!r.closed || state[r.i].left === 0))) { paid.push(o.d); return; }   // правило видалено, вимкнено, борг закрито: старий план теж геть
+    if (!r || !r.on || r.budget || (r.debt && (!!r.closed || state[r.i].left === 0)) || (!r.debt && r.from && o.key < r.from)) { paid.push(o.d); return; }   // правило видалено, вимкнено, борг закрито, план раніше за «З»: старий план теж геть
     if (!state[r.i].over || o.key < state[r.i].over) state[r.i].over = o.key;
   });
   return { want: want, paid: paid, state: state, done: done };
@@ -743,6 +743,7 @@ function regStateText_(rule, s, today, horizon, rows) {
 /** Рядок з назвою, але без категорії чи суми: підказка в «Стані». */
 function regBadText_(r) {
   if (!String(r[0]).trim()) return '';
+  if (String(r[0]).trim() === GRACE_RULE && !(Number(r[2]) > 0)) return '✓ боргу на грейсі немає: комісії не буде (суму ставить скрипт)';
   if (!(Number(r[2]) > 0)) return '⚠️ впишіть суму (C)';
   if (!String(r[1]).trim()) return '⚠️ оберіть категорію (B)';
   return '';
@@ -807,6 +808,7 @@ function regPlansSync_(ss) {
   if (!ss.getSheetByName(JOURNAL) || !sh) return st;
   const x30 = regIsX_(sh);
   try { regOrder_(ss); regDefaults_(ss); regColors_(ss); } catch (e) { /* порядок і кольори наведе наступне оновлення */ }
+  try { graceRuleSync_(ss); } catch (e) { /* комісія за грейс: наступного разу */ }
   const today = todayKey_(ss), rows = readJournal_(ss), rules = regList_(ss);
   const horizon = lastDayOf_(addDays_(lastDayOf_(today.slice(0, 7)), 1).slice(0, 7));
   try { regBdaySync_(ss, rules); } catch (e) { /* день зарплати: наступного разу */ }
@@ -894,7 +896,7 @@ function planHints_(rules, rows, today, types) {
     if (!isPlan_(p.e) || p.d.indexOf(REG_TAG) !== 0 || !p.key || p.key < addDays_(today, -31) || (p.bank && p.bank[0])) return;
     const rule = by[planRuleOf_(p.d)], plan = Number(p.b) || 0;
     if (!rule || plan <= 0) return;
-    const inc = (types || {})[p.c] === T_IN, e0 = planEarly_(p.key, p.ajKey);
+    const inc = (types || {})[p.c] === T_IN, e0 = inc ? p.key : planEarly_(p.key, p.ajKey);     // надходження: лише ±5 днів
     const from = e0 < addDays_(p.key, -PLAN_DAYS) ? e0 : addDays_(p.key, -PLAN_DAYS), to = addDays_(p.key, PLAN_DAYS);
     let best = null;
     cands.forEach(o => {
@@ -924,6 +926,40 @@ function planHintsSync_(ss, rules, rows, today, types) {
     sh.getRange(o.row, z).setValue(w); n++;
   });
   return n;
+}
+
+/*
+ * «Комісія за грейс» (версія 41, модуль «💳 Кредитний ліміт і грейс»): рядок «Регулярних», суму (C) і «З» (F) якого ставить скрипт:
+ * C = «Грейс: комісія, якщо все переказами» (шапка журналу, J2), F = строк грейсу. Щомісяця, день 31 (останній день місяця), «Комісії й відсотки
+ * банку». Боргу на грейсі немає: сума 0, планів немає. Не потрібна: «ні» (чи видаліть рядок: сам більше не з'явиться).
+ */
+const GRACE_RULE = 'Комісія за грейс', GRACE_NOTE = '💳 Суму й «З» ставить скрипт: комісія, якщо весь борг на грейсі закривати переказами з ліміту ' +
+  '(шапка журналу, J2), на строк грейсу. Не потрібна: «ні».';
+function graceRuleSync_(ss) {
+  const sh = ss.getSheetByName(REG_SHEET);
+  if (!sh || !regIsX_(sh) || !modOn_('credit') || !ss.getSheetByName(MAIN_SHEET)) return false;
+  const n = REG_LAST - REG_FIRST + 1, names = sh.getRange(REG_FIRST, 1, n, 1).getValues().map(r => String(r[0]).trim()), i = names.indexOf(GRACE_RULE);
+  if (i < 0) return false;
+  const m = mainByLabel_(ss), fee = Math.max(0, Math.round(Number(m(MAIN_GRACE[10])) || 0)), due = m(MAIN_GRACE[5]), tz = ss.getSpreadsheetTimeZone();
+  const cur = sh.getRange(REG_FIRST + i, 3, 1, 4).getValues()[0], dueKey = dateKey_(due, tz), curKey = dateKey_(cur[3], tz);
+  let ch = false;
+  if (Math.abs((Number(cur[0]) || 0) - fee) >= 1) { sh.getRange(REG_FIRST + i, 3).setValue(fee); ch = true; }
+  if (/^\d{4}-\d\d-\d\d$/.test(dueKey) && dueKey !== curKey) { sh.getRange(REG_FIRST + i, 6).setValue(Utilities.parseDate(dueKey, tz, 'yyyy-MM-dd')); ch = true; }
+  return ch;
+}
+
+/** Крок 41: рядок «Комісія за грейс» на «Регулярних», якщо його ще немає (модуль «💳 Кредитний ліміт» увімкнено: «так»). → чи додано */
+function graceRuleAdd_(ss) {
+  const sh = ss.getSheetByName(REG_SHEET);
+  if (!sh || !regIsX_(sh)) return false;
+  const n = REG_LAST - REG_FIRST + 1, v = sh.getRange(REG_FIRST, 1, n, REG_IN_N).getValues();
+  if (v.some(r => String(r[0]).trim() === GRACE_RULE)) return false;
+  const i = v.findIndex(r => !r.some(x => x !== '' && x !== null));
+  if (i < 0) return false;
+  sh.getRange(REG_FIRST + i, 1, 1, REG_IN_N).setValues([[GRACE_RULE, CAT_FEE, 0, 31, REG_PER[0], '', '', '', modOn_('credit') ? MOD_YES : MOD_NO, '', RK.pay, '', '', '', '', '']]);
+  sh.getRange(REG_FIRST + i, 1).setNote(GRACE_NOTE);
+  graceRuleSync_(ss);
+  return true;
 }
 
 /** Меню: оновити плани зараз. */

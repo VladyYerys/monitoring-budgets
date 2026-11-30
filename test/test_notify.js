@@ -52,7 +52,7 @@ t('sheet: on view after «charts_mob», every notification a row (when, what for
   c.buildNotify_(env.ss);
   assert.strictEqual(sh(env).getRange(rowOf(env, 'week'), 4).getValue(), 'ні');
   assert.strictEqual(sh(env).getRange(rowOf(env, 'morning'), 5).getValue(), 'лише якщо є тривоги');
-  assert.ok(env.ss.getSheets().map(x => x.getName()).join('|').indexOf('charts_mob|🔔 Сповіщення') >= 0, 'одразу після charts_mob');
+  assert.ok(env.ss.getSheets().map(x => x.getName()).join('|').indexOf('charts_mob|📏 План і факт|🔔 Сповіщення') >= 0, 'після charts_mob і «📏 План і факт»');
 });
 
 t('pure ntSkipWhy_: off, morning only with alerts or yesterday operations, import only with new operations, import failure only the final one, week only with operations, update only on error', () => {

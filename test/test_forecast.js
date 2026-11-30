@@ -176,7 +176,7 @@ t('журнал і «Дні»: період AJ від зарплати (сума
   assert.ok(/'Журнал'!\$M\$5:\$M\$3004,IF\(M5=1,"<>9","<>1"\)\)/.test(aj), aj);
   assert.ok(/SUMIFS\(\$S\$5:\$S\$3004,\$AJ\$5:\$AJ\$3004,AJ5,\$A\$5:\$A\$3004,"<"&A5\)/.test(u) && !/\$Q\$5:\$Q\$3004,Q5/.test(u), u);
   assert.ok(/^=IF\(ISNUMBER\(J5\),IF\(AND\(J5<0,J5-IF\(M5=1,N\(AI5\),N\(S5\)-N\(T5\)\)>=0\),A5,""\),""\)$/.test(ak), ak);
-  assert.ok(/^=IF\(M5=3,"",TEXTJOIN\(" · ",TRUE,/.test(k) && /"▶ новий період"/.test(k) && /" · попередній "/.test(k) && /"кінець періоду "/.test(k), k);
+  assert.ok(/^=IF\(OR\(M5=3,J5="до старту"\),"",TEXTJOIN\(" · ",TRUE,/.test(k) && /"▶ новий період"/.test(k) && /" · попередній "/.test(k) && /"кінець періоду "/.test(k), k);
   assert.ok(/COUNTIFS\(\$A5:\$A\$3004,A5,\$M5:\$M\$3004,1\)=1/.test(k), 'останній план дня');
   assert.ok(/TEXT\(J5,"\+#,##0;""−""#,##0"\)/.test(k), 'знак у «кінець періоду»');
   assert.strictEqual(days.getRange(5, 14).getValue(), 'Доступно з лімітом за планом'); assert.strictEqual(days.getRange(5, 16).getValue(), 'Прогноз дня (для журналу)');
