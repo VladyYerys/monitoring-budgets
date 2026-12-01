@@ -92,7 +92,8 @@ t('уже в журналі червоними (до версії 0.5.18): кр�
   assert.strictEqual(K(c, 'STEPS').find(x => x.v === 42).done(env.ss), false);
   assert.strictEqual(c.schemaTick_(env.ss), true);
   assert.strictEqual(K(c, 'STEPS').find(x => x.v === 42).done(env.ss), true);
-  assert.ok(/C5="Переказ між своїми рахунками",Y5<>""\),IF\(OR\(AG5=.*N\(AA5\)/.test(j.getRange(5, 12).getFormula()), j.getRange(5, 12).getFormula());
+  assert.ok(/C5="Переказ між своїми рахунками",Y5<>""\),.*\),IF\(OR\(AG5=.*N\(AA5\)/.test(j.getRange(5, 12).getFormula()), j.getRange(5, 12).getFormula());   // з 0.5.19 (крок 44) і решта рядків з банку
+  assert.strictEqual(j.getRange(5, 12).getFormula(), c.rowF_(K(c, 'journalFormulas_()').L, 5));
   ['g1', 'g2'].forEach(x => { const o = by(x + today); assert.strictEqual(JSON.stringify([o.c, o.e, o.d.indexOf(MARK) > 0]), JSON.stringify([OWN, '✅ факт', true])); });
   const fee = by('g1' + today + '#fee');
   assert.ok(fee.d.indexOf(MARK) > 0 && fee.d.indexOf('[Регулярний]') !== 0, 'план за 61 день: не цього перекидання');

@@ -45,8 +45,13 @@ const CAT_PARTS = 'Кредит / розстрочка';
 /** Категорія за видом, якщо B порожня (скрипт її і впише). */
 const REG_KIND_CAT = { [RK.parts]: CAT_PARTS, [RK.inst]: CAT_PARTS, [RK.credit]: CAT_PARTS, [RK.owe]: 'Повернення боргу', [RK.lent]: 'Мені повернули борг' };
 const REG_X_COLS = ['Вид', 'Сума всього, ₴ (борг, покупка)', 'Комісія за платіж, ₴', 'Назва в банку (магазин чи отримувач)', 'Входить у ліміт', 'Закрито (дата)',
-  'Сплачено, ₴ (пише скрипт)', 'Лишилось, ₴', 'Платежів лишилось', 'Графік', 'Прогрес'];
+  'Сплачено, ₴ (пише скрипт)', 'Лишилось, ₴ (можна вписати з банку)', 'Платежів лишилось', 'Графік', 'Прогрес'];
 const RC = { kind: 'K', total: 'L', fee: 'M', bank: 'N', lim: 'O', closed: 'P', paid: 'Q', left: 'R', count: 'S', sched: 'T', prog: 'U' };
+const REG_TOTAL_NOTE = 'Для частинами, розстрочки, кредиту, позики: скільки всього треба сплатити (без комісії). Плани йдуть, поки не сплачено все; ' +
+  'останній платіж: залишок. Почали облік посеред розстрочки: впишіть залишок з банку в R «Лишилось» (звірка) або «З» (F): дата наступного платежу, тут: скільки ще лишилось.';
+const REG_LEFT_NOTE = 'Лишилось (пише скрипт): сума всього мінус сплачене. Не сходиться з банком? Впишіть сюди «Залишилось сплатити» з застосунку банку: це звірка ' +
+  '(🏦 у «Стані» й примітці клітинки). Далі скрипт віднімає лише нові платежі цього боргу; ваш «☑ план виконано» після звірки лише закриває місяць. ' +
+  '«Сплачено» = сума всього мінус лишилось. Стерли клітинку: знову розрахунок з журналу. Перейменували рядок: звірку вписати ще раз.';
 const REG_IN_N = 16, REG_N = REG_COLS.length + REG_X_COLS.length;   // ваші колонки A…P (J пише скрипт); усі A…U
 /** Таблиця лімітів праворуч (W…AC, рядки 5…14): рядки 5–6 Mono, 7 «Усі мої борги», 8…14 ваші. */
 const RL = { name: 'W', max: 'X', avail: 'Y', used: 'Z', free: 'AA', state: 'AB', ok: 'AC' };
@@ -165,8 +170,7 @@ function regColumns_(ss, sh) {
   [[RC.kind, 'Вид: «' + RK.pay + '» (порожньо: так само), «' + RK.parts + '» (покупка частинами: комісія 0, пише скрипт), «' + RK.inst +
     '» (комісію за платіж пишете ви в M), «' + RK.credit + '», «' + RK.owe + '», «' + RK.lent + '» (надходження), «' + RK.budget +
     '» (сума C на місяць для категорії B: іде в «' + DICT_SHEET + '», F; планів у журналі не ставить, шапка показує цей тиждень).'],
-   [RC.total, 'Для частинами, розстрочки, кредиту, позики: скільки всього треба сплатити (без комісії). Плани йдуть, поки не сплачено все; ' +
-    'останній платіж: залишок. Почали облік посеред розстрочки: «З» (F): дата наступного платежу, тут: скільки ще лишилось.'],
+   [RC.total, REG_TOTAL_NOTE],
    [RC.fee, 'Комісія чи відсотки за кожен платіж, ₴ (розстрочка, кредит: з застосунку банку). План = сума (C) + комісія. Частинами: 0 (пише скрипт).'],
    [RC.bank, 'Магазин з опису Mono («Платіж TECHNOMIX - monomarket» → TECHNOMIX): за ним імпорт з банку знаходить рядок. ' +
     'Нова покупка частинами з Mono додає рядок сама з першого платежу.'],
@@ -174,7 +178,8 @@ function regColumns_(ss, sh) {
     '«' + REG_LIM_ALL + '» рахує всі борги сам. Інше слово (наприклад «ні»): нікуди.'],
    [RC.closed, 'Дата повного погашення: далі планів немає. Пише імпорт з «Повне погашення …» або ви.'],
    [RC.paid, 'Пише скрипт: сплачено (факти журналу з коментарем «' + REG_TAG + 'Назва: мм.рррр» або тієї ж категорії ±5 днів і ±25 % суми), ' +
-    'лишилось (сума всього мінус сплачене без комісій), платежів лишилось, графік до останнього платежу, прогрес.']]
+    'лишилось (сума всього мінус сплачене без комісій), платежів лишилось, графік до останнього платежу, прогрес.'],
+   [RC.left, REG_LEFT_NOTE]]
     .forEach(x => sh.getRange(REG_HEAD, colNum_(x[0])).setNote(x[1]));
   [[RC.kind, 130], [RC.total, 110], [RC.fee, 90], [RC.bank, 130], [RC.lim, 150], [RC.closed, 95], [RC.paid, 90], [RC.left, 90], [RC.count, 80], [RC.sched, 240], [RC.prog, 150]]
     .forEach(x => { try { sh.setColumnWidth(colNum_(x[0]), x[1]); } catch (e) { /* ширина не критична */ } });
@@ -581,15 +586,16 @@ function regOwn_(ss) { return regList_(ss).filter(r => r.on || !r.ex); }
 /** Чиста функція: вид з клітинки (порожньо й невідоме: платіж). */
 function regKind_(v) { const k = String(v || '').trim(); return REG_KINDS.indexOf(k) >= 0 ? k : RK.pay; }
 
-/** Правила з аркуша: [{ i, name, cat, amt, day, per, from, to, who, on, ex, hint, kind, total, fee, bank, lim, closed, debt, budget, flexSet }]. */
+/** Правила з аркуша: [{ i, name, cat, amt, day, per, from, to, who, on, ex, hint, kind, total, fee, bank, lim, closed, debt, budget, flexSet, bankLeft }]. */
 function regList_(ss) {
   const sh = ss.getSheetByName(REG_SHEET), tz = ss.getSpreadsheetTimeZone();
   if (!sh) return [];
   const x30 = regIsX_(sh), n = REG_LAST - REG_FIRST + 1;
   const notes = sh.getRange(REG_FIRST, 1, n, 1).getNotes();
   const flex = regHasFlex_(sh) ? sh.getRange(REG_FIRST, colNum_(REG_FLEX.col), n, 1).getValues() : [];
+  const banks = x30 ? regBankAll_() : {};                              // версія 0.5.19: звірки з банком (37_Debts.gs)
   return sh.getRange(REG_FIRST, 1, n, x30 ? REG_IN_N : 9).getValues().map((r, i) => {
-    const kind = x30 ? regKind_(r[10]) : RK.pay, debt = REG_DEBT_KINDS.indexOf(kind) >= 0;
+    const kind = x30 ? regKind_(r[10]) : RK.pay, debt = REG_DEBT_KINDS.indexOf(kind) >= 0, bk = debt ? banks[String(r[0]).trim()] : null;
     return {
       i: i, name: String(r[0]).trim(), cat: String(r[1]).trim() || REG_KIND_CAT[kind] || '', amt: Number(r[2]) || 0,
       day: Math.max(1, Math.min(31, Math.round(Number(r[3]) || 1))),
@@ -602,6 +608,8 @@ function regList_(ss) {
       bank: x30 ? String(r[13] || '').trim() : '', lim: x30 ? String(r[14] || '').trim() : '',
       closed: x30 && r[15] !== '' && r[15] !== null && r[15] !== undefined ? (dateKey_(r[15], tz) || String(r[15]).trim()) : '',
       flexSet: flex[i] ? String(flex[i][0] || '').trim() : '',
+      bankLeft: bk && typeof bk.v === 'number' && Number(bk.at) > 0 ?
+        { v: bk.v, at: Number(bk.at), was: typeof bk.was === 'number' ? bk.was : null, day: Utilities.formatDate(new Date(Number(bk.at)), tz, 'yyyy-MM-dd') } : null,
     };
   }).filter(x => x.name && x.cat && x.amt > 0);
 }
@@ -738,7 +746,8 @@ function regStateText_(rule, s, today, horizon, rows) {
   const next = s.next ? 'наступний ' + dm(s.next) + (rule.debt && s.nextAmt ? ' · ' + money0_(s.nextAmt) : '') : '';
   return (s.over ? '⚠️ прострочено ' + dm(s.over) + '; ' : '') + (s.paidYm === today.slice(0, 7) ? '✓ цього місяця сплачено' + (next ? '; ' : '') : '') +
     (next || (s.paidYm === today.slice(0, 7) ? '' : 'планів до ' + dm(horizon) + ' немає')) +
-    (rule.debt ? (s.left === null || s.left === undefined ? ' · ⚠️ впишіть «Суму всього» (L)' : ' · лишилось ' + money0_(s.left)) : '');
+    (rule.debt ? (s.left === null || s.left === undefined ? ' · ⚠️ впишіть «Суму всього» (L)' : ' · лишилось ' + money0_(s.left) +
+      (s.bank && s.bank.day ? ' (🏦 звірено ' + dm(s.bank.day) + ')' : '')) : '');
 }
 
 /** Рядок з назвою, але без категорії чи суми: підказка в «Стані». */
@@ -827,6 +836,7 @@ function regPlansSync_(ss) {
   sh.getRange(REG_FIRST, 10, n, 1).setValues(col);
   if (x30) {
     sh.getRange(REG_FIRST, colNum_(RC.paid), n, 5).setValues(ext);
+    try { regBankNotes_(sh, rules, w.state, ss.getSpreadsheetTimeZone()); regBankClean_(sh); } catch (e) { /* примітки звірки: наступного разу */ }
     rules.forEach(x => {                                                // Б: отримувач з факту, що закрив план за категорією, у «Назву в банку»
       const s = w.state[x.i];
       if (s && s.learn && !x.bank && !x.debt) sh.getRange(REG_FIRST + x.i, colNum_(RC.bank)).setValue(s.learn);

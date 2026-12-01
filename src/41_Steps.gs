@@ -109,6 +109,12 @@ const STEPS = [
   { v: 42, title: '💳 Перекидання для грейсу: переказ з ліміту на свою картку (з комісією) і назад на ту саму картку тепер «між своїми», а не червоні «уточніть»; ' +
     'комісія закриває план «Комісія за грейс». Перекази між своїми з банку йдуть у залишок картки (L): грейс бачить погашення, «Дні» точніші',
     auto: ss => stepGraceTrips42_(ss), done: ss => !ss.getSheetByName(JOURNAL) || graceReady_(ss) },
+  { v: 43, title: '🏦 «Регулярні», R «Лишилось»: не сходиться з банком (почали облік посеред розстрочки, платежі під іншою назвою)? Впишіть суму ' +
+    '«Залишилось сплатити» з застосунку банку: це звірка, далі скрипт віднімає лише нові платежі цього боргу',
+    auto: ss => stepBankLeft43_(ss), done: ss => regBankHeadOk_(ss) },
+  { v: 44, title: '💳 «На картці» як у банку: кожен рядок з банку йде в залишок картки сумою банку (банка «На %», тип «Резерв», один переказ на два плани); ' +
+    '↩ повернення «в обробці», які імпорт історії пропустив, дописано; «Місяці»: «На картці на кінець місяця» до першої контрольної точки назад від неї',
+    auto: ss => stepMoney44_(ss), done: ss => moneyOk44_(ss) },
 ];
 /** Остання версія таблиці в цьому коді. */
 function schemaLast_() { return STEPS[STEPS.length - 1].v; }
@@ -458,6 +464,72 @@ function stepPayActual37_(ss) {
     out.push('Шапка «' + REG_SHEET + '»: «Цей місяць · ще», «найближчий» і «30 днів» рахують лише платежі, без зарплати й інших надходжень.');
   }
   return out;
+}
+
+/** Версія 43: заголовок R «Лишилось» уже з підказкою про звірку з банком? (Немає «Регулярних» чи стара будова: нічого робити.) */
+function regBankHeadOk_(ss) {
+  const sh = ss.getSheetByName(REG_SHEET);
+  return !sh || !regIsX_(sh) || String(sh.getRange(REG_HEAD, colNum_(RC.left)).getValue()) === REG_X_COLS[7];
+}
+
+/** Версія 43: заголовок і примітка R «Лишилось» (звірка з банком, 37_Debts.gs), примітка L «Сума всього». */
+function stepBankLeft43_(ss) {
+  const sh = ss.getSheetByName(REG_SHEET), out = [];
+  if (!sh || !regIsX_(sh)) return out;
+  sh.getRange(REG_HEAD, colNum_(RC.left)).setValue(REG_X_COLS[7]).setNote(REG_LEFT_NOTE);
+  sh.getRange(REG_HEAD, colNum_(RC.total)).setNote(REG_TOTAL_NOTE);
+  out.push('«' + REG_SHEET + '», R «Лишилось»: не сходиться з банком, впишіть сюди суму «Залишилось сплатити» з застосунку банку (звірка). ' +
+    'Далі скрипт віднімає лише нові платежі; стерли клітинку: знову розрахунок з журналу.');
+  return out;
+}
+
+/** Позначка формули L версії 44: рядок з банку (є сума B, номер і сума банку) йде в залишок картки сумою банку. */
+const L_BANK_MARK = 'AND(B{r}<>"",Y{r}<>"",AA{r}<>"")';
+
+/** Версія 44: нова L, рядок картки на «Місяцях» нинішньою формулою, пропущені повернення вже шукали (позначка документа). */
+function moneyOk44_(ss) {
+  return (!ss.getSheetByName(JOURNAL) || journalHas_(ss, JC.signed, L_BANK_MARK)) && monthsCardOk_(ss) &&
+    PropertiesService.getDocumentProperties().getProperty('refund_fix') === '1';
+}
+
+/** Версія 44: L у всіх рядках журналу, «На картці на кінець місяця» на «Місяцях», пропущені повернення за журналом «Банк». */
+function stepMoney44_(ss) {
+  const out = [], j = ss.getSheetByName(JOURNAL), redo = [];
+  if (j && !journalHas_(ss, JC.signed, L_BANK_MARK)) {
+    const f = journalFormulas_()[JC.signed], rows = [];
+    for (let r = J_FIRST; r <= J_LAST; r++) rows.push([rowF_(f, r)]);
+    setF_(j.getRange(J_FIRST, colNum_(JC.signed), rows.length, 1), rows);
+    out.push('Журнал, L: рядок з банку тепер іде в залишок картки сумою банку, якого б типу не був. Раніше банка «На %» чи відкладення з типом ' +
+      '«Резерв» мали там нуль, а один переказ на два плани лише першу частину, тож «На картці» до наступної контрольної точки не сходилось з банком, ' +
+      'а «Перевірка» наступного дня показувала розбіжність.');
+  }
+  if (!monthsCardOk_(ss) && monthsCardFix_(ss)) {
+    out.push('«' + MONTHS_SHEET + '», «' + M_CARD_LABEL + '»: місяці до першої контрольної точки рахуються назад від неї, а не від нуля, ' +
+      'тож борг на кінець цих місяців тепер як у банку.');
+    const cp = ss.getSheetByName(CP_SHEET), tz = ss.getSpreadsheetTimeZone();
+    const first = cp ? cp.getRange(CP_FIRST, 1, CP_LAST - CP_FIRST + 1, 2).getValues().filter(r => r[0] !== '' && r[1] !== '' && r[1] !== null)
+      .map(r => dateKey_(r[0], tz).slice(0, 7)).filter(k => /^\d{4}-\d\d$/.test(k)).sort()[0] : '';
+    historyMonths_(ss).forEach(m => { if (first && m < first) redo.push(m); });
+  }
+  if (j) {
+    const rf = refundRepair_(ss);
+    if (rf.n) {
+      out.push('↩ Дописано повернень «Скасування … в обробці», які імпорт пропустив, бо покупка прийшла тим самим імпортом (імпорт історії): ' + rf.n +
+        ' на ' + money_(rf.sum) + '. Витрати їхніх категорій за ' + rf.months.map(ymName_).join(', ') + ' на стільки менші.');
+      const had = historyMonths_(ss);
+      rf.months.forEach(m => { if (had.indexOf(m) >= 0 && redo.indexOf(m) < 0) redo.push(m); });
+    }
+  }
+  if (redo.length) out.push('«' + HISTORY_SHEET + '» має старі цифри за ' + redo.sort().map(ymName_).join(', ') + ': перезапишіть ' + (redo.length > 1 ? 'їх' : 'його') +
+    ' з меню «📚 Записати місяць в «Історію»…».');
+  PropertiesService.getDocumentProperties().setProperty('refund_fix', '1');
+  return out;
+}
+
+/** Місяці, уже записані в «Історію місяців» ('рррр-мм'). */
+function historyMonths_(ss) {
+  const h = ss.getSheetByName(HISTORY_SHEET), last = h ? h.getLastRow() : 0;
+  return last >= H_FIRST ? h.getRange(H_FIRST, 1, last - H_FIRST + 1, 1).getValues().map(r => String(r[0]).trim()).filter(x => /^\d{4}-\d\d$/.test(x)) : [];
 }
 
 /** Версія 42: формула L (перекази між своїми з банку в залишку картки), перекидання для грейсу в журналі, рядок «Комісія за грейс», плани. */

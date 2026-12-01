@@ -18,6 +18,10 @@ function onEdit(e) {
   const sh = e.range.getSheet();
   if (sh.getName() === REG_SHEET) {                                  // «Регулярні»: плани оновить mbsTick (regIfDue_)
     const c0 = e.range.getColumn();
+    if (e.range.getLastRow() >= REG_FIRST && c0 === colNum_(RC.left) && e.range.getLastColumn() === c0) {   // версія 0.5.19: звірка з банком у «Лишилось»
+      try { regBankToast_(sh.getParent(), regBankEdit_(e)); } catch (x) { /* звірку можна вписати ще раз */ }
+      return;
+    }
     if (e.range.getLastRow() >= REG_FIRST && (c0 <= REG_IN_N || c0 === colNum_(REG_FLEX.col) || (c0 >= colNum_(RL.name) && c0 <= colNum_(RL.ok)))) {
       PropertiesService.getDocumentProperties().setProperty('reg_edit', String(Date.now()));
       try { regStyleRows_(sh.getParent(), e.range.getRow(), e.range.getLastRow()); } catch (x) { /* стиль поставить оновлення планів */ }   // «так»/«ні», категорія: колір одразу

@@ -168,3 +168,29 @@ function monthsSummaryRow_(label) {
   const rows = monthsSummaryRows_(), i = rows.findIndex(x => x[0] === label);
   return i < 0 ? 0 : M_CAT_LAST + 2 + i;
 }
+
+const M_CARD_LABEL = 'На картці на кінець місяця';
+/** Рядок «На картці на кінець місяця» на аркуші за підписом в A (у старій таблиці підсумки могли стояти інакше). Немає: 0. */
+function monthsCardRow_(sh) {
+  const first = M_CAT_LAST + 1, n = Math.min(sh.getMaxRows(), first + 120) - first + 1;
+  if (n < 1) return 0;
+  const i = sh.getRange(first, 1, n, 1).getValues().findIndex(x => String(x[0]).trim() === M_CARD_LABEL);
+  return i < 0 ? 0 : first + i;
+}
+
+/** Версія 0.5.19 (крок 44): «На картці на кінець місяця» нинішньою формулою (до першої контрольної точки: назад від неї, а не від нуля)? */
+function monthsCardOk_(ss) {
+  const sh = ss.getSheetByName(MONTHS_SHEET), r = sh ? monthsCardRow_(sh) : 0;
+  return !r || String(sh.getRange(r, mCols_(1).fact).getFormula()).indexOf('MINIFS(') >= 0;
+}
+
+/** Версія 0.5.19 (крок 44): переписує колонки «Факт» рядка «На картці на кінець місяця» (решта аркуша без змін). → чи був рядок */
+function monthsCardFix_(ss) {
+  const sh = ss.getSheetByName(MONTHS_SHEET), r = sh ? monthsCardRow_(sh) : 0;
+  if (!r) return false;
+  for (let k = 1; k <= 12; k++) {
+    const c = mCols_(k).fact;
+    setF_(sh.getRange(r, c), [[monthsSummaryFormula_('cardEnd', undefined, colStr_(c), r)]]);
+  }
+  return true;
+}

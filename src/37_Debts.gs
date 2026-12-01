@@ -29,6 +29,105 @@ const DEBT_OLD = { head: 4, first: 5, last: 24, cols: 15, kindHead: 'Вид', li
 const DEBT_OLD_KIND = { 'покупка частинами': RK.parts, 'розстрочка': RK.inst, 'кредит готівкою': RK.credit, 'кредит': RK.credit };
 const DEBTS_ARCHIVE = '🗄 Борги (архів)';
 
+/* ---------- звірка з банком (версія 0.5.19) ---------- */
+/*
+ * «Лишилось» (R) не сходиться з банком (облік почато посеред розстрочки, частину платежів банк записав під іншою назвою):
+ * впишіть у R суму «Залишилось сплатити» з застосунку банку. onEdit запам'ятовує її з часом звірки (властивість документа reg_bank,
+ * за назвою рядка). Далі «Лишилось» = звірка мінус платежі цього боргу після неї (рядки журналу з черговістю AE новішою за звірку);
+ * ваш «☑ план виконано» після звірки лише закриває місяць (гроші вже в сумі з банку). «Сплачено» = «Сума всього» мінус «Лишилось».
+ * Стерли клітинку: знову розрахунок з журналу. Перейменували рядок: звірку вписати ще раз (стара прибирається сама).
+ */
+const REG_BANK_KEY = 'reg_bank', REG_BANK_MARK = '🏦 Звірка з банком';
+
+/** Усі звірки: { назва: { v: сума, at: мс, was: що показувала таблиця } }. */
+function regBankAll_(dp) {
+  try { const x = JSON.parse((dp || PropertiesService.getDocumentProperties()).getProperty(REG_BANK_KEY) || '{}'); return x && typeof x === 'object' ? x : {}; }
+  catch (e) { return {}; }
+}
+
+/** Чиста функція: сума з клітинки → число ≥ 0, null (порожньо) або undefined (не схоже на суму). «1 308,35», «29 599,20 ₴» теж. */
+function regBankNum_(x) {
+  if (x === '' || x === null || x === undefined) return null;
+  if (typeof x === 'number') return isFinite(x) && x >= 0 ? round2_(x) : undefined;
+  const s = String(x).replace(/[\s₴]|грн\.?/gi, '').replace(',', '.');   // \s у JS ловить і нерозривні пробіли
+  if (s === '') return null;
+  const v = Number(s);
+  return isFinite(v) && v >= 0 && /^\d+(\.\d+)?$/.test(s) ? round2_(v) : undefined;
+}
+
+/** Чиста функція: рядок журналу записано після звірки b ({ at: мс, day: 'рррр-мм-дд' })? Черговість AE; ще без неї (новий рядок): дата не раніша за день звірки. */
+function regBankAfter_(o, b) {
+  const t = Number(o.ord);
+  if (t > 0) return t > b.at;
+  return !!o.key && o.key >= b.day;
+}
+
+/**
+ * onEdit «Регулярних»: ви вписали суму в R (лише колонка R) рядка боргу: звірка з цим часом; стерли: звірки немає.
+ * Кілька клітинок разом (протягнули, вставили стовпчик): лише стерти; суми так не приймаються (щоб випадково не розмножити одну суму на всі борги).
+ * → [{ name, v } | { name, off: true } | { name, bad: true } | { many: true }]
+ */
+function regBankEdit_(e) {
+  const sh = e.range.getSheet(), col = colNum_(RC.left);
+  if (sh.getName() !== REG_SHEET || e.range.getColumn() !== col || e.range.getLastColumn() !== col || !regIsX_(sh)) return [];
+  const r0 = Math.max(REG_FIRST, e.range.getRow()), r1 = Math.min(REG_LAST, e.range.getLastRow());
+  if (r1 < r0) return [];
+  const n = r1 - r0 + 1, v = sh.getRange(r0, 1, n, REG_IN_N).getValues(), cur = sh.getRange(r0, col, n, 1).getValues();
+  const dp = PropertiesService.getDocumentProperties(), all = regBankAll_(dp), now = Date.now(), out = [];
+  if (n > 1 && cur.some(x => regBankNum_(x[0]) !== null)) { dp.setProperty('reg_edit', String(now)); return [{ many: true }]; }   // скрипт поверне розрахунок
+  v.forEach((r, i) => {
+    const name = String(r[0]).trim();
+    if (!name || REG_DEBT_KINDS.indexOf(regKind_(r[10])) < 0) return;
+    const x = regBankNum_(cur[i][0]);
+    if (x === undefined) { out.push({ name: name, bad: true }); return; }
+    if (x === null) { if (all[name]) { delete all[name]; out.push({ name: name, off: true }); } return; }
+    const was = n === 1 && e.oldValue !== undefined ? regBankNum_(e.oldValue) : null;
+    all[name] = { v: x, at: now, was: typeof was === 'number' ? was : null };
+    out.push({ name: name, v: x });
+  });
+  if (out.some(x => !x.bad)) { dp.setProperty(REG_BANK_KEY, JSON.stringify(all)); dp.setProperty('reg_edit', String(now)); }
+  else dp.setProperty('reg_edit', String(now));                     // скрипт поверне розрахунок у R
+  return out;
+}
+
+/** Підказка після правки R (toast). */
+function regBankToast_(ss, res) {
+  if (!res.length) return;
+  const t = res.map(x => x.many ? 'Звірку вписуйте по одній клітинці «Лишилось» (так одна сума не розмножиться на кілька боргів). Скрипт поверне розрахунок' :
+    x.bad ? '«' + x.name + '»: у «Лишилось» не сума, звірку не змінено' : x.off ? '«' + x.name + '»: звірку прибрано, знову розрахунок з журналу' :
+    '«' + x.name + '»: звірка з банком ' + money_(x.v) + ' збережена. Далі «Лишилось» зменшують лише нові платежі');
+  try { ss.toast(t.join('\n'), '🏦 Звірка з банком', 10); } catch (e) { /* без підказки */ }
+}
+
+/** Примітки в R рядків боргу зі звіркою (і прибрати наші там, де звірки вже немає). Ваші примітки не чіпає. → скільки змінено */
+function regBankNotes_(sh, rules, state, tz) {
+  const n = REG_LAST - REG_FIRST + 1, rng = sh.getRange(REG_FIRST, colNum_(RC.left), n, 1), cur = rng.getNotes(), want = cur.map(x => [x[0]]);
+  const dmy = at => Utilities.formatDate(new Date(at), tz || 'Europe/Kiev', 'dd.MM.yyyy HH:mm');
+  let k = 0;
+  for (let i = 0; i < n; i++) {
+    const rule = rules.find(x => x.i === i), s = rule && rule.debt && rule.on && state[i], b = s && s.bank;
+    const text = b ? REG_BANK_MARK + ' ' + dmy(b.at) + ': ' + money_(b.v) + (b.was !== null && b.was !== undefined ? ' (таблиця тоді показувала ' + money_(b.was) + ')' : '') +
+      '. Відтоді платежів цього боргу: ' + b.n + (b.n ? ' на ' + money_(b.body) : '') + '. «Лишилось» = звірка мінус нові платежі; ваш «☑ план виконано» лише закриває місяць. ' +
+      'Стерти клітинку: знову розрахунок з журналу.' : '';
+    const mine = String(cur[i][0] || '').indexOf(REG_BANK_MARK) === 0;
+    if (text ? cur[i][0] !== text : mine) { want[i][0] = text; k++; }
+  }
+  if (k) rng.setNotes(want);
+  return k;
+}
+
+/** Звірки рядків боргу, яких на аркуші більше немає (видалили, перейменували чи змінили вид): прибрати. → скільки прибрано */
+function regBankClean_(sh) {
+  const dp = PropertiesService.getDocumentProperties(), all = regBankAll_(dp);
+  if (!Object.keys(all).length) return 0;
+  const names = sh.getRange(REG_FIRST, 1, REG_LAST - REG_FIRST + 1, 11).getValues().filter(r => REG_DEBT_KINDS.indexOf(regKind_(r[10])) >= 0).map(r => String(r[0]).trim());
+  const gone = Object.keys(all).filter(k => names.indexOf(k) < 0);
+  if (!gone.length) return 0;
+  gone.forEach(k => { delete all[k]; });
+  dp.setProperty(REG_BANK_KEY, JSON.stringify(all));
+  return gone.length;
+}
+
 /* ---------- розрахунок боргу (чисті функції) ---------- */
 
 /** Коментар належить цьому боргу? «[Регулярний] Назва: …», «[Борг] Назва», «[Борг] Назва: …», «[Борг] Назва · …». */
@@ -56,17 +155,19 @@ function regPays_(n) {
 /**
  * Борг: сплачені місяці (факти з тегом, потім за категорією й сумою), залишок і плани до horizon; графік далі до останнього платежу.
  * Дописує want і paid (як regWanted_), st: { next, nextAmt, paidYm, paid, nPaid, bodyPaid, left (null: без суми всього), count, last, lastAmt, short,
- * done: [{ key, plan, fact, date }] (версія 39: виконані місяці) }. Раніше за дату плану, у його місяці: факт тієї ж категорії з назвою в коментарі.
+ * done: [{ key, plan, fact, date }] (версія 39: виконані місяці), bank (версія 0.5.19, є звірка: { v, at, day, was, calc, n, body }) }.
+ * Раніше за дату плану, у його місяці: факт тієї ж категорії з назвою в коментарі. rule.bankLeft: звірка з банком (regList_).
  */
 function regDebtWanted_(rule, rows, facts, claimed, today, horizon, want, paid, st) {
   const name = rule.name, fee = rule.fee, pay = round2_(rule.amt + fee), amtOf = o => Number(o.o) || Number(o.b) || 0;
   const keyOf = ym => REG_TAG + name + ': ' + ym.slice(5) + '.' + ym.slice(0, 4), next = ym => addDays_(lastDayOf_(ym), 1).slice(0, 7);
-  const months = {}, tagSum = {}, tagDate = {}, done = st.done = [];
-  let sum = 0, n = 0, start = rule.from ? rule.from.slice(0, 7) : addDays_(today, -REG_CLOSE_DAYS).slice(0, 7);
+  const months = {}, tagSum = {}, tagDate = {}, done = st.done = [], bk = rule.bankLeft || null;
+  let sum = 0, n = 0, start = rule.from ? rule.from.slice(0, 7) : addDays_(today, -REG_CLOSE_DAYS).slice(0, 7), aftN = 0, aftBody = 0;
   const from0 = rule.from ? addDays_(rule.from, -PARTS_DAYS) : '';             // версія 0.5.15: сплачене рахується лише від «З» (−10 днів)
+  const after = o => { if (bk && regBankAfter_(o, bk)) { aftN++; aftBody += Math.max(0, amtOf(o) - fee); } };   // версія 0.5.19: платіж після звірки з банком
   facts.forEach(o => {
-    if (claimed[o.row] || !regDebtMine_(o.d, name) || (from0 && o.key && o.key < from0)) return;
-    claimed[o.row] = true; sum += amtOf(o); n++;
+    if (claimed[o.row] || !regDebtMine_(o.d, name) || (from0 && o.key && o.key < from0 && !(bk && regBankAfter_(o, bk)))) return;
+    claimed[o.row] = true; sum += amtOf(o); n++; after(o);
     const ym = regTagYm_(o.d, name);
     if (ym) { months[ym] = true; if (ym < start) start = ym; tagSum[ym] = round2_((tagSum[ym] || 0) + amtOf(o)); if (!tagDate[ym] || o.key > tagDate[ym]) tagDate[ym] = o.key; }
   });
@@ -85,7 +186,7 @@ function regDebtWanted_(rule, rows, facts, claimed, today, horizon, want, paid, 
         (near(o.key) && (Math.abs(amtOf(o) - pay) <= pay * REG_TOL + 0.005 || (o.d && o.d.indexOf(name) >= 0))) ||
         (early(o.key) && named(o))));
       if (hit) {
-        claimed[hit.row] = true; sum += amtOf(hit); n++; months[ym] = true; paid.push(key); st.paidYm = ym;
+        claimed[hit.row] = true; sum += amtOf(hit); n++; after(hit); months[ym] = true; paid.push(key); st.paidYm = ym;
         done.push({ key: key, plan: null, fact: round2_(amtOf(hit)), date: hit.key });
         continue;
       }
@@ -98,6 +199,14 @@ function regDebtWanted_(rule, rows, facts, claimed, today, horizon, want, paid, 
   st.paid = round2_(sum); st.nPaid = n; st.bodyPaid = Math.max(0, round2_(sum - n * fee));
   if (rule.closed) { st.left = 0; st.count = 0; return; }
   let rem = rule.total > 0 ? Math.max(0, round2_(rule.total - st.bodyPaid)) : null, cnt = 0;
+  if (bk) {                                                           // звірка з банком: її сума мінус платежі після неї; «☑» вручну лише закриває місяць
+    st.bank = { v: bk.v, at: bk.at, day: bk.day, was: bk.was === undefined ? null : bk.was, calc: rem, n: aftN, body: round2_(aftBody) };
+    rem = Math.max(0, round2_(bk.v - aftBody));
+    if (rule.total > 0) {
+      st.bodyPaid = Math.max(0, round2_(rule.total - rem)); st.paid = st.bodyPaid;
+      if (rule.amt > 0) st.nPaid = Math.max(0, Math.round(st.bodyPaid / rule.amt));
+    }
+  }
   st.left = rem;
   if (rem === 0) { st.count = 0; return; }
   future.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)).forEach(f => {

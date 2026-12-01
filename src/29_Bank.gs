@@ -108,17 +108,18 @@ function catTypes_(ss) {
 function srcOf_(id) { id = String(id || ''); return id.indexOf('csv:') === 0 ? 'csv' : id.indexOf('pb:') === 0 ? 'pb' : 'mono'; }
 
 /**
- * Операції одного рахунку → журнал. src: { acc: {name, kind, who}, items, pending? («Скасування … в обробці»), dateOf, timeOf, balShift?, coverFrom?, coverTo? }
+ * Операції одного рахунку → журнал. src: { acc: {name, kind, who}, items, pending? («Скасування … в обробці»), dateOf, timeOf, balShift?, coverFrom?, coverTo?,
+ *   repair? (крок 44: лише дописати пропущене; без перекидань для грейсу, «Назви в банку», боргів і позначки імпорту на «Рахунках») }
  * → { plan, written, lost }
  */
 function bankIngest_(ss, src) {
-  const sh = ss.getSheetByName(JOURNAL), bankSh = ss.getSheetByName(BANK_SHEET), tz = ss.getSpreadsheetTimeZone();
-  const journal = readJournal_(ss), debtsOn = regIsX_(ss.getSheetByName(REG_SHEET));    // покупки частинами й розстрочки: рядки «Регулярних»
+  const sh = ss.getSheetByName(JOURNAL), bankSh = ss.getSheetByName(BANK_SHEET), tz = ss.getSpreadsheetTimeZone(), repair = !!src.repair;
+  const journal = readJournal_(ss), debtsOn = !repair && regIsX_(ss.getSheetByName(REG_SHEET));    // покупки частинами й розстрочки: рядки «Регулярних»
   const lastLog = bankSh.getLastRow();
   const logged = new Set(lastLog >= BANK_LOG_FIRST ? bankSh.getRange(BANK_LOG_FIRST, 2, lastLog - BANK_LOG_FIRST + 1, 1).getValues().map(r => String(r[0])) : []);
   const plan = planImport_({ items: src.items, pending: src.pending, journal: journal, logged: logged, rules: readRules_(ss), dateOf: src.dateOf, timeOf: src.timeOf,
     balShift: src.balShift, coverFrom: src.coverFrom, coverTo: src.coverTo, acc: src.acc, src: src.src || 'mono', types: catTypes_(ss), autoFact: autoFact_(ss),
-    debts: debtsOn ? regDebtsForBank_(ss) : null, regs: regsForBank_(ss), graceTrips: graceReady_(ss) });
+    debts: debtsOn ? regDebtsForBank_(ss) : null, regs: repair ? null : regsForBank_(ss), graceTrips: !repair && graceReady_(ss) });
   (src.extraLog || []).forEach(l => { if (!logged.has(l[0])) plan.log.push(l); });
   const w = writeDrafts_(sh, journal, plan, tz, src.acc);
   plan.vanish.forEach(row => {
@@ -130,6 +131,7 @@ function bankIngest_(ss, src) {
     const at = Math.max(bankSh.getLastRow() + 1, BANK_LOG_FIRST);
     ensureSize_(bankSh, at + logRows.length, BANK_LOG_N).getRange(at, 1, logRows.length, BANK_LOG_N).setValues(logRows);
   }
+  if (repair) return { plan: plan, written: w.written, lost: w.lost, taken: w.taken };
   accTouch_(ss, src.acc);
   let learned = [];
   try { learned = regLearnBank_(ss, plan.learn); } catch (e) { /* «Назву в банку» запише наступний збіг */ }
@@ -139,6 +141,43 @@ function bankIngest_(ss, src) {
     try { grace = graceTripsSync_(ss); grace.closed.forEach(x => plan.planDone.push(x)); } catch (e) { /* наступного імпорту */ }
   }
   return { plan: plan, written: w.written, lost: w.lost, taken: w.taken, debts: debts, learned: learned, grace: grace };
+}
+
+const REFUND_SKIP = 'пропущено: скасування';
+/**
+ * Версія 0.5.19 (крок 44): «Скасування … в обробці», які імпорт пропустив, хоча покупку вже було списано (покупка й скасування прийшли одним
+ * імпортом, як в імпорті історії). За журналом «Банк» (номер «skip:…») дописує повернення, якщо покупка є в журналі; решта лишається
+ * пропущеною. Номер операції вже в журналі чи в «Банку» (наступний імпорт її таки взяв): не чіпаємо. Час операції в «Банку» не записано: 12:00.
+ * → { n, sum, months: ['рррр-мм'] }
+ */
+function refundRepair_(ss) {
+  const bankSh = ss.getSheetByName(BANK_SHEET), out = { n: 0, sum: 0, months: [] };
+  if (!bankSh || !ss.getSheetByName(JOURNAL)) return out;
+  const last = bankSh.getLastRow();
+  if (last < BANK_LOG_FIRST) return out;
+  const tz = ss.getSpreadsheetTimeZone(), log = bankSh.getRange(BANK_LOG_FIRST, 1, last - BANK_LOG_FIRST + 1, BANK_LOG_N).getValues();
+  const seen = new Set(log.map(r => String(r[1])));
+  readJournal_(ss).forEach(r => { if (r.bank && r.bank[0]) seen.add(String(r.bank[0])); });
+  const accs = accList_(ss), byAcc = {};
+  log.forEach(r => {
+    const tag = String(r[1]), id = tag.slice(5), key = dateKey_(r[2], tz).slice(0, 10), amt = Number(r[3]);
+    if (tag.indexOf('skip:') !== 0 || String(r[9]).indexOf(REFUND_SKIP) !== 0 || !id || seen.has(id) || !/^\d{4}-\d\d-\d\d$/.test(key) || !(amt > 0)) return;
+    const name = String(r[11] || '').trim(), acc = name ? accs.find(a => a.name === name) : accs.find(a => a.kind === K_MAIN);
+    if (!acc) return;
+    seen.add(id);
+    (byAcc[acc.name] = byAcc[acc.name] || { acc: acc, items: [] }).items.push({ id: id, _key: key, amount: Math.round(amt * 100), description: String(r[4] || ''),
+      mcc: Number(r[5]) || 0, comment: String(r[6] || ''), hold: true, time: Math.floor(Utilities.parseDate(key + ' 12:00:00', tz, 'yyyy-MM-dd HH:mm:ss').getTime() / 1000) });
+  });
+  Object.keys(byAcc).forEach(k => {
+    const g = byAcc[k], res = bankIngest_(ss, { acc: g.acc, items: [], pending: g.items, dateOf: it => it._key, src: srcOf_(g.items[0].id), balShift: null, repair: true,
+      timeOf: it => it._key.slice(8, 10) + '.' + it._key.slice(5, 7) + '.' + it._key.slice(0, 4) });
+    res.plan.drafts.slice(0, res.written).forEach(d => {
+      out.n++; out.sum = round2_(out.sum + Math.abs(Number(d.b) || 0));
+      if (out.months.indexOf(d.key.slice(0, 7)) < 0) out.months.push(d.key.slice(0, 7));
+    });
+  });
+  if (out.n) { try { sortCore_(ss); } catch (e) { /* порядок наведе розклад */ } }
+  return out;
 }
 
 /** Правила «Регулярних» (платежі й надходження, не борги й не бюджети) для імпорту: назва → { bank («Назва в банку», N) }. Аркуша немає: null. */
@@ -392,10 +431,12 @@ function refundShop_(s) {
 /**
  * Чиста функція: чи це повернення за покупку і за яку. → null | { word, shop (текст після «Скасування.»), buy: рядок покупки | null }
  * Покупка: рядок з банку цього рахунку (mine), списання, той самий магазин, не дешевша за повернення, від key−60 днів до key,
- * з категорією (не переказ). Без слова «Скасування»: лише не переказ (MCC, опис), покупку знайдено й MCC той самий. Спершу ще не «зайняті» іншим
- * поверненням, точна сума, найновіша.
+ * з категорією (не переказ). Без слова «Скасування»: лише не переказ (MCC, опис), покупку знайдено й MCC той самий. Спершу покупка, у якій ще
+ * лишилось щонайменше стільки неповерненого (claimed: { рядок: уже повернено цим імпортом }), далі точно залишок, далі разом з іншими поверненнями
+ * того магазину того ж дня (group: квиток і збір окремо, версія 0.5.19), далі найновіша.
+ * anyCat (версія 0.5.19, чи брати «в обробці»): покупка й без категорії (лише не переказ і не між своїми).
  */
-function refundOf_(it, journal, key, claimed, mine) {
+function refundOf_(it, journal, key, claimed, mine, anyCat, group) {
   const amt = round2_(Number(it.amount) / 100);
   if (!(amt > 0) || it._fee) return null;
   const desc = String(it.description || ''), m = desc.match(REFUND_RE), word = !!m, raw = word ? desc.slice(m[0].length).trim() : desc;
@@ -404,12 +445,13 @@ function refundOf_(it, journal, key, claimed, mine) {
   let best = null, bestScore = null;
   if (shop.length >= 2) journal.forEach(r => {
     if (!r.bank || !r.bank[0] || !r.key || r.key > key || r.key < from || !(Number(r.bank[2]) < 0) || isPlan_(r.e)) return;
-    if (looseCat_(r.c) || r.c === CAT_OWN_MOVE || (mine && !mine(r))) return;
+    if ((anyCat ? r.c === CAT_TRANSFER : looseCat_(r.c)) || r.c === CAT_OWN_MOVE || (mine && !mine(r))) return;
     const s = refundShop_(r.bank[1]);
     if (!(s === shop || (s.length >= 3 && shop.length >= 3 && (s.indexOf(shop) === 0 || shop.indexOf(s) === 0)))) return;
     const paid = -Number(r.bank[2]);
     if (amt > paid + 0.005 || (!word && Number(r.bank[3]) !== Number(it.mcc || 0))) return;
-    const score = [claimed && claimed[r.row] ? 1 : 0, Math.abs(paid - amt) < 0.005 ? 0 : 1, -dayDiff_(r.key, from)];
+    const left = paid - (claimed && Number(claimed[r.row]) || 0);
+    const score = [amt > left + 0.005 ? 1 : 0, Math.abs(left - amt) < 0.005 ? 0 : group && Math.abs(left - group) < 0.005 ? 1 : 2, -dayDiff_(r.key, from)];
     if (!bestScore || score[0] < bestScore[0] || (score[0] === bestScore[0] && (score[1] < bestScore[1] || (score[1] === bestScore[1] && score[2] < bestScore[2])))) {
       best = r; bestScore = score;
     }
@@ -654,13 +696,23 @@ function planImport_(ctx) {
       if (p[1].it) tripIn[String(p[1].it.id)] = 1; else recat(p[1].r);
     });
   }
-  (ctx.pending || []).forEach(it => {                     // «Скасування … в обробці»: повернення за вже списану покупку беремо, решту пропускаємо
-    const id = String(it.id), key = ctx.dateOf(it), rf = byId[id] ? null : refundOf_(it, ctx.journal, key, null, mine);
+  // «Скасування … в обробці»: повернення за вже списану покупку беремо, решту пропускаємо. Версія 0.5.19: покупка може прийти в цьому ж імпорті
+  // (імпорт історії, перший імпорт) і бути без категорії: гроші однаково повернулись на картку
+  const pend = ctx.pending || [];
+  const buys = !pend.length ? [] : ctx.journal.concat(ctx.items.filter(it => Number(it.amount) < 0 && !it._fee && !byId[String(it.id)] && !isTransfer_(it))
+    .map(it => ({ row: 'i' + it.id, key: ctx.dateOf(it), c: '', d: it.hold ? '⏳' : '', e: STATUS_FACT, acct: acc.name,
+      bank: [String(it.id), String(it.description || ''), round2_(it.amount / 100), Number(it.mcc || 0), '', ''] })));
+  pend.forEach(it => {
+    const id = String(it.id), key = ctx.dateOf(it), rf = byId[id] ? null : refundOf_(it, buys, key, null, mine, true);
     if (byId[id] || (rf && rf.buy && String(rf.buy.d || '').indexOf('⏳') < 0)) { pendTake.push(it); return; }
     out.stats.skipped++;
     if (!ctx.logged.has('skip:' + id)) out.log.push(['skip:' + id, key, round2_(it.amount / 100), String(it.description || ''), Number(it.mcc || 0), '', 0, 'так',
       'пропущено: скасування ще не списаної оплати (у залишку банку його немає)', '']);
   });
+  // повернення того самого магазину того ж дня разом (квиток і збір окремими операціями): разом можуть дорівнювати покупці (версія 0.5.19)
+  const refundDay = {}, dayKey = it => { const m = String(it.description || '').match(REFUND_RE);
+    return m && Number(it.amount) > 0 ? ctx.dateOf(it) + '|' + refundShop_(String(it.description).slice(m[0].length)) : ''; };
+  ctx.items.concat(pendTake).forEach(it => { const k = dayKey(it); if (k) refundDay[k] = round2_((refundDay[k] || 0) + Number(it.amount) / 100); });
   ctx.items.concat(pendTake).sort((a, b) => a.time - b.time).forEach(it => {
     const id = String(it.id), amt = round2_(it.amount / 100), abs = Math.abs(amt), key = ctx.dateOf(it);
     const own = typeof it._bal === 'number' && typeof ctx.balShift === 'number' ? round2_((it._bal - ctx.balShift) / 100) : '';
@@ -669,11 +721,16 @@ function planImport_(ctx) {
       round2_((it._feeSplit || it.commissionRate || 0) / 100), it.hold ? 'так' : ''];
     const row = byId[id];
     if (row) {                                            // уже в журналі: без дубля; чернетку уточнюємо
-      const twin = byId[id + TWIN_ID], whole = twin ? round2_(abs - (Number(twin.b) || 0)) : abs;   // «разом з»: у першому рядку решта суми
+      const twin = byId[id + TWIN_ID], fee = Number(it._feeSplit) / 100 || 0;
+      // ваш рядок разом із комісією (версія 0.5.19): комісії окремим рядком немає, тож і сума банку в ньому з комісією (залишок картки, L)
+      const feeIn = !twin && fee > 0 && !byId[id + '#fee'] && Math.abs(Math.abs(Number(row.b)) - round2_(abs + fee)) < 0.005;
+      const whole = twin ? round2_(abs - (Number(twin.b) || 0)) : feeIn ? round2_(abs + fee) : abs;   // «разом з»: у першому рядку решта суми
+      if (feeIn) { bank[2] = round2_(amt - fee); if (own !== '') bank[5] = round2_(own - fee); feeInRow[id] = row.row; }
       const want = Number(row.b) < 0 ? -whole : whole;    // повернення записане мінусом
       const draft = row.e === STATUS_DRAFT, sumDiff = Math.abs(Number(row.b) - want) >= 0.005, keyDiff = draft && row.key !== key;
       const old = row.bank || [];
-      const balDiff = own !== '' && (old[5] === '' || old[5] === null || old[5] === undefined || Math.abs(Number(old[5]) - own) >= 0.005);
+      const balDiff = own !== '' && (old[5] === '' || old[5] === null || old[5] === undefined || Math.abs(Number(old[5]) - bank[5]) >= 0.005);
+      const feeDiff = feeIn && Math.abs(Number(old[2]) - bank[2]) >= 0.005;   // ваш рядок з комісією, позначений до 0.5.19: сума банку ще без неї
       if (sumDiff && !draft) { out.stats.changed++; out.log.push(base.concat(['⚠️ сума в банку ' + abs + ', у журналі ' + row.b + ', перевірте', row.row])); }
       const held = row.d.indexOf('⏳ в обробці') >= 0;
       const refund = Number(row.b) < 0 && row.d.indexOf(REFUND_NOTE) === 0 && row.d.indexOf('перевірте') < 0;   // повернення «Скасування. …»: факт і «в обробці»
@@ -681,7 +738,7 @@ function planImport_(ctx) {
       const settled = !draft && !it.hold && held;                                      // факт «в обробці» проведено: прибрати позначку
       if (promote) { out.stats.facts++; out.log.push(base.concat([refund ? '↩ повернення: ✅ факт' : '«в обробці» завершилось: ✅ факт', row.row])); }
       const clean = d => d.replace(HOLD_NOTE, '').replace('⏳ в обробці', '').replace(/ · $/, '');
-      if ((sumDiff && draft) || keyDiff || balDiff || promote || settled) {
+      if ((sumDiff && draft) || keyDiff || balDiff || feeDiff || promote || settled) {
         out.updates.push({ row: row.row, b: sumDiff && draft ? want : null, key: keyDiff ? key : null, bank: bank,
           e: promote ? STATUS_FACT : null, d: (promote && !it.hold) || settled ? clean(row.d) : null });
         if (sumDiff && draft) { out.stats.resized++; out.log.push(base.concat(['сума уточнилась: ' + row.b + ' → ' + want, row.row])); }
@@ -712,7 +769,10 @@ function planImport_(ctx) {
     if (!best && it._feeSplit) { best = findRow(round2_(abs + it._feeSplit / 100)); withFee = !!best; }
     if (best) {
       claimed[best.r.row] = 1;
-      if (withFee) feeInRow[id] = best.r.row;
+      if (withFee) {                                      // ваш рядок разом із комісією (версія 0.5.19): сума банку теж з нею, бо окремого рядка комісії не буде
+        feeInRow[id] = best.r.row; bank[2] = round2_(amt - it._feeSplit / 100);
+        if (own !== '') bank[5] = round2_(own - it._feeSplit / 100);
+      }
       out.marks.push({ row: best.r.row, bank: bank });
       out.log.push(base.concat(['✓ уже є у журналі (ваш рядок' + (withFee ? ', разом із комісією' : '') + ')', best.r.row]));
       return;
@@ -750,14 +810,16 @@ function planImport_(ctx) {
       if (pt.kind === 'final' && known) out.closeDebts.push({ row: known.row, name: known.name, key: key });
       return;
     }
-    const rf = refundOf_(it, ctx.journal, key, refundClaimed, mine);
+    // покупка могла прийти в цьому ж імпорті (версія 0.5.19): шукаємо й серед уже розібраних операцій
+    const rf = amt > 0 ? refundOf_(it, out.drafts.length ? ctx.journal.concat(out.drafts.map((d, i) => ({ row: 'd' + i, key: d.key, c: d.c, d: d.d, e: d.e,
+      acct: acc.name, bank: d.bank }))) : ctx.journal, key, refundClaimed, mine, false, refundDay[dayKey(it)]) : null;
     if (rf) {                                                             // повернення за покупку: категорія покупки, сума з мінусом
       let cat = rf.buy ? rf.buy.c : '', why = rf.buy ? 'за покупку ' + dd_(rf.buy.key) : '';
       if (!cat) {
         const rr = matchRule_(ctx.rules, { desc: rf.shop, comment: it.comment, mcc: it.mcc, cname: it.counterName, ciban: it.counterIban, cedrpou: it.counterEdrpou }, -amt, false);
         if (rr) { cat = rr.category; why = 'правило: ' + rr.text.slice(0, 40); }
       }
-      if (rf.buy) refundClaimed[rf.buy.row] = 1;
+      if (rf.buy) refundClaimed[rf.buy.row] = round2_((Number(refundClaimed[rf.buy.row]) || 0) + amt);
       const e = rf.word ? statusOf(cat, false) : STATUS_DRAFT;                // «Скасування. …» з категорією: факт одразу, навіть «в обробці»
       out.stats.refunds++;
       if (e === STATUS_FACT) out.stats.facts++;
