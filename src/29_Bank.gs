@@ -118,7 +118,7 @@ function bankIngest_(ss, src) {
   const logged = new Set(lastLog >= BANK_LOG_FIRST ? bankSh.getRange(BANK_LOG_FIRST, 2, lastLog - BANK_LOG_FIRST + 1, 1).getValues().map(r => String(r[0])) : []);
   const plan = planImport_({ items: src.items, pending: src.pending, journal: journal, logged: logged, rules: readRules_(ss), dateOf: src.dateOf, timeOf: src.timeOf,
     balShift: src.balShift, coverFrom: src.coverFrom, coverTo: src.coverTo, acc: src.acc, src: src.src || 'mono', types: catTypes_(ss), autoFact: autoFact_(ss),
-    debts: debtsOn ? regDebtsForBank_(ss) : null, regs: regsForBank_(ss) });
+    debts: debtsOn ? regDebtsForBank_(ss) : null, regs: regsForBank_(ss), graceTrips: graceReady_(ss) });
   (src.extraLog || []).forEach(l => { if (!logged.has(l[0])) plan.log.push(l); });
   const w = writeDrafts_(sh, journal, plan, tz, src.acc);
   plan.vanish.forEach(row => {
@@ -134,7 +134,11 @@ function bankIngest_(ss, src) {
   let learned = [];
   try { learned = regLearnBank_(ss, plan.learn); } catch (e) { /* «Назву в банку» запише наступний збіг */ }
   const debts = debtsOn ? regFromBank_(ss, plan) : { added: [], closed: [] };
-  return { plan: plan, written: w.written, lost: w.lost, taken: w.taken, debts: debts, learned: learned };
+  let grace = null;
+  if (w.written || plan.recats.length) {                                  // перекидання для грейсу: пари з уже записаними рядками, комісія закриває план
+    try { grace = graceTripsSync_(ss); grace.closed.forEach(x => plan.planDone.push(x)); } catch (e) { /* наступного імпорту */ }
+  }
+  return { plan: plan, written: w.written, lost: w.lost, taken: w.taken, debts: debts, learned: learned, grace: grace };
 }
 
 /** Правила «Регулярних» (платежі й надходження, не борги й не бюджети) для імпорту: назва → { bank («Назва в банку», N) }. Аркуша немає: null. */
@@ -164,11 +168,12 @@ function isPendingReversal_(it) {
 }
 
 /** Чиста функція: категорія операції: комісія, правило; на рахунку ФОП: надходження → «Дохід ФОП», переказ → між своїми; інакше переказ → червоний. */
-function categorize_(it, amt, rules, acc) {
+function categorize_(it, amt, rules, acc, own) {
   if (it._fee) return { cat: CAT_FEE, hole: HOLE_FEE, rule: null };
   const op = { desc: it.description, comment: it.comment, mcc: it.mcc, cname: it.counterName, ciban: it.counterIban, cedrpou: it.counterEdrpou };
   const rule = matchRule_(rules, op, amt, false, 'main');
   if (rule) return { cat: rule.category, hole: rule.hole, rule: rule };
+  if (own && OWN_CARD_RE.test(String(it.description || ''))) return { cat: CAT_OWN_MOVE, hole: '', rule: null };   // версія 0.5.18: «З Білої картки»… навіть без правила
   const fop = acc && acc.kind === K_FOP;
   if (fop && amt > 0) return { cat: CAT_FOP_INCOME, hole: '', rule: null };       // рахунок ФОП: раніше за запасні правила («ТОВ» тут дохід, не зарплата)
   const spare = matchRule_(rules, op, amt, false, 'spare');
@@ -277,6 +282,101 @@ function partsPlan_(journal, claimed, abs, key, debt, next) {
     if (!best || sc < bestS) { best = r; bestS = sc; }
   });
   return best;
+}
+
+/* ---------- перекидання для грейсу (версія 0.5.18) ---------- */
+
+/** Опис Mono для переказу між своїми картками: «З Білої картки», «На чорну картку», «З Платинової картки»… */
+const OWN_CARD_RE = /^\s*(?:з|на)\s+(?:біл|чорн|залізн|платинов|жовт)\S*\s+картк/i;
+/** Позначка в коментарі: переказ з кредитних коштів на свою картку й назад (щоб борг місяця пішов на новий грейс), і його комісія. */
+const GRACE_MARK = '💳 грейс: з ліміту на свою картку й назад';
+const GRACE_PLAN_BEFORE = 5, GRACE_PLAN_AFTER = 35;
+
+/**
+ * Чиста функція: пари «перекидання для грейсу» на одній картці. outs: перекази з кредитних коштів (є комісія) на чужу на вигляд картку
+ * («Переказ на картку»); ins: надходження зі своєї картки («З Білої картки»). Пара: ±1 день, сума ±1 % (не менше 1 ₴); спершу найближчі за сумою.
+ * Елементи: { id, key, abs, t? }. → [[out, in]]
+ */
+function graceTripPairs_(outs, ins) {
+  const all = [], usedO = {}, usedI = {}, out = [];
+  outs.forEach(o => ins.forEach(x => {
+    const dd = Math.abs(dayDiff_(x.key, o.key)), diff = Math.abs(x.abs - o.abs);
+    if (dd > 1 || diff > Math.max(1, o.abs * 0.01) + 1e-9) return;
+    const gap = o.t && x.t ? (x.t - o.t) / 3600 : 0;                     // години від переказу до надходження: спершу «туди», потім «назад»
+    all.push({ o: o, x: x, sc: diff * 1000 + dd * 10 + Math.min(9, gap >= 0 ? gap : 3 - gap) });
+  }));
+  all.sort((a, b) => a.sc - b.sc).forEach(p => {
+    if (usedO[p.o.id] || usedI[p.x.id]) return;
+    usedO[p.o.id] = usedI[p.x.id] = true;
+    out.push([p.o, p.x]);
+  });
+  return out;
+}
+
+/** Чиста функція: «дд.мм.рррр гг:хх» (час операції з банку) → хвилини від 2000 року; без часу: 0. */
+function bankMinutes_(s) {
+  const m = /(\d\d)\.(\d\d)\.(\d{4})\s+(\d\d):(\d\d)/.exec(String(s || ''));
+  return m ? Math.round(Date.UTC(+m[3], +m[2] - 1, +m[1], +m[4], +m[5]) / 60000) - 15778080 : 0;
+}
+
+/** Нова формула L (крок 42): перекази між своїми з банку вже в залишку картки. Без неї перекидання не позначаємо (грейс втратив би погашення). */
+function graceReady_(ss) {
+  return !!ss.getSheetByName(JOURNAL) && journalHas_(ss, JC.signed, 'C{r}="' + CAT_OWN_MOVE + '"');
+}
+
+/**
+ * Після імпорту й кроком 42 (версія 0.5.18), у журналі за останні 60 днів:
+ * 1) рядки з банку «З Білої картки», «На чорну картку»… (свої картки Mono) без категорії: «Переказ між своїми рахунками»;
+ * 2) перекидання для грейсу на одній картці: «Переказ на картку» з кредитних коштів (є рядок комісії) і «З … картки» ±1 день, сума ±1 %:
+ *    обидва «між своїми» (і «✅ факт», якщо «одразу факт»), у коментарі позначка; комісія теж з позначкою;
+ * 3) комісії перекидань без плану: закривають найближчий план «Комісія за грейс» (від 5 днів до, до 35 днів після): «☑ план виконано»
+ *    з датою й сумою всіх комісій дня, самі комісії з тегом плану. → { own, trips, fee, closed: [текст для звіту] }
+ */
+function graceTripsSync_(ss) {
+  const res = { own: 0, trips: 0, fee: 0, closed: [] }, j = ss.getSheetByName(JOURNAL);
+  if (!j || !graceReady_(ss)) return res;
+  const rows = readJournal_(ss), auto = autoFact_(ss), byId = {}, from = addDays_(todayKey_(ss), -60);
+  rows.forEach(r => { if (r.bank && r.bank[0]) byId[String(r.bank[0])] = r; });
+  const set = (r, c, e, d) => {
+    if (c && c !== r.c) { j.getRange(r.row, colNum_(JC.cat)).setValue(c); r.c = c; }
+    if (e && e !== r.e) { j.getRange(r.row, colNum_(JC.status)).setValue(e); r.e = e; }
+    if (d && d !== r.d) { j.getRange(r.row, colNum_(JC.note)).setValue(d); r.d = d; }
+  };
+  const fresh = r => !r.blank && r.bank && r.bank[0] && r.key && r.key >= from && !isPlan_(r.e) && !isDone_(r.e);
+  const fact = r => auto && r.e === STATUS_DRAFT && String(r.d).indexOf('⏳') < 0 ? STATUS_FACT : null;
+  const marked = r => String(r.d).indexOf(GRACE_MARK) >= 0, own = r => OWN_CARD_RE.test(String(r.bank[1] || ''));
+  rows.forEach(r => { if (fresh(r) && looseCat_(r.c) && own(r)) { set(r, CAT_OWN_MOVE, fact(r), null); res.own++; } });
+  const accs = {};
+  rows.forEach(r => {
+    if (!fresh(r) || marked(r)) return;
+    const a = Number(r.bank[2]), g = accs[r.acct || ''] = accs[r.acct || ''] || { o: [], i: [] };
+    const tm = bankMinutes_(r.bank[4]) * 60;
+    if (a < 0 && (looseCat_(r.c) || (r.c === CAT_OWN_MOVE && own(r))) && byId[String(r.bank[0]) + '#fee']) g.o.push({ id: r.row, key: r.key, abs: -a, t: tm, r: r });
+    else if (a > 0 && r.c === CAT_OWN_MOVE && own(r)) g.i.push({ id: r.row, key: r.key, abs: a, t: tm, r: r });
+  });
+  Object.keys(accs).forEach(k => graceTripPairs_(accs[k].o, accs[k].i).forEach(p => {
+    [p[0].r, p[1].r].forEach(r => set(r, CAT_OWN_MOVE, fact(r), r.d + ' · ' + GRACE_MARK));
+    const fee = byId[String(p[0].r.bank[0]) + '#fee'];
+    if (fee && !marked(fee)) set(fee, null, null, fee.d + ' · ' + GRACE_MARK);
+    res.trips++;
+  }));
+  const days = {};
+  rows.forEach(r => {
+    if (!fresh(r) || !marked(r) || String(r.bank[0]).slice(-4) !== '#fee' || String(r.d).indexOf(REG_TAG) === 0) return;
+    (days[r.key] = days[r.key] || []).push(r);
+  });
+  Object.keys(days).sort().forEach(k => {
+    const fees = days[k], sum = round2_(fees.reduce((x, r) => x + Math.abs(Number(r.bank[2]) || 0), 0));
+    res.fee = round2_(res.fee + sum);
+    const plan = rows.filter(o => o.e === STATUS_REG && String(o.d).indexOf(REG_TAG + GRACE_RULE + ':') === 0 && o.key &&
+      o.key >= addDays_(k, -GRACE_PLAN_BEFORE) && o.key <= addDays_(k, GRACE_PLAN_AFTER)).sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : a.row - b.row))[0];
+    if (!plan) return;
+    fees.forEach(r => set(r, null, null, plan.d + ' · ' + r.d));
+    j.getRange(plan.row, colNum_(JC.bankDesc)).setValue('');
+    res.closed.push(planDoneText_(GRACE_RULE, plan.key, Number(plan.b) || 0, sum, k));
+    set(plan, null, STATUS_DONE, doneNote_(plan.d, k, sum));
+  });
+  return res;
 }
 
 /* ---------- повернення за покупку ---------- */
@@ -526,6 +626,34 @@ function planImport_(ctx) {
   const byId = {};
   ctx.journal.forEach(r => { if (r.bank && r.bank[0]) byId[String(r.bank[0])] = r; });
   const claimed = {}, feeInRow = {}, refundClaimed = {}, pendTake = [];
+  // перекидання для грейсу (версія 0.5.18): переказ з кредитних коштів на свою картку й назад на цій самій картці: обидва «між своїми», без планів.
+  // Кандидати: нові операції й ще не позначені рядки цього рахунку в журналі (переказ міг прийти минулим імпортом).
+  const tripOut = {}, tripIn = {};
+  if (ctx.graceTrips) {
+    const fresh = ctx.items.filter(it => !byId[String(it.id)] && !it._fee), catOf = it => categorize_(it, round2_(it.amount / 100), ctx.rules, acc, true).cat;
+    const tOf = it => bankMinutes_(ctx.timeOf ? ctx.timeOf(it) : '') * 60, own = d => OWN_CARD_RE.test(String(d || ''));
+    const ownOut = (c, d) => looseCat_(c) || (c === CAT_OWN_MOVE && own(d));
+    const jr = ctx.journal.filter(r => mine(r) && r.bank && r.bank[0] && r.key && !isPlan_(r.e) && !isDone_(r.e) && String(r.d).indexOf(GRACE_MARK) < 0);
+    const outs = fresh.filter(it => it.amount < 0 && Number(it._feeSplit) > 0 && isTransfer_(it) && ownOut(catOf(it), it.description))
+      .map(it => ({ id: 'i' + it.id, key: ctx.dateOf(it), abs: -round2_(it.amount / 100), t: tOf(it), it: it }))
+      .concat(jr.filter(r => Number(r.bank[2]) < 0 && byId[String(r.bank[0]) + '#fee'] && ownOut(r.c, r.bank[1]))
+        .map(r => ({ id: 'r' + r.row, key: r.key, abs: -Number(r.bank[2]), t: bankMinutes_(r.bank[4]) * 60, r: r })));
+    const ins = fresh.filter(it => it.amount > 0 && own(it.description) && [CAT_OWN_MOVE, CAT_TRANSFER, ''].indexOf(catOf(it)) >= 0)
+      .map(it => ({ id: 'i' + it.id, key: ctx.dateOf(it), abs: round2_(it.amount / 100), t: tOf(it), it: it }))
+      .concat(jr.filter(r => Number(r.bank[2]) > 0 && own(r.bank[1]) && (looseCat_(r.c) || r.c === CAT_OWN_MOVE))
+        .map(r => ({ id: 'r' + r.row, key: r.key, abs: Number(r.bank[2]), t: bankMinutes_(r.bank[4]) * 60, r: r })));
+    const recat = r => out.recats.push({ row: r.row, c: CAT_OWN_MOVE, e: r.e === STATUS_DRAFT && ctx.autoFact && String(r.d).indexOf('⏳') < 0 ? STATUS_FACT : r.e,
+      d: r.d + ' · ' + GRACE_MARK });
+    graceTripPairs_(outs, ins).forEach(p => {
+      if (p[0].it) tripOut[String(p[0].it.id)] = 1;
+      else {
+        recat(p[0].r);
+        const fee = byId[String(p[0].r.bank[0]) + '#fee'];
+        if (fee && String(fee.d).indexOf(GRACE_MARK) < 0) out.recats.push({ row: fee.row, c: '', e: '', d: fee.d + ' · ' + GRACE_MARK });
+      }
+      if (p[1].it) tripIn[String(p[1].it.id)] = 1; else recat(p[1].r);
+    });
+  }
   (ctx.pending || []).forEach(it => {                     // «Скасування … в обробці»: повернення за вже списану покупку беремо, решту пропускаємо
     const id = String(it.id), key = ctx.dateOf(it), rf = byId[id] ? null : refundOf_(it, ctx.journal, key, null, mine);
     if (byId[id] || (rf && rf.buy && String(rf.buy.d || '').indexOf('⏳') < 0)) { pendTake.push(it); return; }
@@ -641,8 +769,12 @@ function planImport_(ctx) {
       out.log.push(log);
       return;
     }
-    const cz = categorize_(it, amt, ctx.rules, acc), rule = cz.rule;
-    let cat = cz.cat, why = rule ? 'правило: ' + rule.text.slice(0, 40) : '', note = noteFor_(it, amt), ownMove = false;
+    const cz = categorize_(it, amt, ctx.rules, acc, !!ctx.graceTrips), rule = cz.rule;
+    let cat = cz.cat, why = rule ? 'правило: ' + rule.text.slice(0, 40) : cat === CAT_OWN_MOVE ? 'між своїми картками (опис банку)' : '', note = noteFor_(it, amt), ownMove = false;
+    if (tripOut[id] || tripIn[id] || (it._fee && tripOut[String(it._parent)])) {   // перекидання для грейсу: позначка; переказ «між своїми», план не шукаємо
+      note += ' · ' + GRACE_MARK;
+      if (!it._fee) { cat = CAT_OWN_MOVE; why = 'перекидання для грейсу (з ліміту на свою картку й назад)'; out.stats.own++; }
+    }
     if (looseCat_(cat) && !it._fee) {
       const pair = findOwnPair_(ctx.journal, pairClaimed, amt, key, acc.name);
       if (pair) {                                                         // 1) між своїми: обидва рядки
@@ -757,7 +889,7 @@ function writeDrafts_(sh, journal, plan, tz, acc) {
     sh.getRange(tk.row, 4, 1, 2).setValues([[tk.d, tk.e || STATUS_DRAFT]]);
     sh.getRange(tk.row, y, 1, J_MOVE_N).setValues([tk.bank.concat([tk.ts || Date.now(), name])]);
   });
-  (plan.recats || []).forEach(rc => { sh.getRange(rc.row, 3).setValue(rc.c); if (rc.e) sh.getRange(rc.row, 5).setValue(rc.e); });
+  (plan.recats || []).forEach(rc => { if (rc.c) sh.getRange(rc.row, 3).setValue(rc.c); if (rc.e) sh.getRange(rc.row, 5).setValue(rc.e); if (rc.d) sh.getRange(rc.row, 4).setValue(rc.d); });
   (plan.shrinks || []).forEach(s => { sh.getRange(s.row, 2).setValue(s.b); });         // частина плану сплачена: план на залишок
   (plan.closes || []).forEach(c => {                                    // план виконано (версія 39): лишається сірим, ні в що не рахується
     sh.getRange(c.row, 4, 1, 2).setValues([[c.d, STATUS_DONE]]);

@@ -106,6 +106,9 @@ const STEPS = [
     auto: ss => stepMonthGrace41_(ss), done: ss => (!ss.getSheetByName(MAIN_SHEET) || mainHasLabel_(ss, MAIN_MON.tot)) &&
       (!ss.getSheetByName(JOURNAL) || journalHas_(ss, JC.forecast, 'J{r}="' + J_BEFORE + '"')) &&
       (!ss.getSheetByName(REG_SHEET) || PropertiesService.getDocumentProperties().getProperty('grace_rule') === '1') },
+  { v: 42, title: '💳 Перекидання для грейсу: переказ з ліміту на свою картку (з комісією) і назад на ту саму картку тепер «між своїми», а не червоні «уточніть»; ' +
+    'комісія закриває план «Комісія за грейс». Перекази між своїми з банку йдуть у залишок картки (L): грейс бачить погашення, «Дні» точніші',
+    auto: ss => stepGraceTrips42_(ss), done: ss => !ss.getSheetByName(JOURNAL) || graceReady_(ss) },
 ];
 /** Остання версія таблиці в цьому коді. */
 function schemaLast_() { return STEPS[STEPS.length - 1].v; }
@@ -453,6 +456,26 @@ function stepPayActual37_(ss) {
   if (reg && regIsX_(reg) && regHeaderNew_(ss)) {
     regHeader_(ss);
     out.push('Шапка «' + REG_SHEET + '»: «Цей місяць · ще», «найближчий» і «30 днів» рахують лише платежі, без зарплати й інших надходжень.');
+  }
+  return out;
+}
+
+/** Версія 42: формула L (перекази між своїми з банку в залишку картки), перекидання для грейсу в журналі, рядок «Комісія за грейс», плани. */
+function stepGraceTrips42_(ss) {
+  const out = [], j = ss.getSheetByName(JOURNAL);
+  if (!j) return out;
+  const f = journalFormulas_()[JC.signed], rows = [];
+  for (let r = J_FIRST; r <= J_LAST; r++) rows.push([rowF_(f, r)]);
+  setF_(j.getRange(J_FIRST, colNum_(JC.signed), rows.length, 1), rows);
+  out.push('Журнал, L: перекази між своїми з банку тепер у залишку картки (грейс бачить погашення).');
+  let g = null;
+  try { g = graceTripsSync_(ss); } catch (e) { /* наступного імпорту */ }
+  if (g && g.trips) out.push('Перекидання для грейсу (з ліміту на свою картку й назад): ' + g.trips + (g.fee ? ', комісія ' + money0_(g.fee) : '') +
+    '. Обидва рядки кожного тепер «' + CAT_OWN_MOVE + '», а не червоні «уточніть»; у «мої» йде лише комісія.');
+  else if (g && g.own) out.push('Перекази між своїми картками (за описом банку): ' + g.own + ' рядків стали «' + CAT_OWN_MOVE + '».');
+  (g ? g.closed : []).forEach(x => out.push('✓ План виконано: ' + x));
+  if (ss.getSheetByName(REG_SHEET)) {
+    try { const r = regPlansSync_(ss), t = graceRowText_(r.grace); if (t) out.push(t); } catch (e) { /* плани поставить розклад */ }
   }
   return out;
 }

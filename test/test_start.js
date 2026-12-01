@@ -32,7 +32,8 @@ t('«🚀 Підключення» in an empty table: builds, opens the side pan
   assert.strictEqual(set.getRange('B5').getValue(), 1);
   assert.strictEqual(JSON.stringify(env.ss.getSheetByName('ФОП').getRange('A14:E14').getValues()[0]), JSON.stringify(['Олена', '3', '', 'так', 'так']));
   const rows = c.readJournal_(env.ss).filter(o => !o.blank);
-  assert.ok(rows.length > 30 && rows.every(o => o.d.indexOf('[демо] ') === 0 || o.d.indexOf('[Регулярний] [демо] ') === 0));
+  // плани податків ФОП (ФОП вписано на кроці вище) справжні, не демо: з грудня строк ЄСВ за IV квартал (20.01) уже в горизонті планів
+  assert.ok(rows.length > 30 && rows.every(o => o.d.indexOf('[демо] ') === 0 || o.d.indexOf('[Регулярний] [демо] ') === 0 || o.d.indexOf('[ФОП] ') === 0));
   assert.ok(rows.some(o => o.d.indexOf('[Регулярний] [демо] Комуналка: ') === 0 && o.e === '🔁 план регулярний'), 'демо-правила «Регулярних» стали планами');
   assert.ok(rows.some(o => o.g === 'Олена') && rows.some(o => o.g === 'спільне'), 'у сім\'ї демо розкладене за «Хто»');
   const st = env.ss.getSheetByName('⚡ Швидке підключення');

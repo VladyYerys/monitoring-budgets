@@ -809,7 +809,8 @@ function regPlansSync_(ss) {
   if (!ss.getSheetByName(JOURNAL) || !sh) return st;
   const x30 = regIsX_(sh);
   try { regOrder_(ss); regDefaults_(ss); regColors_(ss); } catch (e) { /* порядок і кольори наведе наступне оновлення */ }
-  try { graceRuleSync_(ss); } catch (e) { /* комісія за грейс: наступного разу */ }
+  let grace = '';
+  try { grace = graceRuleSync_(ss); } catch (e) { /* комісія за грейс: наступного разу */ }
   const today = todayKey_(ss), rows = readJournal_(ss), rules = regList_(ss);
   const horizon = lastDayOf_(addDays_(lastDayOf_(today.slice(0, 7)), 1).slice(0, 7));
   try { regBdaySync_(ss, rules); } catch (e) { /* день зарплати: наступного разу */ }
@@ -839,6 +840,7 @@ function regPlansSync_(ss) {
   try { planHintsSync_(ss, rules, cur || (cur = readJournal_(ss)), today, types); } catch (e) { /* підказки: наступного разу */ }
   try { reasonsSync_(ss, cur || readJournal_(ss)); } catch (e) { /* причини «з ліміту»: наступного разу */ }
   PropertiesService.getDocumentProperties().setProperties({ reg_day: today, reg_t: String(Date.now()) });
+  r.grace = grace;
   return r;
 }
 
@@ -941,32 +943,78 @@ function planHintsSync_(ss, rules, rows, today, types) {
  * «Комісія за грейс» (версія 41, модуль «💳 Кредитний ліміт і грейс»): рядок «Регулярних», суму (C) і «З» (F) якого ставить скрипт:
  * C = «Грейс: комісія, якщо все переказами» (шапка журналу, J2), F = строк грейсу. Щомісяця, день 31 (останній день місяця), «Комісії й відсотки
  * банку». Боргу на грейсі немає: сума 0, планів немає. Не потрібна: «ні» (чи видаліть рядок: сам більше не з'явиться).
+ * Версія 0.5.18: рядка немає й ви його не видаляли (скажімо, крок 41 не знайшов вільного рядка): синхронізація планів додає його сама.
  */
 const GRACE_RULE = 'Комісія за грейс', GRACE_NOTE = '💳 Суму й «З» ставить скрипт: комісія, якщо весь борг на грейсі закривати переказами з ліміту ' +
   '(шапка журналу, J2), на строк грейсу. Не потрібна: «ні».';
+/** Стан рядка (document property): seen (рядок є), gone (був і зник: ви видалили, не повертаємо), full (немає куди додати). Версія 0.5.18. */
+const GRACE_ROW_KEY = 'grace_row';
+
+/** Журнал уже з записами (не лише плани): нова порожня таблиця рядка «Комісія за грейс» сама не отримує (прикладів і так досить). */
+function journalUsed_(ss) { return !!ss.getSheetByName(JOURNAL) && readJournal_(ss).some(o => !o.blank && !isPlan_(o.e) && String(o.d).indexOf(DEMO_TAG) !== 0); }   // демо-місяць не рахується
+
+/**
+ * Рядок «Комісія за грейс» на «Регулярних»: у перший вільний рядок; вільного немає: замість останнього нечіпаного прикладу шаблону
+ * («💡 Приклад», «Увімкнено: ні», назва з прикладів). → { i: індекс рядка або −1, ex: назва прикладу, який замінено }
+ */
+function graceRowPut_(sh) {
+  const n = REG_LAST - REG_FIRST + 1, v = sh.getRange(REG_FIRST, 1, n, REG_IN_N).getValues(), notes = sh.getRange(REG_FIRST, 1, n, 1).getNotes();
+  let i = v.findIndex(r => !r.some(x => x !== '' && x !== null)), ex = '';
+  if (i < 0) {
+    for (let k = n - 1; k >= 0 && i < 0; k--) {
+      const name = String(v[k][0]).trim();
+      if (String(notes[k][0] || '').indexOf(REG_EX_MARK) === 0 && REG_EXAMPLES.some(x => x[0] === name) && String(v[k][8]).trim() === MOD_NO) { i = k; ex = name; }
+    }
+    if (i >= 0) sh.getRange(REG_FIRST + i, 1, 1, REG_N).clearContent();
+  }
+  if (i < 0) return { i: -1, ex: '' };
+  sh.getRange(REG_FIRST + i, 1, 1, REG_IN_N).setValues([[GRACE_RULE, CAT_FEE, 0, 31, REG_PER[0], '', '', '', MOD_YES, '', RK.pay, '', '', '', '', '']]);
+  sh.getRange(REG_FIRST + i, 1).setNote(GRACE_NOTE);
+  return { i: i, ex: ex };
+}
+
+/**
+ * Сума (C) і «З» (F) рядка «Комісія за грейс» з «Головного». Рядка немає (версія 0.5.18): додаємо сам, якщо модуль «💳 Ліміт» увімкнено, журнал
+ * уже з записами і ви його не видаляли (видалили: більше не з'являється). → '' | 'changed' | 'added' | 'added:приклад' | 'full'
+ */
 function graceRuleSync_(ss) {
   const sh = ss.getSheetByName(REG_SHEET);
-  if (!sh || !regIsX_(sh) || !modOn_('credit') || !ss.getSheetByName(MAIN_SHEET)) return false;
-  const n = REG_LAST - REG_FIRST + 1, names = sh.getRange(REG_FIRST, 1, n, 1).getValues().map(r => String(r[0]).trim()), i = names.indexOf(GRACE_RULE);
-  if (i < 0) return false;
+  if (!sh || !regIsX_(sh) || !modOn_('credit') || !ss.getSheetByName(MAIN_SHEET)) return '';
+  const dp = PropertiesService.getDocumentProperties(), was = dp.getProperty(GRACE_ROW_KEY) || '';
+  const n = REG_LAST - REG_FIRST + 1, names = sh.getRange(REG_FIRST, 1, n, 1).getValues().map(r => String(r[0]).trim());
+  let i = names.indexOf(GRACE_RULE), out = '';
+  if (i < 0) {
+    if (was === 'seen') { dp.setProperty(GRACE_ROW_KEY, 'gone'); return ''; }       // ви видалили рядок: не повертаємо
+    if (was === 'gone' || !journalUsed_(ss)) return '';
+    const put = graceRowPut_(sh);
+    if (put.i < 0) { if (was !== 'full') dp.setProperty(GRACE_ROW_KEY, 'full'); return 'full'; }
+    i = put.i; out = put.ex ? 'added:' + put.ex : 'added';
+  }
+  if (was !== 'seen') dp.setProperty(GRACE_ROW_KEY, 'seen');
   const m = mainByLabel_(ss), fee = Math.max(0, Math.round(Number(m(MAIN_GRACE[10])) || 0)), due = m(MAIN_GRACE[5]), tz = ss.getSpreadsheetTimeZone();
   const cur = sh.getRange(REG_FIRST + i, 3, 1, 4).getValues()[0], dueKey = dateKey_(due, tz), curKey = dateKey_(cur[3], tz);
-  let ch = false;
-  if (Math.abs((Number(cur[0]) || 0) - fee) >= 1) { sh.getRange(REG_FIRST + i, 3).setValue(fee); ch = true; }
-  if (/^\d{4}-\d\d-\d\d$/.test(dueKey) && dueKey !== curKey) { sh.getRange(REG_FIRST + i, 6).setValue(Utilities.parseDate(dueKey, tz, 'yyyy-MM-dd')); ch = true; }
-  return ch;
+  if (Math.abs((Number(cur[0]) || 0) - fee) >= 1) { sh.getRange(REG_FIRST + i, 3).setValue(fee); out = out || 'changed'; }
+  if (/^\d{4}-\d\d-\d\d$/.test(dueKey) && dueKey !== curKey) { sh.getRange(REG_FIRST + i, 6).setValue(Utilities.parseDate(dueKey, tz, 'yyyy-MM-dd')); out = out || 'changed'; }
+  return out;
+}
+
+/** Текст для звіту: що сталося з рядком «Комісія за грейс». Нічого: ''. */
+function graceRowText_(st) {
+  if (st === 'full') return '⚠️ «' + GRACE_RULE + '»: на «' + REG_SHEET + '» немає вільного рядка (усі ' + (REG_LAST - REG_FIRST + 1) + ' зайняті). Видаліть непотрібний, і рядок додасться сам.';
+  if (String(st).indexOf('added') === 0) return '«' + REG_SHEET + '»: додано рядок «' + GRACE_RULE + '»' + (st.length > 5 ? ' (замість прикладу «' + st.slice(6) + '»)' : '') +
+    ': суму й «З» ставить скрипт, план у журналі на строк грейсу. Не потрібен: «ні».';
+  return '';
 }
 
 /** Крок 41: рядок «Комісія за грейс» на «Регулярних», якщо його ще немає (модуль «💳 Кредитний ліміт» увімкнено: «так»). → чи додано */
 function graceRuleAdd_(ss) {
   const sh = ss.getSheetByName(REG_SHEET);
   if (!sh || !regIsX_(sh)) return false;
-  const n = REG_LAST - REG_FIRST + 1, v = sh.getRange(REG_FIRST, 1, n, REG_IN_N).getValues();
-  if (v.some(r => String(r[0]).trim() === GRACE_RULE)) return false;
-  const i = v.findIndex(r => !r.some(x => x !== '' && x !== null));
-  if (i < 0) return false;
-  sh.getRange(REG_FIRST + i, 1, 1, REG_IN_N).setValues([[GRACE_RULE, CAT_FEE, 0, 31, REG_PER[0], '', '', '', modOn_('credit') ? MOD_YES : MOD_NO, '', RK.pay, '', '', '', '', '']]);
-  sh.getRange(REG_FIRST + i, 1).setNote(GRACE_NOTE);
+  const n = REG_LAST - REG_FIRST + 1;
+  if (sh.getRange(REG_FIRST, 1, n, 1).getValues().some(r => String(r[0]).trim() === GRACE_RULE)) return false;
+  const put = graceRowPut_(sh);
+  if (put.i < 0) return false;
+  if (!modOn_('credit')) sh.getRange(REG_FIRST + put.i, 9).setValue(MOD_NO);
   graceRuleSync_(ss);
   return true;
 }
@@ -977,5 +1025,6 @@ function regularNow() {
   const ss = SpreadsheetApp.getActive();
   if (!ss.getSheetByName(REG_SHEET)) { try { schemaRun_(ss); } catch (e) { show_('🔁 Регулярні', ['⚠️ ' + esc_(e.message)]); return; } }
   const r = regPlansSync_(ss);
-  show_('🔁 Регулярні', ['Плани в журналі: +' + r.added + ', оновлено ' + r.updated + ', прибрано ' + r.removed + '.', 'Стан кожного правила: колонка J на «' + REG_SHEET + '».']);
+  show_('🔁 Регулярні', ['Плани в журналі: +' + r.added + ', оновлено ' + r.updated + ', прибрано ' + r.removed + '.', 'Стан кожного правила: колонка J на «' + REG_SHEET + '».',
+    esc_(graceRowText_(r.grace))].filter(Boolean));
 }

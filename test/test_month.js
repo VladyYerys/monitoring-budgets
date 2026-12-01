@@ -36,14 +36,14 @@ t('«Комісія за грейс»: рядок на «Регулярних» 
   assert.strictEqual(c.graceRuleAdd_(env.ss), true); assert.ok(idx() >= 0);
   const lab = l => 1 + m.getRange('A1:A120').getValues().findIndex(r => r[0] === l);
   const due = c.lastDayOf_(c.addDays_(c.lastDayOf_(day(env, 0).slice(0, 7)), 1).slice(0, 7));    // кінець наступного місяця
-  m.getRange(lab('Грейс: комісія, якщо все переказами'), 2).setValue(2160); m.getRange(lab('Грейс: строк'), 2).setValue(D(due));
+  m.getRange(lab('Грейс: комісія, якщо все переказами'), 2).setValue(1840); m.getRange(lab('Грейс: строк'), 2).setValue(D(due));
   c.regPlansSync_(env.ss);
   const r = 5 + idx(), v = reg.getRange(r, 1, 1, 11).getValues()[0];
   assert.strictEqual(JSON.stringify([v[0], v[1], v[2], v[3], v[4], c.dateKey_(v[5], tz), v[8], v[10]]),
-    JSON.stringify(['Комісія за грейс', 'Комісії й відсотки банку', 2160, 31, 'щомісяця', due, 'так', 'платіж']));
+    JSON.stringify(['Комісія за грейс', 'Комісії й відсотки банку', 1840, 31, 'щомісяця', due, 'так', 'платіж']));
   assert.ok(/Суму й «З» ставить скрипт/.test(reg.getRange(r, 1).getNotes()[0][0]));
   const plans = () => c.readJournal_(env.ss).filter(o => o.d.indexOf('[Регулярний] Комісія за грейс:') === 0 && o.e === '🔁 план регулярний');
-  assert.strictEqual(JSON.stringify(plans().map(o => [o.key, o.b, o.c])), JSON.stringify([[due, 2160, 'Комісії й відсотки банку']]), 'лише від строку');
+  assert.strictEqual(JSON.stringify(plans().map(o => [o.key, o.b, o.c])), JSON.stringify([[due, 1840, 'Комісії й відсотки банку']]), 'лише від строку');
   // боргу на грейсі немає: 0, планів немає, у «Стані» пояснення
   m.getRange(lab('Грейс: комісія, якщо все переказами'), 2).setValue(0);
   c.regPlansSync_(env.ss);
@@ -67,10 +67,49 @@ t('«Комісія за грейс»: рядок на «Регулярних» 
   assert.strictEqual(K(c, 'STEPS').find(x => x.v === 41).done(env.ss), true, 'видалили рядок: крок зроблено, не повертає');
 });
 
+t('«Комісія за грейс» з\'являється сама (версія 0.5.18): крок 41 її не додав; немає вільного рядка: замість прикладу; ви видалили: не повертається', () => {
+  const env = setup(), c = env.ctx, reg = env.ss.getSheetByName('Регулярні'), m = env.ss.getSheetByName('Головне'), j = env.ss.getSheetByName('Журнал'), tz = 'Europe/Kiev';
+  const D = x => env.Utilities.parseDate(x, tz, 'yyyy-MM-dd'), names = () => reg.getRange('A5:A54').getValues().map(r => r[0]);
+  const idx = () => names().indexOf('Комісія за грейс'), lab = l => 1 + m.getRange('A1:A120').getValues().findIndex(r => r[0] === l);
+  const due = c.lastDayOf_(c.addDays_(c.lastDayOf_(day(env, 0).slice(0, 7)), 1).slice(0, 7));
+  m.getRange(lab('Грейс: комісія, якщо все переказами'), 2).setValue(1915); m.getRange(lab('Грейс: строк'), 2).setValue(D(due));
+  env.docProps.setProperty('grace_rule', '1');                                   // крок 41 пройшов, а рядка немає
+  c.regPlansSync_(env.ss);
+  assert.ok(idx() < 0, 'порожня таблиця (лише приклади): не додаємо');
+  j.getRange('A5:E5').setValues([[D(day(env, -1)), 100, 'Продукти', 'хліб', '✅ факт']]);
+  const r = c.regPlansSync_(env.ss);
+  assert.ok(idx() >= 0 && r.grace === 'added', r.grace);
+  const row = reg.getRange(5 + idx(), 1, 1, 11).getValues()[0];
+  assert.strictEqual(JSON.stringify([row[1], row[2], row[3], c.dateKey_(row[5], tz), row[8], row[10]]), JSON.stringify(['Комісії й відсотки банку', 1915, 31, due, 'так', 'платіж']));
+  const plans = () => c.readJournal_(env.ss).filter(o => o.d.indexOf('[Регулярний] Комісія за грейс:') === 0 && o.e === '🔁 план регулярний');
+  assert.strictEqual(JSON.stringify(plans().map(o => [o.key, o.b])), JSON.stringify([[due, 1915]]), 'план одразу');
+  assert.ok(/додано рядок «Комісія за грейс»/.test(c.graceRowText_(r.grace)));
+  // ви видалили рядок: більше не з'являється
+  reg.getRange(5 + idx(), 1, 1, 21).clearContent();
+  c.regPlansSync_(env.ss); c.regPlansSync_(env.ss);
+  assert.ok(idx() < 0 && env.docProps.getProperty('grace_row') === 'gone');
+  assert.strictEqual(plans().length, 0);
+  // інша таблиця: «Регулярні» повні (свої рядки й приклади): рядок замість останнього прикладу
+  env.docProps.deleteProperty('grace_row');
+  names().forEach((x, i) => { if (!x) reg.getRange(5 + i, 1, 1, 9).setValues([['Моє правило ' + i, 'Продукти', 100, 5, 'щомісяця', '', '', '', 'ні']]); });
+  const ex = K(c, 'REG_EXAMPLES').map(x => x[0]), lastEx = names().filter(x => ex.indexOf(x) >= 0).pop();
+  const r2 = c.regPlansSync_(env.ss);
+  assert.ok(idx() >= 0 && names().indexOf(lastEx) < 0 && r2.grace === 'added:' + lastEx, r2.grace);
+  assert.ok(/замість прикладу/.test(c.graceRowText_(r2.grace)));
+  // ні вільного рядка, ні прикладу: «full», у звіті підказка
+  env.docProps.deleteProperty('grace_row');
+  reg.getRange(5 + idx(), 1, 1, 21).clearContent();
+  names().forEach((x, i) => { if (!x || ex.indexOf(x) >= 0) { reg.getRange(5 + i, 1, 1, 9).setValues([['Ще правило ' + i, 'Продукти', 100, 5, 'щомісяця', '', '', '', 'ні']]); reg.getRange(5 + i, 1).setNote(''); } });
+  const r3 = c.regPlansSync_(env.ss);
+  assert.ok(idx() < 0 && r3.grace === 'full' && /немає вільного рядка/.test(c.graceRowText_('full')));
+  reg.getRange(5 + 3, 1, 1, 21).clearContent();
+  assert.strictEqual(c.regPlansSync_(env.ss).grace, 'added', 'звільнили рядок: додається');
+});
+
 t('плани правила, раніше за його «З», прибираються (і прострочені)', () => {
   const c = setup().ctx;
-  const rule = { i: 0, name: 'Комісія за грейс', cat: 'Комісії й відсотки банку', amt: 2160, day: 31, per: 'щомісяця', from: '2026-12-31', to: '', who: '', on: true, debt: false, budget: false, bank: '' };
-  const old = { row: 50, key: '2026-11-30', b: 2160, c: 'Комісії й відсотки банку', d: '[Регулярний] Комісія за грейс: 11.2026', e: '🔁 план регулярний', bank: ['', '', '', '', '', ''], blank: false };
+  const rule = { i: 0, name: 'Комісія за грейс', cat: 'Комісії й відсотки банку', amt: 1840, day: 31, per: 'щомісяця', from: '2026-12-31', to: '', who: '', on: true, debt: false, budget: false, bank: '' };
+  const old = { row: 50, key: '2026-11-30', b: 1840, c: 'Комісії й відсотки банку', d: '[Регулярний] Комісія за грейс: 11.2026', e: '🔁 план регулярний', bank: ['', '', '', '', '', ''], blank: false };
   const w = c.regWanted_([rule], [old], '2026-12-02', '2027-01-31', {});
   assert.ok(w.paid.indexOf(old.d) >= 0 && !w.state[0].over, JSON.stringify(w.state[0]));
   assert.ok(w.want.some(x => x.key === '[Регулярний] Комісія за грейс: 12.2026' && x.date === '2026-12-31'));
