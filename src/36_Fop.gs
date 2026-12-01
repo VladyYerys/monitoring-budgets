@@ -177,10 +177,15 @@ function tagPlansSync_(ss, tag, want, rows, drop) {
     const w = byKey[o.d.split(' · ')[0]];
     if (w && Math.abs(dayDiff_(o.key, w.date)) <= 40) delete byKey[w.key];
   });
+  const gone = [];
   rows.filter(o => o.e === STATUS_REG && o.d.indexOf(tag) === 0).forEach(o => {
     const w = byKey[o.d];
     if (!w) {
-      if (o.key >= today || (drop && drop.indexOf(o.d) >= 0)) { sh.getRange(o.row, 1, 1, J_INPUT_N).setValues([['', '', '', '', '', '', '', '']]); sh.getRange(o.row, colNum_(JC.bankId), 1, J_MOVE_N).setValues([emptyBank_().concat(['', ''])]); st.removed++; }
+      if (doneParse_(o.d)) return;                                      // версія 0.5.20: рядок з «✓ факт …» (виконаний план) скрипт не прибирає ніколи
+      if (o.key >= today || (drop && drop.indexOf(o.d) >= 0)) {
+        sh.getRange(o.row, 1, 1, J_INPUT_N).setValues([['', '', '', '', '', '', '', '']]); sh.getRange(o.row, colNum_(JC.bankId), 1, J_MOVE_N).setValues([emptyBank_().concat(['', ''])]); st.removed++;
+        if (!(tag === BUD_TAG && o.key < today)) gone.push(o);              // минулі тижні бюджету: звичайна річ, без запису
+      }
       return;
     }
     delete byKey[o.d];
@@ -190,6 +195,12 @@ function tagPlansSync_(ss, tag, want, rows, drop) {
       st.updated++;
     }
   });
+  if (gone.length) {                                                 // версія 0.5.20: кожен прибраний рядок журналу на «Банк», з причиною
+    try {
+      bankLogAdd_(ss, gone.map(o => ['', o.key, o.b, o.d, '', '', '', '', 'рядок журналу прибрано: ' + (o.key >= today ? 'план більше не потрібен (місяць уже сплачено, ' +
+        'правило змінили чи вимкнули, або це дубль)' : 'минулий план без факту (правило вимкнули, борг закрили чи місяць сплачено)'), o.row, '']));
+    } catch (e) { /* журнал «Банк»: не критично */ }
+  }
   const add = Object.keys(byKey).map(k => byKey[k]);
   if (add.length) {
     let lastUsed = -1;

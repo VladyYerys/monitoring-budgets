@@ -661,7 +661,10 @@ function regRowPayee_(o) {
  * → { want: [{ key, date, amount, cat, who, rule }], paid: [key], state: { rule.i: { next, paidYm, over, learn, … } }, done: [{ key, rule, plan, fact, date }] }
  */
 function regWanted_(rules, rows, today, horizon, types) {
-  const want = [], paid = [], state = {}, claimed = {}, done = [];
+  const want = [], paid = [], state = {}, claimed = {}, done = [], byName = {};
+  rules.forEach(r => { if (!byName[r.name]) byName[r.name] = r; });
+  // версія 0.5.20: тег правила (не боргу) на факті іншої категорії більше не діє: ви змінили категорію операції, що закрила план
+  const staleTag = o => { const r = byName[planRuleOf_(o.d)]; return !!r && !r.debt && !!r.cat && o.c !== r.cat; };
   const facts = rows.filter(o => regFact_(o, today));
   rules.filter(r => r.debt).concat(rules.filter(r => !r.debt)).forEach(rule => {
     const st = state[rule.i] = { next: '', paidYm: '', over: '' };
@@ -691,15 +694,16 @@ function regWanted_(rules, rows, today, horizon, types) {
       const part = o => o.d.indexOf(key + ' · ' + PART_MARK) === 0, anyPart = o => o.d.indexOf(' · ' + PART_MARK + ' · ') > 0 || / · частина$/.test(o.d);
       const amtOk = o => Math.abs(Number(o.b) - rule.amt) <= rule.amt * REG_TOL + 0.005;
       const payee = o => !!rule.bank && !!(o.bank && o.bank[0]) && (payeeSame_(rule.bank, String(o.bank[1] || '')) || payeeIn_(rule.bank, o.d));
-      let hit = facts.find(o => !claimed[o.row] && (o.d === key || (o.d.indexOf(key + ' · ') === 0 && !part(o))));   // « · …»: план закрила операція з банку
+      const not = o => notPlanOf_(o.d, key);                                        // версія 0.5.20: ви сказали, що ця операція не для цього плану
+      let hit = facts.find(o => !claimed[o.row] && !not(o) && !staleTag(o) && (o.d === key || (o.d.indexOf(key + ' · ') === 0 && !part(o))));   // « · …»: план закрила операція з банку
       let byCat = false;
       if (!hit) {
-        hit = facts.find(o => !claimed[o.row] && o.c === rule.cat && !regTaggedOther_(o.d, rule.name) && !anyPart(o) && (
+        hit = facts.find(o => !claimed[o.row] && !not(o) && o.c === rule.cat && (!regTaggedOther_(o.d, rule.name) || staleTag(o)) && !anyPart(o) && (
           (near(o.key) && (amtOk(o) || (o.d && o.d.indexOf(rule.name) >= 0) || (inc && !nearOther(o)))) || (early(o.key) && amtOk(o) && !nearOther(o)) || (early(o.key) && hasName(o)) ||
           ((near(o.key) || early(o.key)) && payee(o) && Number(o.b) >= rule.amt * (1 - REG_TOL) - 0.005)));
         byCat = !!hit;
       }
-      const parts = facts.filter(o => !claimed[o.row] && part(o)), got = round2_(parts.reduce((x, o) => x + (Number(o.b) || 0), 0));
+      const parts = facts.filter(o => !claimed[o.row] && part(o) && !not(o) && !staleTag(o)), got = round2_(parts.reduce((x, o) => x + (Number(o.b) || 0), 0));
       if (!hit && got > 0 && got >= rule.amt * (1 - PLAN_TOL) - 0.005) hit = parts[0];   // частинами сплачено (від 90 %)
       if (hit) {
         claimed[hit.row] = true; parts.forEach(o => { claimed[o.row] = true; }); paid.push(key); st.paidYm = ym;
@@ -820,10 +824,11 @@ function regPlansSync_(ss) {
   try { regOrder_(ss); regDefaults_(ss); regColors_(ss); } catch (e) { /* порядок і кольори наведе наступне оновлення */ }
   let grace = '';
   try { grace = graceRuleSync_(ss); } catch (e) { /* комісія за грейс: наступного разу */ }
-  const today = todayKey_(ss), rows = readJournal_(ss), rules = regList_(ss);
+  const today = todayKey_(ss), rules = regList_(ss), types = catTypes_(ss), rows = readJournal_(ss);
   const horizon = lastDayOf_(addDays_(lastDayOf_(today.slice(0, 7)), 1).slice(0, 7));
   try { regBdaySync_(ss, rules); } catch (e) { /* день зарплати: наступного разу */ }
-  const types = catTypes_(ss), w = regWanted_(rules, rows, today, horizon, types);
+  try { regRevertSync_(ss, rows, rules); } catch (e) { /* повернуті вами плани: наступного разу */ }
+  const w = regWanted_(rules, rows, today, horizon, types);
   try { regDoneSync_(ss, rows, w); } catch (e) { /* «☑ план виконано»: наступного разу */ }
   const r = tagPlansSync_(ss, REG_TAG, w.want, rows, w.paid);
   try { pfSync_(ss, rows, today); } catch (e) { /* «📏 План і факт»: наступного разу */ }
@@ -848,6 +853,7 @@ function regPlansSync_(ss) {
   try { const b = budPlansSync_(ss, rules, cur || (cur = readJournal_(ss)), today, horizon); if (b.added || b.updated || b.removed) cur = null; r.budgets = b; } catch (e) { /* наступного разу */ }
   try { forecastAdviceSync_(ss, rules, cur || (cur = readJournal_(ss)), today); } catch (e) { /* наступного разу */ }
   try { planHintsSync_(ss, rules, cur || (cur = readJournal_(ss)), today, types); } catch (e) { /* підказки: наступного разу */ }
+  try { importHintsClean_(ss, cur || (cur = readJournal_(ss))); } catch (e) { /* підказки імпорту: наступного разу */ }
   try { reasonsSync_(ss, cur || readJournal_(ss)); } catch (e) { /* причини «з ліміту»: наступного разу */ }
   PropertiesService.getDocumentProperties().setProperties({ reg_day: today, reg_t: String(Date.now()) });
   r.grace = grace;
@@ -872,12 +878,13 @@ function regIfDue_(ss) {
  */
 function regDoneSync_(ss, rows, w) {
   const sh = ss.getSheetByName(JOURNAL), z = colNum_(JC.bankDesc), of = (o, key) => o.d === key || o.d.indexOf(key + ' · ') === 0;
+  const hand = o => isDone_(o.e) && (o.d.indexOf(' · ' + HAND_MARK) > 0 || !doneParse_(o.d));   // версія 0.5.20: ваш «☑» (запам'ятовуємо й після факту)
   let n = 0;
   (w.done || []).forEach(x => {
     if (!x.date) return;
     const r = rows.find(o => o.e === STATUS_REG && o.d === x.key) || rows.find(o => isDone_(o.e) && of(o, x.key));
     if (!r) return;
-    const note = doneNote_(x.key, x.date, x.fact), b = x.plan !== null && x.plan !== undefined ? x.plan : Number(r.b);
+    const note = doneNote_(x.key, x.date, x.fact) + (hand(r) ? ' · ' + HAND_MARK : ''), b = x.plan !== null && x.plan !== undefined ? x.plan : Number(r.b);
     if (isDone_(r.e) && r.d === note && Math.abs(Number(r.b) - b) < 0.005) return;
     sh.getRange(r.row, 2).setValue(b);
     sh.getRange(r.row, 4, 1, 2).setValues([[note, STATUS_DONE]]);
@@ -888,9 +895,79 @@ function regDoneSync_(ss, rows, w) {
     if (rows.some(o => isPlan_(o.e) && o.d === x.key)) return;
     const c = rows.find(o => isDone_(o.e) && of(o, x.key) && !!doneParse_(o.d));   // лише закритий скриптом (є «✓ факт …»); ваш «☑ план виконано» не чіпаємо
     if (!c) return;
+    if (c.d.indexOf(' · ' + HAND_MARK) > 0) { sh.getRange(c.row, 4).setValue(x.key); c.d = x.key; n++; return; }   // був ваш «☑»: знову ваш, не план
     sh.getRange(c.row, 4, 1, 2).setValues([[x.key, STATUS_REG]]);
     c.e = STATUS_REG; c.d = x.key; c.m = 1; n++;
   });
+  return n;
+}
+
+const NOT_PLAN = '🚫 не план';
+/** Чиста функція (версія 0.5.20): позначка в коментарі операції «це не для плану Назва: мм.рррр» (ви повернули план, який вона закрила). */
+function notPlanMark_(key) { return NOT_PLAN + ' «' + String(key).slice(REG_TAG.length) + '»'; }
+/** Чиста функція: у коментарі є позначка «не для цього плану». */
+function notPlanOf_(d, key) { return String(d || '').indexOf(notPlanMark_(key)) >= 0; }
+
+/**
+ * Версія 0.5.20 (B-03): сірий «☑ план виконано», який закрив скрипт, ви повернули в «🔁 план регулярний» чи «план»: «це не той факт».
+ * План знову синій (коментар: лише ключ плану), операцію з банку, що його закрила, відв'язуємо: без тегу плану й категорії (чернетка: оберіть
+ * категорію) і з позначкою «🚫 не план «Назва: мм.рррр»», тож ні імпорт, ні синхронізація її до цього плану не прив'яжуть; «разом з»: обидва
+ * рядки знову одним (сума банку), обидва плани з позначкою. Те саме, якщо ви ще й стерли «✓ факт …» з коментаря, а операція з тегом плану
+ * й його категорією лишилась. Факт без тегу (ваш рядок тієї ж категорії, дата й сума з «✓ факт …»): лише позначка. Усе на «Банк».
+ * rows міняє на місці. → скільки планів повернуто
+ */
+function regRevertSync_(ss, rows, rules) {
+  const sh = ss.getSheetByName(JOURNAL), byName = {}, today = todayKey_(ss), log = [], keyRe = /^\[Регулярний\] (.+): \d\d\.\d{4}$/;
+  if (!sh) return 0;
+  rules.forEach(r => { if (!byName[r.name]) byName[r.name] = r; });
+  const put = (o, vals) => {                                               // { b, c, d, e }: лише змінене
+    if (vals.b !== undefined && vals.b !== o.b) { sh.getRange(o.row, 2).setValue(vals.b); o.b = vals.b; }
+    if (vals.c !== undefined && vals.c !== o.c) { sh.getRange(o.row, 3).setValue(vals.c); o.c = vals.c; }
+    if (vals.d !== undefined && vals.d !== o.d) { sh.getRange(o.row, 4).setValue(vals.d); o.d = vals.d; }
+    if (vals.e !== undefined && vals.e !== o.e) { sh.getRange(o.row, 5).setValue(vals.e); o.e = vals.e; }
+  };
+  const tagOf = o => String(o.d).split(' · ')[0];
+  const strip = (d, key) => {                                              // коментар операції без тегу плану й «разом з …»
+    let x = String(d);
+    if (x.indexOf(key + ' · ') === 0) x = x.slice(key.length + 3);
+    return x.replace(new RegExp('^' + BOTH_MARK + ' «[^»]*»(?: · |$)'), '');
+  };
+  let n = 0;
+  rows.forEach(p => {
+    if (p.blank || !isPlan_(p.e) || String(p.d).indexOf(REG_TAG) !== 0) return;
+    const dp = doneParse_(p.d), key = dp ? dp.key : String(p.d), m = keyRe.exec(key);
+    if (!m) return;
+    const rule = byName[m[1]];
+    const tagged = rows.filter(o => !o.blank && o.row !== p.row && o.bank && o.bank[0] && !isPlan_(o.e) && !isDone_(o.e) &&
+      String(o.d).indexOf(key + ' · ') === 0 && String(o.d).indexOf(key + ' · ' + PART_MARK) !== 0);
+    if (!dp && !(rule && !rule.debt && tagged.some(o => o.c === rule.cat && !notPlanOf_(o.d, key)))) return;   // лише ключ: коли операція з тегом і категорією плану лишилась
+    tagged.forEach(o => {
+      if (o.blank) return;
+      const id = String(o.bank[0]), base = id.slice(-TWIN_ID.length) === TWIN_ID ? id.slice(0, -TWIN_ID.length) : id;
+      const one = rows.find(x => !x.blank && x.bank && String(x.bank[0]) === base), two = rows.find(x => !x.blank && x.bank && String(x.bank[0]) === base + TWIN_ID);
+      if (one && two) {                                                    // «разом з»: знову один рядок на всю суму банку
+        const k1 = tagOf(one), k2 = tagOf(two), note = [strip(one.d, k1), notPlanMark_(k1), notPlanMark_(k2)].filter(Boolean).join(' · ');
+        put(one, { b: round2_(Math.abs(Number(one.bank[2]) || 0)), c: '', d: note, e: STATUS_DRAFT });
+        log.push(['', two.key, two.b, String(two.d).slice(0, 80), '', '', '', '', 'рядок журналу прибрано: другий рядок переказу «' + BOTH_MARK + '», ви повернули план «' +
+          m[1] + '» (переказ знову одним рядком ' + one.row + ')', two.row, two.acct || '']);
+        sh.getRange(two.row, 1, 1, J_INPUT_N).setValues([['', '', '', '', '', '', '', '']]);
+        sh.getRange(two.row, colNum_(JC.bankId), 1, J_MOVE_N).setValues([emptyBank_().concat(['', ''])]);
+        Object.assign(two, { blank: true, b: '', c: '', d: '', e: '', bank: emptyBank_() });
+        log.push([base, one.key, Number(one.bank[2]) || '', String(one.bank[1] || ''), '', '', '', '', '🚫 не для плану «' + m[1] + '» (ви повернули план): знову одним рядком, оберіть категорію', one.row, one.acct || '']);
+      } else {
+        put(o, { c: '', d: [strip(o.d, key), notPlanMark_(key)].filter(Boolean).join(' · '), e: STATUS_DRAFT });
+        log.push([id, o.key, Number(o.bank[2]) || '', String(o.bank[1] || ''), '', '', '', '', '🚫 не для плану «' + m[1] + '» (ви повернули план): оберіть категорію', o.row, o.acct || '']);
+      }
+    });
+    if (dp && !tagged.length && rule) {                                    // план закрив ваш рядок тієї ж категорії (без тегу): лише позначка
+      const f = rows.find(o => regFact_(o, today) && o.c === rule.cat && o.key === dp.date && Math.abs(Number(o.b) - Math.abs(dp.fact)) < 0.005 && !notPlanOf_(o.d, key));
+      if (f) put(f, { d: [f.d, notPlanMark_(key)].filter(Boolean).join(' · ') });
+    }
+    put(p, { d: key });
+    log.push(['', p.key, p.b, key, '', '', '', '', '↩ ви повернули план «' + m[1] + '»: знову план', p.row, '']);
+    n++;
+  });
+  if (log.length) { try { bankLogAdd_(ss, log); } catch (e) { /* журнал «Банк»: не критично */ } }
   return n;
 }
 
@@ -922,7 +999,7 @@ function planHints_(rules, rows, today, types) {
     let best = null;
     cands.forEach(o => {
       const a = Number(o.bank[2]);
-      if ((a > 0) !== inc || o.key < from || o.key > to) return;
+      if ((a > 0) !== inc || o.key < from || o.key > to || notPlanOf_(o.d, p.d)) return;
       const pay = !!rule.bank && (payeeSame_(rule.bank, String(o.bank[1] || '')) || payeeIn_(rule.bank, o.d)), diff = Math.abs(Math.abs(a) - plan) / plan;
       if (!pay && diff > REG_TOL + 1e-9) return;
       const sc = (pay ? 0 : 10) + diff + Math.abs(dayDiff_(o.key, p.key)) / 100;
@@ -932,6 +1009,22 @@ function planHints_(rules, rows, today, types) {
       p.c + '», і план закриється' });
   });
   return out;
+}
+
+/**
+ * Версія 0.5.20 (B-04): підказка імпорту в коментарі операції («💡 схоже на план …: оберіть категорію …», «💡 підходить до двох планів …»)
+ * зникає, щойно операція отримала категорію (ваш вибір її вже розв'язав). → скільки змінено
+ */
+function importHintsClean_(ss, rows) {
+  const sh = ss.getSheetByName(JOURNAL), z = colNum_(JC.note);
+  let n = 0;
+  rows.forEach(o => {
+    if (o.blank || !o.bank || !o.bank[0] || looseCat_(o.c) || isPlan_(o.e) || String(o.d).indexOf('💡') < 0) return;
+    const d = String(o.d).split(' · ').filter(x => !(x.indexOf('💡 ') === 0 && x.indexOf('оберіть категорію') > 0)).join(' · ');
+    if (d === o.d) return;
+    sh.getRange(o.row, z).setValue(d); o.d = d; n++;
+  });
+  return n;
 }
 
 /** Підказки в журналі: у службовій колонці «Опис банку» (Z) рядка плану (її показує «Прогноз», K); стара підказка, якої вже немає, зникає. → скільки змінено */

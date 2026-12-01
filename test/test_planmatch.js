@@ -456,7 +456,11 @@ t('ви самі поставили «☑ план виконано» (регу�
   j.getRange(r2, 1, 1, 5).setValues([[D(pd), 10000, 'Оренда житла', 'орендодавцю', FACT]]);
   c.regPlansSync_(env.ss);
   const got = J().filter(o => o.d.indexOf(rent.d) === 0 && o.e === DONE);
-  assert.strictEqual(got.length, 1); assert.strictEqual(got[0].d, c.doneNote_(rent.d, pd, 10000));
+  assert.strictEqual(got.length, 1); assert.strictEqual(got[0].d, c.doneNote_(rent.d, pd, 10000) + ' · ваш ☑', 'версія 0.5.20: пам\'ятає, що «☑» ваш');
+  // факт прибрали: знову ваш «☑» (не синій план), бо сплатили ви
+  j.getRange(J().find(o => o.d === 'орендодавцю').row, 3).setValue('Інші витрати');
+  c.regPlansSync_(env.ss);
+  assert.strictEqual(JSON.stringify(J().filter(o => o.d.indexOf(rent.d) === 0).map(o => [o.d, o.e])), JSON.stringify([[rent.d, DONE]]));
   // ви повернули статус плану: знову план
   j.getRange(J().find(o => o.d === debt.d).row, 5).setValue(REG);
   c.regPlansSync_(env.ss);
