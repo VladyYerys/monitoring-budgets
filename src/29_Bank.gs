@@ -13,7 +13,8 @@
  *      (pickPlan_): і раніше, у місяці плану (planEarly_) до дати плану (та сама сума ±1 %); відомий отримувач («Назва в банку», N, запам'ятовується сама) закриває за будь-якої суми, менша сума:
  *      частина, решта лишається планом; надходження з категорією з правила: будь-яка сума ±5 днів; один переказ на два плани; між своїми
  *      рахунками: план з тією ж сумою; не впевнено: підказка в чернетці й звіті;
- *   3) історія: цьому опису ви ≥ 3 рази ставили ту саму категорію (≥ 80 %) → вона; інакше підказка «зазвичай: …».
+ *   3) історія: цьому опису ви ≥ 3 рази ставили ту саму категорію (≥ 80 %) → вона; інакше підказка «зазвичай: …». З версії 0.5.21 «між своїми»
+ *      за історією лише підказка: переказ без пари (скажімо, на іншу свою картку, яку не підключено) міг і не повернутись.
  * Категорію визначено (правило, комісія, ФОП, між своїми, план, історія) → одразу «✅ факт» («Налаштування», B35: так).
  * Чернетками лишаються: червоний переказ, порожня категорія, «⏳ в обробці» (сума ще може змінитися, банк може скасувати);
  * коли «в обробці» завершилось і категорія є, наступний імпорт сам ставить «✅ факт».
@@ -25,9 +26,14 @@
  * «Скасування … в обробці» за ще не списаною покупкою чи невідомою: пропуск, як і раніше.
  * Покупка частинами й розстрочка (версія 0.5.4, модуль «🤝 Борги й розстрочки»): «Платіж МАГАЗИН - monomarket» (перший платіж),
  * «Погашення МАГАЗИН - monomarket», «Повне погашення МАГАЗИН - monomarket» чи «Повне погашення» (розстрочка на картку).
- * Рядок боргу «Регулярних» шукаємо за «Назвою в банку» чи назвою; план цього боргу ±10 днів закривається незалежно від категорії й суми;
+ * Рядок боргу «Регулярних» шукаємо за «Назвою в банку» чи назвою, а з версії 0.5.21 і за сумою платежу (partsFind_: одна покупка під двома назвами,
+ * кілька покупок одного магазину, «Повне погашення» за залишком); план цього боргу ±10 днів закривається незалежно від категорії й суми;
  * без плану: факт з категорією боргу й коментарем «[Регулярний] Назва: мм.рррр» (іде в «Сплачено»). Рядка немає: перший платіж
- * (чи перше погашення) додає його на «Регулярні» (сума всього порожня: її впише людина). «Повне погашення»: «Закрито» (P) = дата.
+ * (чи перше погашення) додає його на «Регулярні» (сума всього порожня: її впише людина; та сама назва вже є: «МАГАЗИН (2)»). «Повне погашення»:
+ * «Закрито» (P) = дата. «Погашення наступного платежу» без плану: перший ще не сплачений місяць. «Повернення платежу МАГАЗИН» (Mono скасував
+ * платіж частинами): категорія й тег того платежу, мінусом, тож місяць боргу знову не сплачено.
+ * Накопичення (версія 0.5.21): поповнення своєї банки Mono чи депозиту не витрата й не червоний переказ: план накопичень поруч («Заплати собі»…)
+ * чи «Заощадження»; зняття мінусом у тій самій категорії, гроші повертаються в «мої». Своя банка: є у вашому Mono чи з неї знімали.
  * Номер операції має приставку джерела: Mono без приставки, «pb:» ПриватБанк, «csv:» виписка.
  * * «Рахунки»: назва · банк · чий · вид (основна картка / інша картка / рахунок ФОП) · ФОП · ключ (відбиток, без номерів) · останній імпорт.
  * Основна картка: з неї «Дні» й контрольні точки. Інші картки сім'ї: у «мої» й «Місяці». Рахунок ФОП: лише «ФОП».
@@ -119,7 +125,7 @@ function bankIngest_(ss, src) {
   const logged = new Set(lastLog >= BANK_LOG_FIRST ? bankSh.getRange(BANK_LOG_FIRST, 2, lastLog - BANK_LOG_FIRST + 1, 1).getValues().map(r => String(r[0])) : []);
   const plan = planImport_({ items: src.items, pending: src.pending, journal: journal, logged: logged, rules: readRules_(ss), dateOf: src.dateOf, timeOf: src.timeOf,
     balShift: src.balShift, coverFrom: src.coverFrom, coverTo: src.coverTo, acc: src.acc, src: src.src || 'mono', types: catTypes_(ss), autoFact: autoFact_(ss),
-    debts: debtsOn ? regDebtsForBank_(ss) : null, regs: repair ? null : regsForBank_(ss), graceTrips: !repair && graceReady_(ss) });
+    debts: debtsOn ? regDebtsForBank_(ss, journal) : null, regs: repair ? null : regsForBank_(ss), graceTrips: !repair && graceReady_(ss), jarsSaved: jarsSaved_() });
   (src.extraLog || []).forEach(l => { if (!logged.has(l[0])) plan.log.push(l); });
   const w = writeDrafts_(sh, journal, plan, tz, src.acc);
   plan.vanish.forEach(row => {
@@ -302,16 +308,88 @@ function partsOf_(desc) {
   return null;
 }
 
-/** Чиста функція: рядок боргу «Регулярних» для платежу: за «Назвою в банку» чи назвою; без магазину: єдина відкрита розстрочка з таким платежем (разом з комісією). */
-function partsDebt_(debts, pt, abs) {
-  const list = (debts || []).filter(d => !d.closed && d.dir === DEBT_OWE);
-  const s = partsShop_(pt.shop);
-  if (s) {                                                         // старі рядки «наступного платежу X» теж знаходяться за X; порожній магазин: ні
+/** Чиста функція: рядок боргу «Регулярних» для платежу (partsFind_). → рядок або null */
+function partsDebt_(debts, pt, abs) { const f = partsFind_(debts, pt, abs); return f ? f.debt : null; }
+
+/**
+ * Чиста функція: рядок боргу для платежу частинами (версія 0.5.21, B-19: і за сумою). Mono пише звичайний платіж назвою магазину, а дострокове
+ * погашення назвою товару, і в одному магазині буває кілька покупок. Тож серед рядків з цією назвою («Назва в банку» чи назва; старі
+ * «наступного платежу X» теж за X) той, чий платіж дорівнює сумі (до 1 ₴), а «Повне погашення»: чий залишок дорівнює сумі. Жоден з такою
+ * назвою не підходить: відкритий борг частинами чи розстрочка під іншою назвою з платежем (повне погашення: залишком) рівно цієї суми,
+ * якщо такий один. Інакше: перший з цією назвою (як раніше). Без магазину: повне погашення: єдиний борг з таким залишком; інакше (і платіж)
+ * єдина відкрита розстрочка з таким платежем (±5 %; разом з комісією).
+ * debts: [{ name, bank, dir, kind, monthly, left (null: невідомо), closed }]. → null або { debt, how: 'amt' | 'left' | 'exact' | 'name' | 'inst' }
+ */
+function partsFind_(debts, pt, abs) {
+  const list = (debts || []).filter(d => !d.closed && d.dir === DEBT_OWE), final = pt.kind === 'final';
+  const eq = (a, b, tol) => typeof a === 'number' && Math.abs(a - b) <= tol + 1e-9, left = d => (typeof d.left === 'number' ? d.left : null);
+  const fits = (d, tol) => (final ? eq(left(d), abs, tol) : eq(Number(d.monthly), abs, tol));
+  const s = partsShop_(pt.shop), one = arr => (arr.length === 1 ? arr[0] : null);
+  if (s) {
     const same = x => { const t = partsShop_(x); return !!t && (t === s || (t.length >= 3 && s.length >= 3 && (t.indexOf(s) === 0 || s.indexOf(t) === 0))); };
-    return list.find(d => d.bank && same(d.bank)) || list.find(d => same(d.name)) || null;
+    const named = list.filter(d => d.bank && same(d.bank)).concat(list.filter(d => !(d.bank && same(d.bank)) && same(d.name)));
+    const byAmt = named.find(d => fits(d, 1));
+    if (byAmt) return { debt: byAmt, how: final ? 'left' : 'amt' };
+    const other = one(list.filter(d => named.indexOf(d) < 0 && (d.kind === DEBT_PARTS || d.kind === DEBT_INST) && fits(d, final ? 1 : 0.005)));
+    if (other) return { debt: other, how: 'exact' };                                // та сама сума до копійки: той самий борг під іншою назвою
+    return named.length ? { debt: named[0], how: 'name' } : null;
   }
-  const c = list.filter(d => d.kind === DEBT_INST && d.monthly > 0 && Math.abs(d.monthly - abs) <= Math.max(1, abs * 0.05));
-  return c.length === 1 ? c[0] : null;
+  if (final) { const d = one(list.filter(x => fits(x, 1))); if (d) return { debt: d, how: 'left' }; }   // залишок невідомий: як раніше, за платежем
+  const c = one(list.filter(d => d.kind === DEBT_INST && d.monthly > 0 && Math.abs(d.monthly - abs) <= Math.max(1, abs * 0.05)));
+  return c ? { debt: c, how: 'inst' } : null;
+}
+
+/**
+ * Чиста функція (версія 0.5.21): платіж іншої покупки в тому ж магазині? Сума не збігається з платежем рядка (понад 1 ₴ і 10 %) і не його залишок
+ * (останній платіж). Тоді «Платіж X - monomarket» це нова покупка: окремий рядок «X (2)».
+ */
+function partsOther_(debt, abs) {
+  const m = Number(debt.monthly) || 0, l = typeof debt.left === 'number' ? debt.left : null;
+  return Math.abs(m - abs) > Math.max(1, m * 0.1) && !(l !== null && Math.abs(l - abs) <= 1);
+}
+
+/** Чиста функція: назва нового рядка боргу: магазин, а вже є: «магазин (2)», «(3)»… */
+function partsName_(base, debts) {
+  const has = x => (debts || []).some(d => d.name === x);
+  if (!has(base)) return base;
+  for (let k = 2; k < 100; k++) if (!has(base + ' (' + k + ')')) return base + ' (' + k + ')';
+  return base;
+}
+
+/**
+ * Чиста функція (версія 0.5.21, B-08): місяць для «Погашення наступного платежу» без плану: перший від місяця платежу, за який ще немає
+ * факту з тегом цього боргу (журнал і вже розібрані операції цього імпорту). Ваш «☑» не враховуємо: його ставлять і на цей самий платіж.
+ */
+function partsNextYm_(rows, name, key) {
+  const paid = {};
+  (rows || []).forEach(o => { if (!isPlan_(o.e) && !isDone_(o.e) && Number(o.b) > 0) { const ym = regTagYm_(o.d, name); if (ym) paid[ym] = true; } });
+  let ym = key.slice(0, 7);
+  for (let k = 0; k < 120 && paid[ym]; k++) ym = addDays_(lastDayOf_(ym), 1).slice(0, 7);
+  return ym;
+}
+
+/** Чиста функція (версія 0.5.21, B-25): «Повернення платежу X - monomarket» (Mono скасував платіж частинами). → null | { shop, mono } */
+function partsBackOf_(desc) {
+  const s = String(desc || '').replace(/\s+/g, ' ').trim(), mono = /\s-\s*monomarket$/i.test(s), m = s.replace(/\s-\s*monomarket$/i, '').trim().match(/^повернення платежу(?:\s+(.+))?$/i);
+  return m ? { shop: String(m[1] || '').trim(), mono: mono } : null;
+}
+const PARTS_BACK_NOTE = '↩ повернення платежу';
+
+/**
+ * Чиста функція (B-25): платіж частинами, який скасовано: рядок з банку «Платіж X…» чи «Погашення X…» з тією ж сумою, від key−15 днів до key,
+ * ще не скасований (taken: { рядок: 1 }); найпізніший. rows: журнал і вже розібрані операції цього імпорту.
+ */
+function partsPaidRow_(rows, shop, abs, key, taken) {
+  const s = partsShop_(shop);
+  let best = null;
+  (rows || []).forEach(o => {
+    const desc = String(o.bank && o.bank[1] || ''), pt = partsOf_(desc);
+    if (!pt || taken[o.row] || !o.key || o.key > key || o.key < addDays_(key, -15) || Math.abs(Math.abs(Number(o.bank[2]) || Number(o.b) || 0) - abs) > 0.005 || isPlan_(o.e)) return;
+    const t = partsShop_(pt.shop);
+    if (s && t && t !== s && t.indexOf(s) !== 0 && s.indexOf(t) !== 0) return;
+    if (!best || o.key >= best.key) best = o;
+  });
+  return best;
 }
 
 /**
@@ -332,6 +410,89 @@ function partsPlan_(journal, claimed, abs, key, debt, next) {
     if (!best || sc < bestS) { best = r; bestS = sc; }
   });
   return best;
+}
+
+/* ---------- накопичення: свої банки Mono й депозит (версія 0.5.21, B-10) ---------- */
+/*
+ * Банка Mono в описі: «Поповнення «Назва»», «Регулярне поповнення «Назва»» (гроші з картки в банку); «Часткове зняття банки «Назва»»,
+ * «Виплата банки «Назва»» (з банки на картку: так буває лише зі своєю банкою). Депозит: «Поповнення депозиту», «Відкриття депозиту»;
+ * назад «Повернення депозиту», «Закриття депозиту», «Виплата депозиту» (відсотки за депозитом не тут: це надходження).
+ * Своя банка: є у вашому Mono (client-info, назви в docProps 'mono_jars' після імпорту) або з неї вже знімали гроші на картку. Чужа чи
+ * благодійна банка (збір друзів чи фонду) лишається переказом: оберіть категорію самі.
+ * Накопичення окремо від витрат: поповнення своєї банки чи депозиту йде в категорію накопичень («Заощадження»; план накопичень поруч за датою
+ * й сумою, як «Заплати собі», закривається ним), зняття: мінусом у категорії останнього поповнення тієї ж банки, тож гроші повертаються в «мої».
+ * Скільки зараз у кожній банці: «💰 Накопичення» на «Регулярних» (49_Savings.gs).
+ */
+const SAVE_IN_RE = /^(?:регулярне\s+)?поповнення\s+[«"“](.+)[»"”]$/i;
+const SAVE_OUT_RE = /^(?:(?:часткове\s+)?зняття\s+(?:з\s+)?банки|виплата\s+(?:з\s+)?банки)\s+[«"“](.+)[»"”]$/i;
+const SAVE_DEP_IN_RE = /^(?:поповнення|відкриття)\s+депозиту(?:\s|$)/i;
+const SAVE_DEP_OUT_RE = /^(?:повернення|закриття|виплата|зняття\s+з)\s+депозиту(?:\s|$)/i;
+const SAVE_MARK = '🫙 накопичення', SAVE_CAT = 'Заощадження', SAVE_PLAN_TYPES = [T_SAVE, T_RESERVE];
+const JARS_PROP = 'mono_jars', JARS_KEEP = 200;
+
+/** Чиста функція: ключ назви банки для порівняння: малі літери й цифри, без емодзі, «₴» і розділових знаків. */
+function jarKey_(title) { return String(title || '').toLowerCase().replace(/[ʼ’`']/g, '').replace(/[^a-zа-яёіїєґ0-9%]+/g, ' ').trim(); }
+
+/** Чиста функція: банка чи депозит в описі банку. → { dir: 'in' (з картки в накопичення) | 'out' (назад на картку), jar: ключ банки або '', dep } або null */
+function saveOf_(desc) {
+  const s = String(desc || '').trim();
+  let m = SAVE_IN_RE.exec(s);
+  if (m) return { dir: 'in', jar: jarKey_(m[1]), dep: false };
+  m = SAVE_OUT_RE.exec(s);
+  if (m) return { dir: 'out', jar: jarKey_(m[1]), dep: false };
+  if (SAVE_DEP_IN_RE.test(s)) return { dir: 'in', jar: '', dep: true };
+  if (SAVE_DEP_OUT_RE.test(s)) return { dir: 'out', jar: '', dep: true };
+  return null;
+}
+
+/** Чиста функція: ключі своїх банок: назви з Mono (saved) і банки, з яких гроші знімали на картку (описи descs). → { ключ: 1 } */
+function jarsOwn_(saved, descs) {
+  const own = {};
+  (saved || []).forEach(k => { k = jarKey_(k); if (k) own[k] = 1; });
+  (descs || []).forEach(d => { const s = saveOf_(d); if (s && s.dir === 'out' && s.jar) own[s.jar] = 1; });
+  return own;
+}
+
+/** Чиста функція: своя банка чи депозит, і напрям той самий, що в суми (поповнення: списання). → saveOf_ або null */
+function saveOwn_(desc, amt, own) {
+  const s = saveOf_(desc);
+  return s && (s.dep || (!!s.jar && !!(own || {})[s.jar])) && (s.dir === 'in') === (amt < 0) ? s : null;
+}
+
+/** Чиста функція: категорія накопичень з «Довідника»: «Заощадження», інакше «Заплати собі», інакше перша з типом «Заощадження»; немає: ''. */
+function saveCat_(types) {
+  types = types || {};
+  if (types[SAVE_CAT] === T_SAVE) return SAVE_CAT;
+  if (types[CAT_SELF] === T_SAVE) return CAT_SELF;
+  return Object.keys(types).find(c => types[c] === T_SAVE) || '';
+}
+
+/**
+ * Чиста функція: категорія для зняття з банки чи депозиту: категорія накопичень останнього поповнення тієї ж банки (депозиту) до дати key,
+ * інакше saveCat_. rows: рядки журналу (readJournal_) чи чернетки імпорту.
+ */
+function saveBackCat_(rows, sv, types, key) {
+  let best = null;
+  (rows || []).forEach(r => {
+    if (!r || !r.bank || !r.bank[0] || isPlan_(r.e) || !r.c || SAVE_PLAN_TYPES.indexOf((types || {})[r.c]) < 0 || (key && r.key > key)) return;
+    const s = saveOf_(r.bank[1]);
+    if (!s || s.dir !== 'in' || s.dep !== sv.dep || s.jar !== sv.jar) return;
+    if (!best || r.key > best.key) best = r;
+  });
+  return best ? best.c : saveCat_(types);
+}
+
+/** Ключі банок з Mono, збережені імпортом. */
+function jarsSaved_() {
+  try { const x = JSON.parse(PropertiesService.getDocumentProperties().getProperty(JARS_PROP) || '[]'); return Array.isArray(x) ? x : []; } catch (e) { return []; }
+}
+
+/** Банки з відповіді Mono (client-info, jars) → ключі в docProps (до JARS_KEEP, нові в кінці; закриті лишаються: їхні старі операції теж свої). → скільки нових */
+function jarsRemember_(jars) {
+  const keys = (Array.isArray(jars) ? jars : []).map(j => jarKey_(j && j.title)).filter(Boolean), was = jarsSaved_();
+  const add = keys.filter((k, i) => keys.indexOf(k) === i && was.indexOf(k) < 0);
+  if (add.length) PropertiesService.getDocumentProperties().setProperty(JARS_PROP, JSON.stringify(was.concat(add).slice(-JARS_KEEP)));
+  return add.length;
 }
 
 /* ---------- перекидання для грейсу (версія 0.5.18) ---------- */
@@ -530,10 +691,13 @@ function planEarly_(planKey, ajKey) {
   return aj && aj < m ? aj : m;
 }
 
-/** Чиста функція: коментар виконаного плану: «[Регулярний] Оренда: 12.2026 · ✓ факт 16.12.2026 · 10 200 ₴» (з нього рахує «📏 План і факт»). */
+/**
+ * Чиста функція: коментар виконаного плану: «[Регулярний] Оренда: 12.2026 · ✓ факт 16.12.2026 · 10 200 ₴» (з нього рахує «📏 План і факт»).
+ * Версія 0.5.21 (B-16): ваш текст, дописаний до коментаря плану, лишається в кінці: «… · 10 200 ₴ · уточнити суму».
+ */
 function doneNote_(key, factKey, amt) {
-  const k = String(key).split(' · ')[0];
-  return k + ' · ' + DONE_MARK + ' ' + factKey.slice(8, 10) + '.' + factKey.slice(5, 7) + '.' + factKey.slice(0, 4) + ' · ' + money0_(amt);
+  const k = String(key).split(' · ')[0], tail = planTail_(key, k);
+  return k + ' · ' + DONE_MARK + ' ' + factKey.slice(8, 10) + '.' + factKey.slice(5, 7) + '.' + factKey.slice(0, 4) + ' · ' + money0_(amt) + (tail ? ' · ' + tail : '');
 }
 
 /** Чиста функція: з коментаря виконаного плану → { key, fact, date } або null. */
@@ -561,7 +725,8 @@ function planDoneText_(name, planKey, plan, amt, opKey) {
  * Версія 0.5.20: ваш «☑ план виконано» (без «✓ факт» від скрипта) теж кандидат, але лише на ту саму суму ±1 ₴ (сам чи в парі) і ±5 днів від
  * дати плану: ви сказали, що сплатили, а операції ще немає. Слова з коментаря банку («за інтернет») проти назви правила: за рівних умов
  * перемагає план, який там названо.
- * op: { amt, key, cat, own, desc, who, comment? }; regs: { назва: { bank, debt? } }; left: { рядок: залишок плану після частини в цьому імпорті }.
+ * op: { amt, key, cat, own, desc, who, comment?, only? (версія 0.5.21: лише плани цих типів) }; regs: { назва: { bank, debt? } };
+ * left: { рядок: залишок плану після частини в цьому імпорті }.
  * → { kind: 'one' | 'part' | 'two' | 'amb' | 'hint', rows, plan, plans?, tier, near, diff } або null
  */
 function pickPlan_(journal, claimed, op, regs, types, left) {
@@ -573,6 +738,7 @@ function pickPlan_(journal, claimed, op, regs, types, left) {
     const d = String(r.d);
     if (d.indexOf(REG_TAG) !== 0 && d.indexOf(DEBT_TAG) !== 0) return;
     if (op.cat && r.c !== op.cat) return;
+    if (op.only && op.only.indexOf((types || {})[r.c]) < 0) return;          // версія 0.5.21: лише плани цих типів (поповнення банки: накопичення)
     if (((types || {})[r.c] === T_IN) !== inc) return;
     const plan = left && left[r.row] !== undefined ? left[r.row] : Number(r.b) || 0;
     if (plan <= 0) return;
@@ -674,19 +840,23 @@ function histMap_(journal) {
   return m;
 }
 
-/** Чиста функція: { cat (впевнено: ≥ 3 і ≥ 80 %), hint: «зазвичай: Оренда (5 з 6), Борги (1)» } або null. */
+/**
+ * Чиста функція: { cat (впевнено: ≥ 3 і ≥ 80 %), hint: «зазвичай: Оренда (5 з 6), Борги (1)» } або null.
+ * Версія 0.5.21 (B-26): «Переказ між своїми рахунками» за історією лише підказка: переказ без пари на іншому вашому рахунку міг і не повернутись
+ * (гроші витрачено з іншої картки); пару закриє імпорт другого рахунку.
+ */
 function histGuess_(hist, amt, desc) {
   const x = hist[histKey_(amt, desc)];
   if (!x) return null;
   const top = Object.keys(x.cats).sort((a, b) => x.cats[b] - x.cats[a]), k0 = x.cats[top[0]];
-  const sure = x.n >= HIST_MIN && k0 / x.n >= HIST_SHARE;
+  const sure = x.n >= HIST_MIN && k0 / x.n >= HIST_SHARE && top[0] !== CAT_OWN_MOVE;
   return { cat: sure ? top[0] : '', text: top[0] + ' (' + k0 + ' з ' + x.n + ')' + (top[1] ? ', ' + top[1] + ' (' + x.cats[top[1]] + ')' : '') };
 }
 
 /**
  * Чиста функція: що зробити з операціями рахунку.
  * ctx: {items, journal (readJournal_), logged:Set, rules, dateOf, timeOf, balShift, coverFrom, coverTo, acc, types: {категорія: тип}, autoFact,
- *   regs: {назва правила «Регулярних»: { bank }} (версія 0.5.15; немає: без отримувачів)}
+ *   regs: {назва правила «Регулярних»: { bank }} (версія 0.5.15; немає: без отримувачів), jarsSaved: [ключі банок з Mono] (версія 0.5.21; немає: лише ті, з яких знімали)}
  * → {drafts, marks, takes (до версії 39: план ставав чернеткою), recats (інший рахунок → «між своїми»), updates, shrinks (план зменшено до залишку),
  *   closes (версія 39: план виконано, «☑ план виконано», факт окремою чернеткою з коментарем плану), vanish, log, stats,
  *   planDone, planMiss (рядки звіту), learn ([{ name, bank }]: «Назва в банку» для правил, де її ще немає)}
@@ -695,9 +865,12 @@ function planImport_(ctx) {
   const acc = ctx.acc || { name: '', kind: K_MAIN, who: '' };
   const out = { drafts: [], marks: [], takes: [], recats: [], updates: [], shrinks: [], closes: [], log: [], vanish: [],
     newDebts: [], closeDebts: [], planDone: [], planMiss: [], learn: [],
-    stats: { transfers: 0, uncategorized: 0, changed: 0, resized: 0, redated: 0, other: 0, own: 0, plans: 0, partial: 0, learned: 0, facts: 0, refunds: 0, skipped: 0, parts: 0 } };
+    stats: { transfers: 0, uncategorized: 0, changed: 0, resized: 0, redated: 0, other: 0, own: 0, plans: 0, partial: 0, learned: 0, facts: 0, refunds: 0, skipped: 0, parts: 0,
+      saves: 0, deps: 0 } };
   const HOLD_NOTE = ' · ⏳ в обробці', statusOf = (cat, hold) => ctx.autoFact && !hold && !looseCat_(cat) ? STATUS_FACT : STATUS_DRAFT;
   const hist = histMap_(ctx.journal), pairClaimed = {}, planClaimed = {}, planLeft = {};
+  // версія 0.5.21 (B-10): свої банки (з Mono й ті, з яких знімали) і депозит: накопичення, не переказ і не витрата
+  const ownJars = jarsOwn_(ctx.jarsSaved, ctx.journal.map(r => (r.bank && r.bank[0] ? r.bank[1] : '')).concat(ctx.items.map(it => it.description))), svCat = saveCat_(ctx.types);
   const mine = r => r.acct === acc.name || (!r.acct && acc.kind === K_MAIN);
   if (ctx.coverFrom && ctx.coverTo) {                     // чернетки цього рахунку, яких у виписці за повністю охоплені дні вже немає: банк скасував
     const ids = {};
@@ -712,7 +885,7 @@ function planImport_(ctx) {
   }
   const byId = {};
   ctx.journal.forEach(r => { if (r.bank && r.bank[0]) byId[String(r.bank[0])] = r; });
-  const claimed = {}, feeInRow = {}, refundClaimed = {}, pendTake = [];
+  const claimed = {}, feeInRow = {}, refundClaimed = {}, pendTake = [], backTaken = {};
   // перекидання для грейсу (версія 0.5.18): переказ з кредитних коштів на свою картку й назад на цій самій картці: обидва «між своїми», без планів.
   // Кандидати: нові операції й ще не позначені рядки цього рахунку в журналі (переказ міг прийти минулим імпортом).
   const tripOut = {}, tripIn = {};
@@ -721,9 +894,9 @@ function planImport_(ctx) {
     const tOf = it => bankMinutes_(ctx.timeOf ? ctx.timeOf(it) : '') * 60, own = d => OWN_CARD_RE.test(String(d || ''));
     const ownOut = (c, d) => looseCat_(c) || (c === CAT_OWN_MOVE && (own(d) || GRACE_OUT_RE.test(String(d || ''))));   // версія 0.5.20: і «Переказ на картку», який ви вже поставили «між своїми»
     const jr = ctx.journal.filter(r => mine(r) && r.bank && r.bank[0] && r.key && !isPlan_(r.e) && !isDone_(r.e) && String(r.d).indexOf(GRACE_MARK) < 0);
-    const outs = fresh.filter(it => it.amount < 0 && Number(it._feeSplit) > 0 && isTransfer_(it) && ownOut(catOf(it), it.description))
+    const outs = fresh.filter(it => it.amount < 0 && Number(it._feeSplit) > 0 && isTransfer_(it) && !saveOf_(it.description) && ownOut(catOf(it), it.description))   // банка й депозит: не перекидання
       .map(it => ({ id: 'i' + it.id, key: ctx.dateOf(it), abs: -round2_(it.amount / 100), t: tOf(it), it: it }))
-      .concat(jr.filter(r => Number(r.bank[2]) < 0 && byId[String(r.bank[0]) + '#fee'] && ownOut(r.c, r.bank[1]))
+      .concat(jr.filter(r => Number(r.bank[2]) < 0 && byId[String(r.bank[0]) + '#fee'] && !saveOf_(r.bank[1]) && ownOut(r.c, r.bank[1]))
         .map(r => ({ id: 'r' + r.row, key: r.key, abs: -Number(r.bank[2]), t: bankMinutes_(r.bank[4]) * 60, r: r })));
     const ins = fresh.filter(it => it.amount > 0 && own(it.description) && [CAT_OWN_MOVE, CAT_TRANSFER, ''].indexOf(catOf(it)) >= 0)
       .map(it => ({ id: 'i' + it.id, key: ctx.dateOf(it), abs: round2_(it.amount / 100), t: tOf(it), it: it }))
@@ -760,7 +933,8 @@ function planImport_(ctx) {
   ctx.items.concat(pendTake).forEach(it => { const k = dayKey(it); if (k) refundDay[k] = round2_((refundDay[k] || 0) + Number(it.amount) / 100); });
   ctx.items.concat(pendTake).sort((a, b) => a.time - b.time).forEach(it => {
     const id = String(it.id), amt = round2_(it.amount / 100), abs = Math.abs(amt), key = ctx.dateOf(it);
-    const own = typeof it._bal === 'number' && typeof ctx.balShift === 'number' ? round2_((it._bal - ctx.balShift) / 100) : '';
+    const sft = typeof ctx.balShift !== 'number' ? null : typeof it._shift === 'number' ? it._shift : ctx.balShift;   // версія 0.5.21 (B-29): ліміт на час операції
+    const own = typeof it._bal === 'number' && sft !== null ? round2_((it._bal - sft) / 100) : '';
     const bank = [id, String(it.description || ''), amt, Number(it.mcc || 0), ctx.timeOf(it), own];
     const base = [id, key, amt, String(it.description || ''), Number(it.mcc || 0), String(it.comment || ''),
       round2_((it._feeSplit || it.commissionRate || 0) / 100), it.hold ? 'так' : ''];
@@ -824,7 +998,9 @@ function planImport_(ctx) {
     }
     const pt = amt < 0 && !it._fee ? partsOf_(it.description) : null;
     if (pt) {                                                             // платіж частинами чи за розстрочкою: рядок боргу на «Регулярних», його план
-      const known = partsDebt_((ctx.debts || []).concat(out.newDebts), pt, abs), note0 = noteFor_(it, amt);
+      const allDebts = (ctx.debts || []).concat(out.newDebts), found = partsFind_(allDebts, pt, abs), note0 = noteFor_(it, amt);
+      // версія 0.5.21 (B-19): «Платіж X - monomarket» не тією сумою, що в рядку X (і не його залишок): друга покупка в тому ж магазині
+      const known = found && !(found.how === 'name' && pt.kind === 'first' && pt.mono && partsOther_(found.debt, abs)) ? found.debt : null;
       const pl = partsPlan_(ctx.journal, planClaimed, abs, key, known, pt.next);
       out.stats.parts++;
       if (pl) {
@@ -839,13 +1015,16 @@ function planImport_(ctx) {
       } else {
         let debt = known;
         if (!debt && ctx.debts && pt.shop && pt.kind !== 'final') {          // нова покупка частинами чи розстрочка: рядок на «Регулярних»
-          debt = { row: null, name: pt.shop.slice(0, 60).replace(/[*?:]/g, ''), bank: pt.shop, dir: DEBT_OWE, monthly: abs, day: Number(key.slice(8, 10)),
-            from: key, kind: pt.mono ? DEBT_PARTS : DEBT_INST, cat: CAT_PARTS, closed: '', who: acc.who || '' };
+          const shop = pt.shop.slice(0, 60).replace(/[*?:]/g, '').trim();
+          debt = { row: null, name: partsName_(shop, allDebts), bank: pt.shop, dir: DEBT_OWE, monthly: abs, left: null,
+            day: Number(key.slice(8, 10)), from: key, kind: pt.mono ? DEBT_PARTS : DEBT_INST, cat: CAT_PARTS, closed: '', who: acc.who || '' };
           out.newDebts.push(debt);
         }
         const c = debt ? debt.cat : CAT_PARTS, e = statusOf(c, it.hold);
         if (e === STATUS_FACT) out.stats.facts++;
-        const d = (debt && ctx.debts ? REG_TAG + debt.name + ': ' + key.slice(5, 7) + '.' + key.slice(0, 4) + ' · ' : '') + note0;
+        // версія 0.5.21 (B-08): «Погашення наступного платежу» без плану: перший ще не сплачений місяць, а не місяць платежу двічі
+        const ym = debt && pt.next ? partsNextYm_(ctx.journal.concat(out.drafts), debt.name, key) : key.slice(0, 7);
+        const d = (debt && ctx.debts ? REG_TAG + debt.name + ': ' + ym.slice(5, 7) + '.' + ym.slice(0, 4) + ' · ' : '') + note0;
         const log = base.concat([(e === STATUS_FACT ? '✅ факт' : 'чернетка') + ' 💳 платіж частинами → ' + c + (debt ? ' («' + debt.name + '»' + (debt.row ? '' : ', новий рядок на «' + REG_SHEET + '»') + ')' : ''), '']);
         out.drafts.push({ key: key, b: abs, c: c, d: d, e: e, f: '', g: acc.who || '', bank: bank, log: log, ts: ts });
         out.log.push(log);
@@ -855,8 +1034,28 @@ function planImport_(ctx) {
       if (pt.kind === 'final' && known) out.closeDebts.push({ row: known.row, name: known.name, key: key });
       return;
     }
-    // покупка могла прийти в цьому ж імпорті (версія 0.5.19): шукаємо й серед уже розібраних операцій
-    const rf = amt > 0 ? refundOf_(it, out.drafts.length ? ctx.journal.concat(out.drafts.map((d, i) => ({ row: 'd' + i, key: d.key, c: d.c, d: d.d, e: d.e,
+    const pb = amt > 0 && !it._fee ? partsBackOf_(it.description) : null;
+    if (pb) {                                                             // версія 0.5.21 (B-25): Mono скасував платіж частинами: категорія й тег того платежу, мінусом
+      const pool = ctx.journal.concat(out.drafts.map((x, i) => Object.assign({ row: 'd' + i }, x)));
+      const pay = partsPaidRow_(pool, pb.shop, abs, key, backTaken), note0 = noteFor_(it, amt);
+      let tagTxt = pay && String(pay.d).indexOf(REG_TAG) === 0 ? String(pay.d).split(' · ')[0] : '';
+      if (!tagTxt && ctx.debts) {
+        const all = (ctx.debts || []).concat(out.newDebts), f = partsFind_(all, { kind: 'pay', shop: pb.shop }, abs) ||
+          partsFind_(all.map(x => Object.assign({}, x, { closed: '' })), { kind: 'pay', shop: pb.shop }, abs);   // і вимкнений чи закритий: платіж міг бути до того
+        if (f) tagTxt = REG_TAG + f.debt.name + ': ' + (pay ? pay.key : key).slice(5, 7) + '.' + (pay ? pay.key : key).slice(0, 4);
+      }
+      if (pay) backTaken[pay.row] = 1;
+      const c = pay && pay.c ? pay.c : CAT_PARTS, e = statusOf(c, it.hold);
+      if (e === STATUS_FACT) out.stats.facts++;
+      const log = base.concat([(e === STATUS_FACT ? '✅ факт' : 'чернетка') + ' ' + PARTS_BACK_NOTE + ' → ' + c + ', мінусом' + (pay ? ' (за ' + dd_(pay.key) + ')' : '') +
+        (tagTxt ? '; місяць боргу знову не сплачено' : ''), '']);
+      out.drafts.push({ key: key, b: -abs, c: c, d: [tagTxt, PARTS_BACK_NOTE + (pay ? ' за ' + dd_(pay.key) : ''), note0].filter(Boolean).join(' · '), e: e, f: '',
+        g: acc.who || '', bank: bank, log: log, ts: ts });
+      out.log.push(log);
+      return;
+    }
+    // покупка могла прийти в цьому ж імпорті (версія 0.5.19): шукаємо й серед уже розібраних операцій; «Повернення депозиту» й банки не повернення покупки (0.5.21)
+    const rf = amt > 0 && !saveOf_(it.description) ? refundOf_(it, out.drafts.length ? ctx.journal.concat(out.drafts.map((d, i) => ({ row: 'd' + i, key: d.key, c: d.c, d: d.d, e: d.e,
       acct: acc.name, bank: d.bank }))) : ctx.journal, key, refundClaimed, mine, false, refundDay[dayKey(it)]) : null;
     if (rf) {                                                             // повернення за покупку: категорія покупки, сума з мінусом
       let cat = rf.buy ? rf.buy.c : '', why = rf.buy ? 'за покупку ' + dd_(rf.buy.key) : '';
@@ -882,6 +1081,15 @@ function planImport_(ctx) {
       note += ' · ' + GRACE_MARK;
       if (!it._fee) { cat = CAT_OWN_MOVE; why = 'перекидання для грейсу (з ліміту на свою картку й назад)'; out.stats.own++; }
     }
+    // версія 0.5.21 (B-10): своя банка чи депозит без вашого правила: накопичення (поповнення: план накопичень поруч чи «Заощадження»; зняття: мінусом)
+    const save = !it._fee && !rule && looseCat_(cat) && acc.kind !== K_FOP && svCat ? saveOwn_(it.description, amt, ownJars) : null;
+    if (save) {
+      cat = save.dir === 'in' ? svCat : saveBackCat_(ctx.journal.concat(out.drafts), save, ctx.types, key);
+      why = (save.dep ? 'депозит' : 'своя банка') + (save.dir === 'in' ? ': накопичення' : ': з накопичень назад, мінусом');
+      note += ' · ' + SAVE_MARK + (save.dir === 'in' ? '' : ' назад');
+      out.stats.saves++;
+      if (save.dep) out.stats.deps++;
+    }
     if (looseCat_(cat) && !it._fee) {
       const pair = findOwnPair_(ctx.journal, pairClaimed, amt, key, acc.name);
       if (pair) {                                                         // 1) між своїми: обидва рядки
@@ -894,10 +1102,12 @@ function planImport_(ctx) {
       }
     }
     // 2) план: тієї ж категорії (з правилом) чи будь-який (без правила); між своїми зі своєї картки: план з тією ж сумою (версія 0.5.15, Д)
-    if (!it._fee && acc.kind !== K_FOP && (looseCat_(cat) || rule || (ownMove && amt < 0))) {
-      const op = { amt: amt, key: key, cat: looseCat_(cat) || ownMove ? '' : cat, own: ownMove, desc: String(it.description || ''), who: String(it.counterName || ''),
-        comment: String(it.comment || '') };
-      const pk = pickPlan_(ctx.journal, planClaimed, op, ctx.regs, ctx.types, planLeft);
+    // версія 0.5.21: поповнення своєї банки чи депозиту: лише план накопичень (тип «Заощадження» чи «Резерв») поруч за датою й сумою, без підказок
+    if (!it._fee && acc.kind !== K_FOP && (looseCat_(cat) || rule || (ownMove && amt < 0) || (save && save.dir === 'in'))) {
+      const op = { amt: amt, key: key, cat: looseCat_(cat) || ownMove || save ? '' : cat, own: ownMove, desc: String(it.description || ''), who: String(it.counterName || ''),
+        comment: String(it.comment || ''), only: save ? SAVE_PLAN_TYPES : null };
+      let pk = pickPlan_(ctx.journal, planClaimed, op, ctx.regs, ctx.types, planLeft);
+      if (pk && (pk.kind === 'hint' || pk.kind === 'amb') && (save || saveOf_(it.description))) pk = null;   // B-18, B-31: банки й депозит не підказуємо
       const nameOf = r => planRuleOf_(r.d) || String(r.d).replace(/^\[[^\]]*\]\s*/, '').split(':')[0] || r.c;
       const learn = (r, sure) => {                                       // Б: отримувач у «Назву в банку», якщо її ще немає (та сама сума ±5 днів чи за правилом)
         const nm = planRuleOf_(r.d), rg = nm && ctx.regs ? ctx.regs[nm] : null, show = payeeShow_(it.counterName, it.description);
@@ -966,7 +1176,7 @@ function planImport_(ctx) {
     if (!cat) out.stats.uncategorized++;
     // версія 0.5.20: надходження з категорією витрат чи заощаджень (правило «усі», історія): мінусом у ній, як повернення, а не ще одна витрата
     const tp = (ctx.types || {})[cat], back = amt > 0 && !it._fee && !!tp && TYPES_IN.indexOf(tp) < 0 && cat !== CAT_OWN_MOVE && cat !== CAT_TRANSFER;
-    if (back) note += ' · ↩ мінусом: надходження в «' + cat + '»';
+    if (back && !save) note += ' · ↩ мінусом: надходження в «' + cat + '»';         // зняття з банки: «🫙 накопичення назад» уже каже
     const e = statusOf(cat, it.hold);
     if (e === STATUS_FACT) out.stats.facts++;
     const log = base.concat([(e === STATUS_FACT ? '✅ факт' : 'чернетка') + (cat ? ' → ' + cat + (back ? ', мінусом' : '') : ' (без категорії)') + (why ? ' (' + why + ')' : ''), '']);
@@ -1016,32 +1226,46 @@ function writeDrafts_(sh, journal, plan, tz, acc) {
   return { written: fit.length, lost: plan.drafts.length - fit.length, taken: (plan.takes || []).length };
 }
 
-/** Підтвердити всі чернетки, де вже є категорія (крім червоних переказів). */
 /**
  * Чернетки з банку без категорії (порожня чи «↔ уточніть»), для яких тепер є правило (ви додали нове чи шаблон додав стартове):
  * категорія з правила, і «✅ факт», якщо «одразу факт» увімкнено й операція не «в обробці». Платіж частинами: «Кредит / розстрочка».
- * Ваші рядки (без номера банку) і повернення без категорії не чіпає. Спершу слова, потім MCC, як в імпорті. → скільки
+ * Версія 0.5.21: своя банка чи депозит без правила: накопичення, як в імпорті (saveOwn_); надходження з категорією витрат чи накопичень
+ * мінусом у ній, як в імпорті (B-30). Ваші рядки (без номера банку) і повернення без категорії не чіпає. Спершу слова, потім MCC. → скільки
  */
-function draftsRecat_(ss) {
-  const j = ss.getSheetByName(JOURNAL);
-  if (!j || !ss.getSheetByName(RULES_SHEET)) return 0;
-  const rules = readRules_(ss), auto = autoFact_(ss);
-  let n = 0;
-  readJournal_(ss).forEach(o => {
+function draftsRecat_(ss) { return draftsRecatDo_(ss, false).n; }
+
+/** Те саме з подробицями; onlySave (крок 47): лише банки й депозит. → { n, saves, ins, outs, minus } */
+function draftsRecatDo_(ss, onlySave) {
+  const j = ss.getSheetByName(JOURNAL), out = { n: 0, saves: 0, ins: 0, outs: 0, minus: 0 };
+  if (!j || !ss.getSheetByName(RULES_SHEET)) return out;
+  const rules = readRules_(ss), auto = autoFact_(ss), types = catTypes_(ss), rows = readJournal_(ss);
+  const own = jarsOwn_(jarsSaved_(), rows.map(o => (o.bank && o.bank[0] ? o.bank[1] : ''))), svCat = saveCat_(types);
+  rows.forEach(o => {
     if (o.blank || o.e !== STATUS_DRAFT || !(o.c === '' || o.c === CAT_TRANSFER) || !o.bank || !o.bank[0]) return;
     if (String(o.d).indexOf(REFUND_NOTE) === 0) return;
     const amt = Number(o.bank[2]), desc = String(o.bank[1] || '');
     if (!amt) return;
-    let cat = amt < 0 && partsOf_(desc) ? CAT_PARTS : '';
-    if (!cat) { const r = matchRule_(rules, { desc: desc, comment: '', mcc: Number(o.bank[3] || 0) }, amt, false, o.kind === K_FOP && amt > 0 ? 'main' : ''); if (r) cat = r.category; }
+    let cat = '', save = null;
+    if (!onlySave) {
+      cat = amt < 0 && partsOf_(desc) ? CAT_PARTS : '';
+      if (!cat) { const r = matchRule_(rules, { desc: desc, comment: '', mcc: Number(o.bank[3] || 0) }, amt, false, o.kind === K_FOP && amt > 0 ? 'main' : ''); if (r) cat = r.category; }
+    }
+    if (!cat && o.kind !== K_FOP && svCat && (save = saveOwn_(desc, amt, own))) cat = save.dir === 'in' ? svCat : saveBackCat_(rows, save, types, o.key);
     if (!cat || looseCat_(cat)) return;
+    const tp = types[cat], back = amt > 0 && !!tp && TYPES_IN.indexOf(tp) < 0 && cat !== CAT_OWN_MOVE;
     j.getRange(o.row, colNum_(JC.cat)).setValue(cat);
-    if (auto && String(o.d).indexOf('⏳') < 0) j.getRange(o.row, colNum_(JC.status)).setValue(STATUS_FACT);
-    n++;
+    if (back && Number(o.b) > 0) j.getRange(o.row, colNum_(JC.sum)).setValue(-Number(o.b));
+    if (save || back) j.getRange(o.row, colNum_(JC.note)).setValue(o.d + ' · ' + (save ? SAVE_MARK + (save.dir === 'in' ? '' : ' назад') : '↩ мінусом: надходження в «' + cat + '»'));
+    if (auto && String(o.d).indexOf('⏳') < 0) { j.getRange(o.row, colNum_(JC.status)).setValue(STATUS_FACT); o.e = STATUS_FACT; }
+    o.c = cat;                                                         // зняття далі в цьому ж проході бачить категорію поповнення
+    out.n++;
+    if (save) { out.saves++; if (save.dir === 'in') out.ins++; else out.outs++; }
+    if (back) out.minus++;
   });
-  return n;
+  return out;
 }
 
+/** Підтвердити всі чернетки, де вже є категорія (крім червоних переказів). */
 function confirmDrafts() {
   if (!menuOk_('✅ Чернетки')) return;
   const ui = SpreadsheetApp.getUi(), sh = SpreadsheetApp.getActive().getSheetByName(JOURNAL);

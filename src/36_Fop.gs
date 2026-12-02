@@ -163,10 +163,13 @@ function fopClosed_(ss) {
 /**
  * Плани з тегом у журналі (ФОП, борги): оновлює суми й дати своїх рядків («🔁 план регулярний», коментар «<тег>…»), додає нові,
  * прибирає зайві майбутні. Ваші рядки й «☑ план виконано» не чіпає. want: [{ key, date, amount, cat, who }]. drop (необов'язково): коментарі планів,
- * які прибрати навіть з минулою датою (місяць уже сплачено, правило вимкнено). → { added, updated, removed }
+ * які прибрати навіть з минулою датою (місяць уже сплачено, правило вимкнено).
+ * Версія 0.5.21 (B-16): ваш текст, дописаний до коментаря плану після « · », лишається (це той самий план). opt.keep (властивість документа,
+ * «Регулярні»): ваші сума й дата плану лишаються, доки скрипт хоче для нього те саме, що й минулого разу; змінилось правило (чи частину сплачено):
+ * план знову за ним. → { added, updated, removed, kept }
  */
-function tagPlansSync_(ss, tag, want, rows, drop) {
-  const sh = ss.getSheetByName(JOURNAL), tz = ss.getSpreadsheetTimeZone(), st = { added: 0, updated: 0, removed: 0 };
+function tagPlansSync_(ss, tag, want, rows, drop, opt) {
+  const sh = ss.getSheetByName(JOURNAL), tz = ss.getSpreadsheetTimeZone(), st = { added: 0, updated: 0, removed: 0, kept: 0 };
   if (!sh) return st;
   const today = todayKey_(ss), byKey = {};
   rows = rows || readJournal_(ss);
@@ -177,20 +180,32 @@ function tagPlansSync_(ss, tag, want, rows, drop) {
     const w = byKey[o.d.split(' · ')[0]];
     if (w && Math.abs(dayDiff_(o.key, w.date)) <= 40) delete byKey[w.key];
   });
+  const mine = rows.filter(o => o.e === STATUS_REG && o.d.indexOf(tag) === 0), got = new Map();
+  mine.forEach(o => { const w = byKey[o.d]; if (w) { got.set(o, w); delete byKey[o.d]; } });
+  mine.forEach(o => {                                              // версія 0.5.21 (B-16): з вашим текстом після « · »: той самий план (спершу рядки без нього)
+    if (got.has(o) || doneParse_(o.d)) return;
+    const p = o.d.split(' · ');
+    for (let k = p.length - 1; k >= 1; k--) { const b = p.slice(0, k).join(' · '); if (byKey[b]) { got.set(o, byKey[b]); delete byKey[b]; return; } }
+  });
+  const dp = PropertiesService.getDocumentProperties(), keep = opt && opt.keep ? jsonProp_(dp, opt.keep) || {} : null, seen = {};
+  const sig = w => w.date + '|' + round2_(w.amount), id = w => md5Short_(w.key).slice(0, 12);
   const gone = [];
-  rows.filter(o => o.e === STATUS_REG && o.d.indexOf(tag) === 0).forEach(o => {
-    const w = byKey[o.d];
+  mine.forEach(o => {
+    const w = got.get(o);
     if (!w) {
       if (doneParse_(o.d)) return;                                      // версія 0.5.20: рядок з «✓ факт …» (виконаний план) скрипт не прибирає ніколи
-      if (o.key >= today || (drop && drop.indexOf(o.d) >= 0)) {
+      if (o.key >= today || (drop && drop.some(k => o.d === k || o.d.indexOf(k + ' · ') === 0))) {
         sh.getRange(o.row, 1, 1, J_INPUT_N).setValues([['', '', '', '', '', '', '', '']]); sh.getRange(o.row, colNum_(JC.bankId), 1, J_MOVE_N).setValues([emptyBank_().concat(['', ''])]); st.removed++;
         if (!(tag === BUD_TAG && o.key < today)) gone.push(o);              // минулі тижні бюджету: звичайна річ, без запису
       }
       return;
     }
-    delete byKey[o.d];
-    if (o.key !== w.date || Math.abs(Number(o.b) - w.amount) >= 0.005 || o.c !== w.cat || o.g !== (w.who || '')) {
-      sh.getRange(o.row, 1, 1, 3).setValues([[D(w.date), w.amount, w.cat]]);
+    const moved = o.key !== w.date || Math.abs(Number(o.b) - w.amount) >= 0.005, own = moved && !!keep && keep[id(w)] === sig(w);
+    if (keep) seen[id(w)] = sig(w);
+    if (own) st.kept++;                                                 // ви змінили суму чи дату, а скрипт хоче те саме, що й минулого разу: лишаємо ваше
+    if ((moved && !own) || o.c !== w.cat || o.g !== (w.who || '')) {
+      if (moved && !own) sh.getRange(o.row, 1, 1, 3).setValues([[D(w.date), w.amount, w.cat]]);
+      else if (o.c !== w.cat) sh.getRange(o.row, 3).setValue(w.cat);
       if (o.g !== (w.who || '')) sh.getRange(o.row, 7).setValue(w.who || '');
       st.updated++;
     }
@@ -207,8 +222,10 @@ function tagPlansSync_(ss, tag, want, rows, drop) {
     rows.forEach((r, i) => { if (!r.blank || r.bank.some(x => x !== '' && x !== null) || (r.ord !== '' && r.ord !== null) || r.acct) lastUsed = i; });
     const fit = add.slice(0, Math.max(0, rows.length - lastUsed - 1));
     if (fit.length) sh.getRange(J_FIRST + lastUsed + 1, 1, fit.length, J_INPUT_N).setValues(fit.map(w => [D(w.date), w.amount, w.cat, w.key, STATUS_REG, '', w.who || '', '']));
+    if (keep) fit.forEach(w => { seen[id(w)] = sig(w); });
     st.added = fit.length;
   }
+  if (keep) { const v = JSON.stringify(seen); if (v !== dp.getProperty(opt.keep)) dp.setProperty(opt.keep, v); }
   if (st.added || st.removed) sortCore_(ss);                       // нові плани: угору, до майбутнього
   return st;
 }

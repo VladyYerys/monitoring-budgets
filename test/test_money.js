@@ -249,7 +249,7 @@ t('крок 44 у старій таблиці: L у всіх рядках, «М�
   env.docProps.deleteProperty('refund_fix');
   assert.strictEqual(K(c, 'STEPS').find(x => x.v === 44).done(ss), false);
   assert.strictEqual(c.schemaTick_(ss), true);
-  assert.strictEqual(env.docProps.getProperty('schema_v'), '44');
+  assert.ok(Number(env.docProps.getProperty('schema_v')) >= 44);
   assert.strictEqual(K(c, 'STEPS').find(x => x.v === 44).done(ss), true);
   // L: нова в усіх рядках
   [5, 6, 7, 3004].forEach(r => assert.strictEqual(j.getRange(r, 12).getFormula(), c.rowF_(fs.L, r), 'L' + r));

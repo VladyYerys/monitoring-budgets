@@ -102,9 +102,9 @@ t('бюджет на місяць тижнями: залишок цього мі
   assert.strictEqual(jan.reduce((a, x) => a + x.amount, 0), 12400, 'наступний місяць повністю');
   assert.strictEqual(jan[0].date, '2027-01-01'); assert.strictEqual(jan[0].key, '[Бюджет] Продукти на місяць: тиждень з 01.01');
   assert.ok(w.every(x => x.cat === 'Продукти' && x.amount >= 1));
-  // недовитратили: на останні два дні місяця не весь залишок, а норма на ці дні (12 400 × 2 / 31)
+  // недовитратили: версія 0.5.21 (B-22, ваш варіант 1): на останні два дні весь залишок, як «лишилось» у «Стані» (раніше норма 12 400 × 2 / 31 = 800)
   const late = c.budWanted_([b], [], '2026-12-30', '2026-12-31');
-  assert.strictEqual(JSON.stringify(late.map(x => [x.date, x.amount])), JSON.stringify([['2026-12-30', 800]]), JSON.stringify(late));
+  assert.strictEqual(JSON.stringify(late.map(x => [x.date, x.amount])), JSON.stringify([['2026-12-30', 12400]]), JSON.stringify(late));
   // два бюджети однієї категорії: витрачене навпіл за сумами
   const w2 = c.budWanted_([b, rule({ i: 1, name: 'Ще продукти', cat: 'Продукти', amt: 12400, kind: 'бюджет на місяць', budget: true })], spent, '2026-12-02', '2026-12-31');
   assert.strictEqual(w2.filter(x => /Ще продукти/.test(x.key)).reduce((a, x) => a + x.amount, 0), 11700);

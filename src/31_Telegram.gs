@@ -166,7 +166,8 @@ function sendMorning_(ss, test) {
 /* ---------- зміст ---------- */
 
 function mList_(arr, max) { return arr.slice(0, max).join('; ') + (arr.length > max ? '; … ще ' + (arr.length - max) : ''); }
-function mLabel_(o) { return dd_(o.key) + ' ' + esc_(o.c || 'без категорії') + ' ' + money0_(o.b); }
+/** План у ранковому: дата, назва плану (регулярний: з «Регулярних», версія 0.5.21; інакше категорія), сума. */
+function mLabel_(o) { return dd_(o.key) + ' ' + esc_(planName_(o)) + ' ' + money0_(o.b); }
 
 /**
  * { text, alerts[], issues[], today }: усе, що піде в ранкове повідомлення. Блоки по черзі дописують
@@ -208,12 +209,12 @@ function morningSummary_(m) {
   m.lastOk = m.dp.getProperty('bank_last_ok') || '';
   m.stale = !!m.up.getProperty('mono_token') && hasTrigger_(TRG.imp) && (!m.lastOk ||
     new Date(m.lastOk).getTime() < Utilities.parseDate(m.yday + ' 21:00:00', m.tz, 'yyyy-MM-dd HH:mm:ss').getTime());
-  const own = m.need('Доступно моїх сьогодні'), perDay = D('Можна на день');
+  const own = m.need('Доступно моїх сьогодні'), perDay = D('Можна на день');                       // версія 0.5.21: «можна на день» уже з планами періоду
   const daysLeft = D(MAIN_PER.days) !== null ? D(MAIN_PER.days) : D('Днів до кінця місяця'), pEnd = D(MAIN_PER.end) !== null ? dateKey_(D(MAIN_PER.end), m.tz) : '';
   const fEnd = D(MAIN_PER.fEnd) !== null ? dateKey_(D(MAIN_PER.fEnd), m.tz) : '', fTot = D(MAIN_PER.fTot), fDay = D(MAIN_PER.fDay);
   m.credit = modOn_('credit');
   m.own = own; m.limit = m.credit ? D('Кредитний ліміт') : 0; m.margin = Number(D('Межа «близько до ліміту»') || 0);
-  const drafts = m.rows.filter(o => o.e === STATUS_DRAFT);
+  const start = startKey_(m.ss), drafts = m.rows.filter(o => o.e === STATUS_DRAFT && (!/^\d{4}-\d\d-\d\d$/.test(start) || o.key >= start));   // версія 0.5.21: від старту обліку
   m.staleDrafts = drafts.filter(o => o.key < addDays_(m.today, -2) && o.key >= addDays_(m.today, -7));
   m.old = drafts.filter(o => o.key < addDays_(m.today, -7));
   const num = x => (x === null ? 'немає даних' : money0_(x));
@@ -222,11 +223,11 @@ function morningSummary_(m) {
   m.lines.push((m.opts.test ? '🧪 <i>Тест (надіслано вручну)</i>\n' : '') + '🌅 <b>Підсумок · ' + wd + ' ' + dd_(m.today) + '</b>',
     'Вчора витрачено: <b>' + money0_(spent + yDraftSum) + '</b>' + (yDrafts.length ? ' (з них у чернетках ' + yDrafts.length + ' на ' + money0_(yDraftSum) + ', підтвердіть)' : '') +
       (fromLimit > 0.005 ? ', з ліміту ' + money0_(fromLimit) : '') + (m.stale ? ', ⚠️ <b>неповні дані</b> (див. тривоги)' : ''),
-    '💚 Доступно «моїх»: <b>' + num(own) + '</b>' + (perDay !== null && Number(own) > 0 ? ' · ≈ <b>' + money0_(perDay) + '</b> на день' +
-      (daysLeft ? ' (' + daysLeft + ' дн.' + (/^\d{4}-/.test(pEnd) ? ' до ' + dd_(pEnd) : '') + ')' : '') : ''),
+    '💚 Доступно «моїх»: <b>' + num(own) + '</b>' + (perDay !== null && Number(own) > 0 ? (Number(perDay) >= 0.5 ? ' · ≈ <b>' + money0_(perDay) + '</b> на день з планами' :
+      ' · з планами вільних на день немає') + (daysLeft ? ' (' + daysLeft + ' дн.' + (/^\d{4}-/.test(pEnd) ? ' до ' + dd_(pEnd) : '') + ')' : '') : ''),
     '📅 На картці на кінець місяця за планом: <b>' + num(D('Прогноз на кінець місяця (за планом)')) + '</b>',
     fTot !== null && /^\d{4}-/.test(fEnd) ? '🗓 Період «моїх» до ' + dd_(fEnd) + ' (до зарплати): на кінець за планом <b>' + money0_(fTot) + '</b>' +
-      (fDay !== null && Number(fDay) > 0 ? ' · ≈ ' + money0_(fDay) + ' на день' : '') : '',
+      (fDay !== null && Number(fDay) > 0 && fEnd !== pEnd ? ' · ≈ ' + money0_(fDay) + ' на день' : '') : '',   // той самий період: «на день» уже вище
     asNow !== null && pace !== null ? '🧭 Якщо тратити як зараз (≈ ' + money0_(pace) + ' на день): на кінець місяця ' + money0_(asNow) : '',
     D('Прогноз на кінець наступного місяця (за планом)') !== null ? '📆 Кінець наступного місяця за планом: ' + money0_(D('Прогноз на кінець наступного місяця (за планом)')) : '',
     m.limit ? '💳 Борг за лімітом: <b>' + num(D('Борг за лімітом зараз')) + '</b> (ліміт ' + money0_(m.limit) + ')' : '💳 На картці: <b>' + num(D('На картці зараз')) + '</b>',
@@ -237,7 +238,7 @@ function morningMineAlerts_(m) {
   if (m.own !== null && Number(m.own) < 0) m.alerts.push('▲▲ <b>«Мої» закінчились</b>: мінус ' + money0_(-m.own) + (m.credit ? ': далі витрати йдуть з ліміту до наступної зарплати.' :
     ': витрачено більше, ніж надійшло з останньої зарплати.'));
   if (!m.credit) return;
-  const noReason = m.rows.filter(o => Number(o.m) === 0 && Number(o.w) > 0.005 && !o.h);
+  const ym = m.today.slice(0, 7), noReason = m.rows.filter(o => Number(o.m) === 0 && Number(o.w) > 0.005 && !o.h && o.key.slice(0, 7) === ym);   // версія 0.5.21: факти цього місяця
   if (noReason.length) m.alerts.push('❓ <b>З ліміту без причини: ' + noReason.length + '</b>: ' +
     mList_(noReason.map(o => dd_(o.key) + ' ' + esc_(o.c) + ' ' + money0_(o.w)), 5) + '. Вкажіть причину в колонці H.');
 }
@@ -269,6 +270,7 @@ function morningBank_(m) {
     (m.lastOk ? Utilities.formatDate(new Date(m.lastOk), m.tz, 'dd.MM HH:mm') : 'ніколи') + ': цифри за вчора й «мої» можуть бути неповні. «🏦 Імпорт з банку зараз»; причина: «🩺 Стан таблиці».');
   if (m.staleDrafts.length) m.alerts.push('🏦 <b>Чернетки з банку старші за 2 дні: ' + m.staleDrafts.length + '</b> (найстаріша ' +
     dd_(m.staleDrafts.map(o => o.key).sort()[0]) + '): підтвердіть («✅ факт») або видаліть.');
+  m.bankBlock = true;                                          // про чернетки старші за 2 дні пише цей блок: самоперевірка рядок «Перевірки» не повторює (0.5.21)
   const transfers = m.rows.filter(o => o.c === CAT_TRANSFER && o.e !== STATUS_DRAFT), noCat = m.rows.filter(o => o.c === '' && o.e !== STATUS_DRAFT);
   if (transfers.length || noCat.length) m.alerts.push('↔ <b>Червоні рядки</b>' + (transfers.length ? ': переказ (уточніть): ' + transfers.length : '') +
     (noCat.length ? (transfers.length ? '; ' : ': ') + 'без категорії: ' + noCat.length : '') + '. Поки червоні, не в статистиці.');
@@ -299,16 +301,57 @@ function morningIncome_(m) {
     '</b> на погашення ліміту (цього місяця вже ' + money0_(saved) + ' з ' + money0_(goal) + ').');
 }
 
+/*
+ * Прогноз (версія 0.5.21): найнижча точка «як зараз» буває аж за місяць, а платежі не пройдуть уже за тиждень. Тож у тривогах:
+ *   ⛔ розрив за планом, як у шапці журналу (K2): з якого по який день бракує навіть з лімітом, скільки, що закриє («Головне»);
+ *   📉 «як зараз» (план мінус звичний темп, «Дні»): перший день за лімітом (чи нижче межі B8), до якого дня й скільки бракує, найглибша точка окремо;
+ *   💡 що перенести: для першого розриву (за планом, а немає: «як зараз»), на після найближчого надходження.
+ */
 function morningForecast_(m) {
-  const low = m.D('Найнижча точка «як зараз»') !== null ? m.D('Найнижча точка «як зараз»') : m.D('Найнижча точка за планом');
-  const lowD = m.D('Найнижча точка «як зараз»') !== null ? m.D('Дата найнижчої «як зараз»') : m.D('Дата найнижчої точки');
-  if (low === null) return;
-  const avail = Number(low) + Number(m.limit || 0);
-  if (avail >= m.margin) return;
-  m.alerts.push('📉 <b>Прогноз</b>: ' + (lowD ? dd_(dateKey_(lowD, m.tz)) + ' ' : '') +
-    (avail < 0 ? (m.limit ? 'вийде за ліміт на ' : 'картка піде в мінус на ') + money0_(-avail) : 'доступно лише ' + money0_(avail)) + ' (межа ' + money0_(m.margin) + ').');
-  const need = m.margin - avail, lowKey = lowD ? dateKey_(lowD, m.tz) : m.today;
-  m.alerts.push(gapTip_(gapMoves_(m.rows, m.today, lowKey, need, m.flex), need, modOn_('advisor')));
+  const lim = !!m.limit, days = daysNow_(m.ss, m.tz).map(x => (lim ? x : { key: x.key, now: x.now, lim: 0 }));   // модуль ліміту вимкнено: картка без ліміту, як і раніше
+  const gap = planGap_(m.D, m.tz), now = nowGap_(days, m.today, m.margin);
+  if (gap) m.alerts.push('⛔ <b>Розрив за планом</b> ' + dd_(gap.from) + (gap.to > gap.from ? '–' + dd_(gap.to) : '') + ': ' + (lim ? 'бракує навіть з лімітом до ' : 'на картці бракує до ') +
+    '<b>' + money0_(gap.need) + '</b>' + (gap.close ? ' · закриє надходження ' + dd_(gap.close) : '') + '.');
+  if (now && now.over) m.alerts.push('📉 <b>Якщо тратити як зараз</b>: ' + (lim ? 'за лімітом' : 'картка в мінусі') + ' з <b>' + dd_(now.from) + '</b>' +
+    (now.to > now.from ? ' до ' + dd_(now.to) : '') + ' (бракує до ' + money0_(-now.low) + ')' +
+    (now.minKey > now.to && now.min < now.low - 0.5 ? '; найглибше ' + dd_(now.minKey) + ': ' + money0_(-now.min) : '') + '.');
+  else if (now) m.alerts.push('📉 <b>Якщо тратити як зараз</b>: з <b>' + dd_(now.from) + '</b> на картці' + (lim ? ' з лімітом' : '') + ' лишиться менше межі ' +
+    money0_(m.margin) + ' (найменше ' + dd_(now.lowKey) + ': ' + money0_(now.low) + ').');
+  const first = gap ? { key: gap.to, need: gap.need } : now ? { key: now.lowKey, need: now.over ? -now.low : m.margin - now.low } : null;
+  if (first) m.alerts.push(gapTip_(gapMoves_(m.rows, m.today, first.key, first.need, m.flex), first.need, modOn_('advisor')));
+}
+
+/** Розрив за планом з «Головного» (як шапка журналу, K2). D: mainByLabel_. → null або { from, to, need, close } ('рррр-мм-дд'; close: '' якщо невідомо) */
+function planGap_(D, tz) {
+  const P = MAIN_PER, key = l => { const v = D(l); return v === null ? '' : dateKey_(v, tz); }, ok = k => /^\d{4}-\d\d-\d\d$/.test(k);
+  const from = key(P.gapFrom), to = key(P.gapTo), close = key(P.gapClose), need = Number(D(P.gapMax) || 0);
+  if (!ok(from) || !(need > 0.5)) return null;
+  return { from: from, to: ok(to) && to > from ? to : from, need: need, close: ok(close) ? close : '' };
+}
+
+/** «Дні» значеннями: [{ key, lim (G), now (M «як зараз») }] для днів з датою й числом. */
+function daysNow_(ss, tz) {
+  const sh = ss.getSheetByName(DAYS_SHEET);
+  if (!sh) return [];
+  return sh.getRange(DAYS_FIRST, 1, DAYS_ROWS, 13).getValues().map(r => ({ key: r[0] === '' || r[0] === null ? '' : dateKey_(r[0], tz), lim: Number(r[6]) || 0,
+    now: typeof r[12] === 'number' ? r[12] : NaN })).filter(x => /^\d{4}-\d\d-\d\d$/.test(x.key) && isFinite(x.now));
+}
+
+/**
+ * Чиста функція (версія 0.5.21): перший відрізок «як зараз» з сьогодні, коли картки з лімітом (now + lim) бракує: за лімітом (менше нуля),
+ * а такого немає, то менше межі margin. days: [{ key, now, lim }] (daysNow_). → null або { from, to, low, lowKey, over, min, minKey }:
+ * from…to: відрізок, low і lowKey: найменше в ньому, min і minKey: найменше в усьому вікні.
+ */
+function nowGap_(days, today, margin) {
+  const d = (days || []).filter(x => x.key >= today && isFinite(x.now)).map(x => ({ key: x.key, v: Number(x.now) + (Number(x.lim) || 0) }));
+  let i = d.findIndex(x => x.v < 0);
+  const over = i >= 0, edge = over ? 0 : Number(margin) || 0;
+  if (!over) i = d.findIndex(x => x.v < edge);
+  if (i < 0) return null;
+  let to = i, low = d[i];
+  while (to + 1 < d.length && d[to + 1].v < edge) { to++; if (d[to].v < low.v) low = d[to]; }
+  const min = d.reduce((a, x) => (x.v < a.v ? x : a), d[0]);
+  return { from: d[i].key, to: d[to].key, low: low.v, lowKey: low.key, over: over, min: min.v, minKey: min.key };
 }
 
 /**
@@ -327,9 +370,9 @@ function gapMoves_(rows, today, lowKey, need, flex) {
   return { moves: moves, sum: sum, next: next };
 }
 
-/** Назва плану: регулярний: його назва з «Регулярних», інакше категорія. */
+/** Назва плану: регулярний (і борг до версії 30): його назва з «Регулярних», інакше категорія. */
 function planName_(o) {
-  const n = o.d.indexOf(REG_TAG) === 0 ? o.d.slice(REG_TAG.length).split(':')[0].trim() : '';
+  const d = String(o.d || ''), tag = [REG_TAG, DEBT_TAG].find(x => d.indexOf(x) === 0), n = tag ? d.slice(tag.length).split(':')[0].trim() : '';
   return n || o.c || 'без категорії';
 }
 
@@ -387,7 +430,7 @@ function morningSelfCheck_(m) {
     if (r) m.issues.push(r); else m.okJobs.push(j[2]);
   });
   try { calIssues_(m.ss).forEach(x => m.issues.push(x)); } catch (e) { /* ignore */ }
-  const cs = checkState_(m.ss);
+  const cs = checkState_(m.ss, m.bankBlock ? [CHECK_STALE] : []);
   if (cs.bad.length) m.issues.push('«' + CHECK_SHEET + '»: потребують уваги ' + cs.bad.length + ': ' + mList_(cs.bad.map(esc_), 5));
   else if (!cs.none) m.checkLine = '«' + CHECK_SHEET + '» ' + cs.ok + ' OK';
 }
@@ -402,8 +445,7 @@ function morningText_(m) {
       (m.okJobs.length || m.checkLine ? ' (' + m.okJobs.concat(m.checkLine ? [m.checkLine] : []).map(x => x + ' ✓').join(', ') + ')' : ''));
     m.issues.forEach(x => tail.push('⚠️ ' + x));
   }
-  if (m.old.length) tail.push('', 'ℹ️ Старіші чернетки (понад тиждень): ' + m.old.length + ', без тривоги.');
-  return m.lines.filter(x => x !== '').concat(tail).join('\n');
+  return m.lines.filter(x => x !== '').concat(tail).join('\n');                    // старші за тиждень чернетки: у рядку «🏦 Чернетки», не вдруге (0.5.21)
 }
 
 function tgStatusLines_(ss) {

@@ -31,11 +31,12 @@ function chRef_(a1) { return "'" + CH_SHEET + "'!" + a1; }
 
 /** Ключові цифри: [ім'я, підпис, формула з {{ім'я}}, формат]. */
 function chartsKeys_() {
-  const A = J_RANGE(JC.date), O = J_RANGE(JC.fact), S = J_RANGE(JC.mineIn), T = J_RANGE(JC.out), Q = J_RANGE(JC.bmonth), N = J_RANGE(JC.plan), R = J_RANGE(JC.mineKind),
-    I = J_RANGE(JC.type), W = J_RANGE(JC.fromLimit), X = J_RANGE(JC.limitWhy), noFop = ',' + J_RANGE(JC.acctKind) + ',"<>' + K_FOP + '"';
+  const A = J_RANGE(JC.date), O = J_RANGE(JC.fact), S = J_RANGE(JC.mineIn), T = J_RANGE(JC.out), Q = J_RANGE(JC.bmonth), R = J_RANGE(JC.mineKind),
+    W = J_RANGE(JC.fromLimit), X = J_RANGE(JC.limitWhy);
   const wMonth = A + ',">="&{{m0}},' + A + ',"<"&EDATE({{m0}},1)', days = c => "'" + DAYS_SHEET + "'!$" + c, H = (c, r) => chCol_(CHD.hole + c, r || 2, r ? 0 : 1 + CH_HOLES);
   const name = x => 'CHOOSE(MONTH(' + x + '),"' + CH_MONTHS.join('","') + '")&" "&YEAR(' + x + ')';
-  const planOut = TYPES_OUT.map(t => 'SUMIFS(' + N + ',' + I + ',"' + t + '",' + Q + ',{{m0}}' + noFop + ')').join('+');
+  // плани місяця як зміна «моїх» (AI, як шапка журналу): надходження й відкладення в «мої гроші місяця», решта: «ще заплановано списань»
+  const AI = J_RANGE(JC.planMine), planMine = kind => 'SUMIFS(' + AI + ',' + R + ',"' + kind + '",' + wMonth + ')';
   const D = 'dd.mm.yyyy', M = '#,##0', dLast = DAYS_FIRST + DAYS_ROWS - 1, dA = days('A$' + DAYS_FIRST + ':$A$' + dLast);
   return [
     ['today', 'Сьогодні', '=TODAY()', D],
@@ -60,11 +61,11 @@ function chartsKeys_() {
     ['avail', 'Доступно з лімітом', '={{bal}}+{{limit}}', M],
     ['debt', 'Борг за лімітом зараз', '=MAX(0,-{{bal}})', M],
     ['mine', 'Доступно моїх сьогодні', '=N(' + dayAt_('I', '{{today}}') + ')', M],
-    ['perDay', 'Можна на день', '=IF({{mine}}>0,{{mine}}/{{daysLeft}},0)', M],
-    ['mineMonth', 'Мої гроші місяця (факт + план)', '=SUMIFS(' + S + ',' + Q + ',{{m0}})+SUMIFS(' + N + ',' + R + ',"' + MINE_IN + '",' + Q + ',{{m0}}' + noFop +
-      ')-SUMIFS(' + N + ',' + R + ',"' + MINE_SET_ASIDE + '",' + Q + ',{{m0}}' + noFop + ')', M],
-    ['spentMine', 'Списано в бюджетному місяці', '=SUMIFS(' + T + ',' + Q + ',{{m0}})', M],
-    ['planOut', 'Ще заплановано списань у бюджетному місяці', '=' + planOut, M],
+    // версія 45 (0.5.21): «можна на день» з «Головного» (з планами до зарплати); місяць «моїх»: календарний за датою, як шапка журналу (G1:H1)
+    ['perDay', 'Можна на день', '=IFERROR(INDEX(\'' + MAIN_SHEET + '\'!$B$1:$B$150,MATCH("Можна на день",\'' + MAIN_SHEET + '\'!$A$1:$A$150,0))+0,0)', M],
+    ['mineMonth', 'Мої гроші місяця (факт + план)', '=SUMIFS(' + S + ',' + wMonth + ')+' + planMine(MINE_IN) + '+' + planMine(MINE_SET_ASIDE), M],
+    ['spentMine', 'Списано з моїх цього місяця', '=SUMIFS(' + T + ',' + wMonth + ')', M],
+    ['planOut', 'Ще заплановано списань цього місяця', '=' + planMine(MINE_IN) + '+' + planMine(MINE_SET_ASIDE) + '-SUMIFS(' + AI + ',' + wMonth + ')', M],
     ['mineEnd', 'Мої на кінець місяця (прогноз)', '={{mineMonth}}-{{spentMine}}-{{planOut}}', M],
     ['mineEndText', 'Текст: мої до кінця місяця', '=IF({{mineEnd}}<0,"▲▲ мінус "&FIXED(-{{mineEnd}},0),"● лишиться "&FIXED({{mineEnd}},0))', ''],
     ['fromLimit', 'З ліміту цього місяця', '=SUMIFS(' + W + ',' + wMonth + ')', M],

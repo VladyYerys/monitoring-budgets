@@ -119,19 +119,37 @@ function dictFeeSpend_(ss) {
 }
 const CAT_FEE_NAME = 'Комісії й відсотки банку';
 
-const SET_BDAY_LABEL = 'Бюджетний місяць: від зарплати до зарплати. День зарплати (сам з «Регулярних»)';
+const SET_BDAY_LABEL = 'Бюджетний місяць: від зарплати до зарплати. День зарплати (сам з «Регулярних»)', SET_VERSION_LABEL = 'Шаблон: версія';
+
+/**
+ * Версія 0.5.21 (B-07): «Шаблон: версія» («Налаштування», B9) з кожною новою версією коду; раніше писалась лише при створенні таблиці.
+ * Лише коли поруч шаблонний підпис (ваше на цьому місці не чіпаємо). Раз на версію коду. → чи записано
+ */
+function settingsVersionSync_(ss) {
+  const dp = PropertiesService.getDocumentProperties();
+  if (dp.getProperty('set_version') === TEMPLATE_VERSION) return false;
+  const sh = ss.getSheetByName(SETTINGS_SHEET);
+  if (!sh) return false;
+  const c = sh.getRange(SET.version), lab = String(c.offset(0, -1).getValue() || '').trim();
+  let put = false;
+  if (lab === SET_VERSION_LABEL && String(c.getValue() || '').trim() !== TEMPLATE_VERSION) { c.setNumberFormat('@').setValue(TEMPLATE_VERSION); put = true; }
+  dp.setProperty('set_version', TEMPLATE_VERSION);
+  return put;
+}
+
 function buildSettings_(ss) {
   const sh = sheetOf_(ss, SETTINGS_SHEET), tz = ss.getSpreadsheetTimeZone();
   const now = new Date(), first = Utilities.parseDate(Utilities.formatDate(now, tz, 'yyyy-MM') + '-01', tz, 'yyyy-MM-dd');
   sh.getRange(1, 1).setValue('⚙️ Налаштування').setFontWeight('bold').setFontSize(14);
   sh.getRange(3, 1, 1, 2).setValues([['Що', 'Значення']]).setFontWeight('bold');
+  sh.getRange(SET.version).setNumberFormat('@');                      // версія 0.5.21 (B-07): «0.5.21» текстом, не датою
   sh.getRange(4, 1, 6, 2).setValues([
     ['Старт обліку «моїх грошей» (перше число місяця)', first],
     [SET_BDAY_LABEL, 25],
     ['Орієнтир погашення ліміту на місяць, ₴', 0],
     ['Картка (кредитна з лімітом / дебетова)', CARD_CREDIT],
     ['Тривога в Telegram, якщо прогноз «доступно з лімітом» нижчий за, ₴', 5000],
-    ['Шаблон: версія', TEMPLATE_VERSION],
+    [SET_VERSION_LABEL, TEMPLATE_VERSION],
   ]);
   settingsRate_(sh);
   sh.getRange(SET.start).setNumberFormat('dd.mm.yyyy');
@@ -235,7 +253,8 @@ function settingsReasons_(sh) {
  * Колонка H журналу («Причина (якщо з ліміту)»): коли витрата пішла з ліміту (W > 0), а H порожня, скрипт ставить причину зі списку
  * «Довідника» (K). Перше, що підійшло:
  *   1) ваша звичка: тому самому магазину (опис банку чи коментар) ви тричі й частіше (≥ 80 %) ставили ту саму причину;
- *   2) кредит / розстрочка чи борг (тип «Борги») → «💳 Платіж за кредитом / розстрочкою»;
+ *   2) кредит / розстрочка чи борг (тип «Борги») → «💳 Платіж за кредитом / розстрочкою»; накопичення (тип «Заощадження»: поповнення банки, «Заплати собі»)
+ *      з ліміту → «Інше» (версія 0.5.21: не «не вистачило до зарплати»);
  *   3) категорія: здоров'я → «🏥 Здоров'я», подарунки чи свята → «🎁 Подарунки / свята», подорожі → «✈️ Відпочинок», ремонт → «🛠️ Ремонт / поломка»;
  *   4) велика сума: від суми з «Налаштувань» (B38) або від 15 % надходжень у «мої» за бюджетний місяць → «📦 Планова велика покупка»;
  *   5) «чорна діра» (кава, доставка, таксі, дрібні покупки) → «🛒 Імпульс / не втримався»;
@@ -246,7 +265,7 @@ function settingsReasons_(sh) {
  */
 const REASON_BIG_SHARE = 0.15, REASON_DAYS = 40, REASON_LEARN_MIN = 3, REASON_LEARN_SHARE = 0.8, REASON_KEEP = 1500;
 const REASON_WORDS = { credit: /кредит|розстроч/i, health: /здоров/i, gift: /подарун|свят/i, travel: /відпоч|подорож/i, repair: /ремонт|полом/i,
-  big: /велик/i, impulse: /імпульс/i, short: /не вистачил|до зарплат/i };
+  big: /велик/i, impulse: /імпульс/i, short: /не вистачил|до зарплат/i, other: /^інше$/i };
 const REASON_CATS = { health: /здоров|аптек|лік(и|ар)|медиц/i, gift: /подарун|свят/i, travel: /подорож|відпоч|туриз/i, repair: /ремонт/i };
 
 /** Чиста функція: магазин рядка для звички (опис банку, інакше коментар до « · »), малими літерами без цифр; коротше 3 знаків: ''. */
@@ -268,6 +287,7 @@ function reasonFor_(o, cx) {
   if (learned && (cx.list || []).indexOf(learned) >= 0) return learned;
   const type = (cx.types || {})[o.c] || '';
   if ((type === T_DEBT || REASON_WORDS.credit.test(o.c)) && find('credit')) return find('credit');
+  if (type === T_SAVE) return find('other');                                  // відклали з ліміту: не «не вистачило до зарплати»
   for (const k of ['health', 'gift', 'travel', 'repair']) if (REASON_CATS[k].test(o.c) && find(k)) return find(k);
   if (cx.big > 0 && Number(o.b) >= cx.big && find('big')) return find('big');
   const hole = String(o.f || (cx.holes || {})[o.c] || '');

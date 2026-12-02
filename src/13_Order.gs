@@ -178,9 +178,12 @@ function planOrder_(rows, today, opt) {
     if (empty(o.x.s) || isNaN(Number(o.x.s))) { o.x.s = opt.now + o.i; fresh = true; }
   });
   const byKey = (a, b) => (a.k < b.k ? -1 : a.k > b.k ? 1 : 0);
-  const seq = (a, b) => (Number(a.x.s) - Number(b.x.s)) || (a.i - b.i);
-  const future = used.filter(o => o.k > today).sort((a, b) => byKey(a, b) || seq(a, b));
-  const past = used.filter(o => o.k <= today).sort((a, b) => byKey(b, a) || seq(b, a));
+  // версія 0.5.21 (B-12): операція, її комісія («…#fee») і другий рядок «разом з» («…#2») мають той самий час: порядок між ними сталий
+  // (операція, «разом з», комісія; у минулому навпаки, найновіше зверху), а за рівного всього лишається нинішній, а не перевертається щоразу
+  const rank = o => { const id = String(o.x.b && o.x.b[0] || ''); return id.slice(-4) === '#fee' ? 2 : id.slice(-TWIN_ID.length) === TWIN_ID ? 1 : 0; };
+  const seq = (a, b) => (Number(a.x.s) - Number(b.x.s)) || (rank(a) - rank(b));
+  const future = used.filter(o => o.k > today).sort((a, b) => byKey(a, b) || seq(a, b) || (a.i - b.i));
+  const past = used.filter(o => o.k <= today).sort((a, b) => byKey(b, a) || seq(b, a) || (a.i - b.i));
   const gap = Math.min(1 + INPUT_ROWS, rows.length - used.length);
   const none = () => ({ v: ['', '', '', '', '', '', '', ''], b: null, s: '', a: '' });
   const order = future.map(o => o.x);

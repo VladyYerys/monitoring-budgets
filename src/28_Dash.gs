@@ -407,7 +407,7 @@ function buildMob_(ss) {
     ['="сер. місяць "&' + K('qLabel'), '=' + hole(4)], ['використано лімітів', '=' + K('hUsed'), F_P]] }, 2);
   dashTile_(sh, 11, 7, 3, 6, { title: 'СТАТУС ДІР', rows: [['▲▲ понад ліміт', '=' + K('hOver'), F_NUM], ['▲ увага (80…100 %)', '=' + K('hWarn'), F_NUM],
     ['● у нормі', '=' + K('hOk'), F_NUM], ['найбільша діра', '=' + K('hBig'), F_TEXT], ['її сума', '=' + K('hBigSum')]] }, 2);
-  const ht = (i, k) => '=' + (i < CH_HOLES ? hole(k, 2 + i) : k ? hole(k) : dashQ_('Усі'));
+  const ht = (i, k) => (i < CH_HOLES ? '=' + hole(k, 2 + i) : k ? '=' + hole(k) : dashQ_('Усі'));   // версія 0.5.21 (B-05): «Усі» без зайвого «=»
   dashTable_(sh, 18, 7, [{ head: 'Діра', f: i => ht(i, 0) }, { head: 'Цей місяць', f: i => ht(i, 1), fmt: F_NUM }, { head: 'Статус', f: i => ht(i, 9) }], CH_HOLES + 1, true);
   // 3: мої гроші
   title(12, cr ? 'Мої гроші й ліміт' : 'Мої гроші й прогноз');
@@ -425,6 +425,20 @@ function buildMob_(ss) {
   const specs = dashSpecs_(chartsGroups_(ss).length, chartsHolesN_(ss), cr), c0 = cr ? 30 : 18, W = 336;
   return dashCharts_(ss, sh, specs, [['b60', 18, 2, W, 336], ['typesNow', 51, 2, W, 336], ['holes6', 29, 7, W, 391], ['holesPie', 49, 7, W, 336],
     ['pace', c0, 12, W, 350], ['fc', c0 + 18, 12, W, 370], ['ml', c0 + 37, 12, W, 384], ['debt', c0 + 57, 12, W, 384]], true);
+}
+
+/** Версія 0.5.21 (B-05): клітинки «charts_mob» з формулою =="Усі" (до 0.5.21: #ERROR! у «Непомітних витратах»). → [[рядок, колонка]] */
+function mobAllBad_(ss) {
+  const sh = ss.getSheetByName(MOB_SHEET), out = [];
+  if (!sh) return out;
+  sh.getDataRange().getFormulas().forEach((r, i) => r.forEach((f, j) => { if (String(f || '').replace(/\s/g, '') === '=' + dashQ_('Усі')) out.push([i + 1, j + 1]); }));
+  return out;
+}
+/** Те саме ="Усі". → скільки клітинок виправлено */
+function mobAllFix_(ss) {
+  const sh = ss.getSheetByName(MOB_SHEET), bad = mobAllBad_(ss);
+  bad.forEach(x => sh.getRange(x[0], x[1]).setFormula(dashQ_('Усі')));
+  return bad.length;
 }
 
 /** Обидва дашборди наново (модуль ліміту, групи чи «чорні діри» змінились). Кількість графіків. */

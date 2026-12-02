@@ -1,4 +1,4 @@
-// Шапка журналу G1:H1 за весь бюджетний місяць «моїх» (версія 0.5.16, крок 41) і «Комісія за грейс» на «Регулярних». Дані вигадані.
+// Шапка журналу G1:H1 за весь місяць «моїх» (версія 0.5.16, крок 41; з 0.5.21 календарний) і «Комісія за грейс» на «Регулярних». Дані вигадані.
 const assert = require('assert'), vm = require('vm');
 const { makeEnv } = require('./gasmock');
 let n = 0; const t = (name, fn) => { fn(); n++; console.log('ok', name); };
@@ -12,14 +12,14 @@ function setup() {
 }
 const day = (env, d) => env.Utilities.formatDate(new Date(Date.now() + (d || 0) * 86400000), 'Europe/Kiev', 'yyyy-MM-dd');
 
-t('«Головне»: місяць «моїх» (ключ: бюджетний місяць сьогодні; на кінець: усі надходження в «мої» мінус витрати плюс плани місяця; на день до кінця місяця); шапка G1:H1', () => {
+t('«Головне»: місяць «моїх» (ключ: з 0.5.21 календарний місяць; на кінець: усі надходження в «мої» мінус витрати плюс плани місяця за датою; на день до кінця місяця); шапка G1:H1', () => {
   const env = setup(), c = env.ctx, m = env.ss.getSheetByName('Головне'), j = env.ss.getSheetByName('Журнал');
   const rows = m.getRange('A1:B120').getValues(), fx = m.getRange('B1:B120').getFormulas();
   const at = l => { const i = rows.findIndex(r => r[0] === l); assert.ok(i >= 0, 'немає «' + l + '»'); return { f: fx[i][0], row: i + 1 }; };
   const key = at('Місяць «моїх»: ключ'), tot = at('Місяць «моїх»: на кінець за планом'), perDay = at('Місяць «моїх»: вільно на день');
-  assert.ok(/^=IF\(AND\(MINIFS\(/.test(key.f) && /EDATE\(DATE\(YEAR\(TODAY\(\)\),MONTH\(TODAY\(\)\),1\),1\)/.test(key.f), key.f);
-  assert.strictEqual(tot.f, "=SUMIFS('Журнал'!$S$5:$S$3004,'Журнал'!$Q$5:$Q$3004,B" + key.row + ")-SUMIFS('Журнал'!$T$5:$T$3004,'Журнал'!$Q$5:$Q$3004,B" + key.row +
-    ")+SUMIFS('Журнал'!$AI$5:$AI$3004,'Журнал'!$Q$5:$Q$3004,B" + key.row + ')');
+  assert.strictEqual(key.f, '=EOMONTH(TODAY(),-1)+1');
+  const w = "'Журнал'!$A$5:$A$3004,\">=\"&B" + key.row + ",'Журнал'!$A$5:$A$3004,\"<=\"&EOMONTH(B" + key.row + ',0)';
+  assert.strictEqual(tot.f, "=SUMIFS('Журнал'!$S$5:$S$3004," + w + ")-SUMIFS('Журнал'!$T$5:$T$3004," + w + ")+SUMIFS('Журнал'!$AI$5:$AI$3004," + w + ')');
   assert.strictEqual(perDay.f, '=IF(N(B' + tot.row + ')<=0,0,B' + tot.row + '/MAX(1,EOMONTH(B' + key.row + ',0)-TODAY()+1))');
   assert.ok(rows.findIndex(r => r[0] === 'Період «моїх»: ключ') < key.row - 1, 'рядки місяця в кінці: інші на своїх місцях');
   const g1 = j.getRange('G1').getFormula(), h1 = j.getRange('H1').getFormula();

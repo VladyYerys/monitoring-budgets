@@ -121,7 +121,7 @@ function buildMonths_(ss) {
       '=IF(' + d + '$A$' + dr + '="","",' + d + '$A$' + dr + ')', '=IF($A' + r + '="","",' + d + '$B$' + dr + '&"")', '=IF($A' + r + '="","",' + d + '$C$' + dr + '&"")'];
     for (let k = 1; k <= 12; k++) {
       const c = mCols_(k), P = colStr_(c.plan), F = colStr_(c.fact), m0 = F + '$' + M_MONTH_ROW;
-      row.push('=IF($A' + r + '="","",IF(OR($D$2="",$D$2="' + WHO_ALL + '",' + d + '$G$' + dr + '=$D$2),N(' + d + '$F$' + dr + '),0))',
+      row.push(monthsPlanF_(r, dr, m0),
         '=IF($A' + r + '="","",SUMIFS(' + O + ',' + C + ',$A' + r + ',' + A + ',">="&' + m0 + ',' + A + ',"<"&EDATE(' + m0 + ',1)' + mWho_() + '))',
         '=IF($A' + r + '="","",' + F + r + '-' + P + r + ')');
     }
@@ -152,6 +152,37 @@ function buildMonths_(ss) {
   sh.hideRows(M_MONTH_ROW, 1);
   sh.setFrozenRows(M_HEAD); sh.setFrozenColumns(1);
   return sh;
+}
+
+/**
+ * План категорії (рядок r, рядок «Довідника» dr) на місяць з першим числом m0: «Довідник», F (з фільтром «Хто»). Версія 0.5.21 (B-23):
+ * лише з місяця «Старту обліку» («Налаштування», B4) і з місяця «З» бюджету на «Регулярних» (найраніший увімкнений бюджет категорії);
+ * раніше 0, а не план у кожному місяці року.
+ */
+function monthsPlanF_(r, dr, m0) {
+  const d = "'" + DICT_SHEET + "'!", st = SET_REF('start'), RG = c => "'" + REG_SHEET + "'!$" + c + '$' + REG_FIRST + ':$' + c + '$' + REG_LAST;
+  const z = 'IFERROR(MINIFS(' + RG('F') + ',' + RG('B') + ',$A' + r + ',' + RG(RC.kind) + ',"' + RK.budget + '",' + RG('I') + ',"' + MOD_YES + '"),0)';
+  const from = 'MAX(IF(N(' + st + ')>0,DATE(YEAR(' + st + '),MONTH(' + st + '),1),0),IF(N(' + z + ')>0,DATE(YEAR(' + z + '),MONTH(' + z + '),1),0))';
+  return '=IF($A' + r + '="","",IF(OR($D$2="",$D$2="' + WHO_ALL + '",' + d + '$G$' + dr + '=$D$2),IF(' + m0 + '<' + from + ',0,N(' + d + '$F$' + dr + ')),0))';
+}
+
+/** Версія 48 (B-23): план категорій на «Місяцях» нинішньою формулою (з місяця старту обліку чи «З» бюджету). → чи переписано */
+function monthsPlanFix_(ss) {
+  const sh = ss.getSheetByName(MONTHS_SHEET);
+  if (!sh || sh.getMaxColumns() < M_LAST_COL || String(sh.getRange(M_HEAD, mCols_(1).plan).getValue()) !== 'План') return false;
+  for (let k = 1; k <= 12; k++) {
+    const c = mCols_(k), m0 = colStr_(c.fact) + '$' + M_MONTH_ROW, rows = [];
+    for (let i = 0; i < M_CATS; i++) rows.push([monthsPlanF_(M_FIRST + i, D_FIRST + i, m0)]);
+    setF_(sh.getRange(M_FIRST, c.plan, M_CATS, 1), rows);
+  }
+  return true;
+}
+
+/** Версія 48: план на «Місяцях» уже з місяця старту (чи «Місяців» нової будови немає)? */
+function monthsPlanOk_(ss) {
+  const sh = ss.getSheetByName(MONTHS_SHEET);
+  return !sh || sh.getMaxColumns() < M_LAST_COL || String(sh.getRange(M_HEAD, mCols_(1).plan).getValue()) !== 'План' ||
+    String(sh.getRange(M_FIRST, mCols_(1).plan).getFormula()).indexOf('MINIFS(') >= 0;
 }
 
 /** «Рік: план | факт | різниця» для рядка r: суми колонок «План» і «Факт» за 12 місяців. */

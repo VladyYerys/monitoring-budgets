@@ -15,7 +15,8 @@
  *   7 «Усі мої борги» (усі залишки «я винен»), 8…14 ваші: назва в W, у рядку боргу та сама назва в O. Не більше (X), зайнято (Z), вільно (AA),
  *   стан (AB): ✓, ⚠ (зайнято 90 % і більше), ⛔ понад. Mono: «Доступно» (Y) з застосунку; не сходиться: «так» у AC запише X = Y + зайнято.
  * Новий рядок з банку: перший платіж «Платіж МАГАЗИН - monomarket» (частинами) чи перше «Погашення …» без рядка (розстрочка):
- *   назва й «Назва в банку» = магазин, сума = платіж, день і «З» = дата, «Сума всього» порожня (впишіть, тоді плани до кінця).
+ *   назва й «Назва в банку» = магазин (така назва вже є, інша покупка: «магазин (2)»), сума = платіж, день і «З» = дата, «Сума всього» порожня
+ *   (впишіть, тоді плани до кінця). Платіж шукає свій рядок і за сумою (версія 0.5.21).
  *   «Повне погашення …»: дата в «Закрито».
  * Крок 30 переносить рядки старого аркуша «Борги» (і ліміти Mono) сюди, перейменовує коментарі журналу «[Борг] Назва…» на
  * «[Регулярний] Назва…», а аркуш перейменовує на «🗄 Борги (архів)» і ховає (дані лишаються, копію таблиці робить оновлення).
@@ -154,30 +155,58 @@ function regPays_(n) {
 
 /**
  * Борг: сплачені місяці (факти з тегом, потім за категорією й сумою), залишок і плани до horizon; графік далі до останнього платежу.
- * Дописує want і paid (як regWanted_), st: { next, nextAmt, paidYm, paid, nPaid, bodyPaid, left (null: без суми всього), count, last, lastAmt, short,
+ * Дописує want і paid (як regWanted_), st: { next (з 0.5.21 і за межею журналу), nextAmt, paidYm, paidNow (0.5.21: сплачено цей місяць), paid, nPaid, bodyPaid,
+ * left (null: без суми всього), count, last, lastAmt, short,
  * done: [{ key, plan, fact, date }] (версія 39: виконані місяці), bank (версія 0.5.19, є звірка: { v, at, day, was, calc, n, body }) }.
  * Раніше за дату плану, у його місяці: факт тієї ж категорії з назвою в коментарі. rule.bankLeft: звірка з банком (regList_).
+ * Версія 0.5.21: кілька повних платежів з тегом одного місяця (частинами, розстрочка, кредит) закривають і наступні несплачені місяці (B-08);
+ * «Повернення платежу» з тегом (мінусом) скасовує платіж, місяць знову не сплачено (B-25).
  */
 function regDebtWanted_(rule, rows, facts, claimed, today, horizon, want, paid, st) {
   const name = rule.name, fee = rule.fee, pay = round2_(rule.amt + fee), amtOf = o => Number(o.o) || Number(o.b) || 0;
   const keyOf = ym => REG_TAG + name + ': ' + ym.slice(5) + '.' + ym.slice(0, 4), next = ym => addDays_(lastDayOf_(ym), 1).slice(0, 7);
-  const months = {}, tagSum = {}, tagDate = {}, done = st.done = [], bk = rule.bankLeft || null;
+  const months = {}, tagRows = {}, own = {}, done = st.done = [], bk = rule.bankLeft || null;
   let sum = 0, n = 0, start = rule.from ? rule.from.slice(0, 7) : addDays_(today, -REG_CLOSE_DAYS).slice(0, 7), aftN = 0, aftBody = 0;
   const from0 = rule.from ? addDays_(rule.from, -PARTS_DAYS) : '';             // версія 0.5.15: сплачене рахується лише від «З» (−10 днів)
-  const after = o => { if (bk && regBankAfter_(o, bk)) { aftN++; aftBody += Math.max(0, amtOf(o) - fee); } };   // версія 0.5.19: платіж після звірки з банком
-  facts.forEach(o => {
-    if (claimed[o.row] || !regDebtMine_(o.d, name) || (from0 && o.key && o.key < from0 && !(bk && regBankAfter_(o, bk)))) return;
-    claimed[o.row] = true; sum += amtOf(o); n++; after(o);
+  const after = o => {                                                        // версія 0.5.19: платіж після звірки з банком (0.5.21: повернення платежу мінусом)
+    if (!bk || !regBankAfter_(o, bk)) return;
+    const a = amtOf(o);
+    if (a < 0) { aftN--; aftBody += a; } else { aftN++; aftBody += Math.max(0, a - fee); }
+  };
+  const take = o => {                                                         // факт з тегом цього боргу; повернення платежу (мінусом) його скасовує
+    const a = amtOf(o);
+    claimed[o.row] = true; sum += a; n += a < 0 ? -1 : 1; after(o);
     const ym = regTagYm_(o.d, name);
-    if (ym) { months[ym] = true; if (ym < start) start = ym; tagSum[ym] = round2_((tagSum[ym] || 0) + amtOf(o)); if (!tagDate[ym] || o.key > tagDate[ym]) tagDate[ym] = o.key; }
+    if (ym) { (tagRows[ym] = tagRows[ym] || []).push({ key: o.key, amt: a }); if (ym < start) start = ym; }
+  };
+  const early = o => from0 && o.key && o.key < from0 && !(bk && regBankAfter_(o, bk));
+  facts.forEach(o => { if (!claimed[o.row] && regDebtMine_(o.d, name) && !early(o)) take(o); });
+  // версія 0.5.21 (B-25): «Повернення платежу X» (з тегом боргу, мінусом; у facts його немає)
+  rows.forEach(o => {
+    if (!claimed[o.row] && !o.blank && o.key && Number(o.b) < 0 && !isPlan_(o.e) && !isDone_(o.e) && (o.e !== '' || o.key <= today) && regDebtMine_(o.d, name) && !early(o)) take(o);
+  });
+  // версія 0.5.21 (B-08): частинами, розстрочка, кредит: кілька повних платежів з тегом одного місяця (дострокове «Погашення наступного платежу»
+  // в тому ж місяці) закривають і наступні несплачені місяці, по одному на платіж; ваш «☑» на такий місяць уже не рахується вдруге
+  const fixed = [RK.parts, RK.inst, RK.credit].indexOf(rule.kind) >= 0 && pay > 0.005, full = x => Math.abs(x.amt - pay) <= Math.max(1, pay * 0.01);
+  const tot = ym => round2_(tagRows[ym].reduce((x, y) => x + y.amt, 0)), tagged = Object.keys(tagRows).filter(ym => tot(ym) > 0.005).sort();
+  tagged.forEach(ym => { months[ym] = true; });
+  tagged.forEach(ym => {
+    const list = tagRows[ym].slice().sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+    if (!(fixed && list.length > 1 && list.every(full))) { own[ym] = { fact: tot(ym), date: list[list.length - 1].key }; return; }
+    own[ym] = { fact: list[0].amt, date: list[0].key };
+    let m = ym;
+    list.slice(1).forEach(x => {
+      for (let k = 0; k < 120; k++) { m = next(m); if (!months[m]) break; }
+      months[m] = true; own[m] = { fact: x.amt, date: x.key };
+    });
   });
   const future = [], hz = horizon.slice(0, 7);
   for (let ym = start, k = 0; ym <= hz && k < 600; k++, ym = next(ym)) {
     const key = keyOf(ym);
-    if (months[ym]) { paid.push(key); st.paidYm = ym; if (tagDate[ym]) done.push({ key: key, plan: null, fact: tagSum[ym], date: tagDate[ym] }); continue; }
+    if (months[ym]) { paid.push(key); st.paidYm = ym; if (own[ym]) done.push({ key: key, plan: null, fact: own[ym].fact, date: own[ym].date }); continue; }
     const date = regDate_(rule, ym, today);
     if (!date || date > horizon) continue;
-    const plan = rows.find(o => isPlan_(o.e) && o.d === key && o.key), end = plan ? plan.key : date, from = planEarly_(end, plan ? plan.ajKey : '');
+    const plan = planRow_(rows, key), end = plan ? plan.key : date, from = planEarly_(end, plan ? plan.ajKey : '');   // версія 0.5.21 (B-16): і з вашим текстом
     if (date <= addDays_(today, REG_CLOSE_DAYS) || from <= today) {
       const near = x => Math.abs(dayDiff_(x, date)) <= REG_CLOSE_DAYS || (!!plan && Math.abs(dayDiff_(x, plan.key)) <= REG_CLOSE_DAYS);
       const early = x => x >= from && x < end;                                  // версія 39: раніше, у місяці плану, з назвою рядка в коментарі
@@ -197,6 +226,7 @@ function regDebtWanted_(rule, rows, facts, claimed, today, horizon, want, paid, 
     future.push({ date: date, key: key, b: 0 });
   }
   st.paid = round2_(sum); st.nPaid = n; st.bodyPaid = Math.max(0, round2_(sum - n * fee));
+  st.paidNow = paid.indexOf(keyOf(today.slice(0, 7))) >= 0;                  // версія 0.5.21 (B-17): сплачено саме цей місяць (не лише останній сплачений)
   if (rule.closed) { st.left = 0; st.count = 0; return; }
   let rem = rule.total > 0 ? Math.max(0, round2_(rule.total - st.bodyPaid)) : null, cnt = 0;
   if (bk) {                                                           // звірка з банком: її сума мінус платежі після неї; «☑» вручну лише закриває місяць
@@ -217,13 +247,19 @@ function regDebtWanted_(rule, rows, facts, claimed, today, horizon, want, paid, 
     if (rem !== null) rem = round2_(rem - body);
     cnt++; st.last = f.date; st.lastAmt = amount;
   });
-  if (rem !== null && rem > 0.005) {                                 // далі за horizon: лише графік (планів у журналі ще немає)
+  if (rem !== null && rem > 0.005) {                                 // далі за horizon: лише графік (планів у журналі ще немає); сплачені наперед місяці пропускаємо
     for (let ym = next(hz), k = 0; k < 600 && rem > 0.005; k++, ym = next(ym)) {
       if (rule.to && ym > rule.to.slice(0, 7)) break;
       const date = regDate_(rule, ym, today);
-      if (!date) continue;
+      if (!date || months[ym]) continue;
       const body = Math.min(rule.amt, rem);
+      if (!st.next) { st.next = date; st.nextAmt = round2_(body + fee); }   // версія 0.5.21 (B-17): наступний і за межею журналу
       rem = round2_(rem - body); cnt++; st.last = date; st.lastAmt = round2_(body + fee);
+    }
+  } else if (rem === null && !st.next) {                             // без «Суми всього»: наступний за графіком
+    for (let ym = next(hz), k = 0; k < 13 && !st.next; k++, ym = next(ym)) {
+      const date = regDate_(rule, ym, today);
+      if (date && !months[ym]) { st.next = date; st.nextAmt = pay; }
     }
   }
   st.count = rem === null ? null : cnt;
@@ -252,9 +288,12 @@ function regDebtCells_(rule, s) {
 /** Понеділок тижня дати 'рррр-мм-дд'. */
 function regMonday_(k) { return addDays_(k, -((new Date(k + 'T12:00:00Z').getUTCDay() + 6) % 7)); }
 
-/** Чиста функція: «Стан» бюджету: лишилось чи понад, витрачено (факти й чернетки з банку), норма на сьогодні, цей тиждень. */
+/**
+ * Чиста функція: «Стан» бюджету: лишилось чи понад, витрачено (факти й чернетки з банку), «швидше норми» (з версії 0.5.21 проти норми
+ * до кінця тижня, budNorm_, і з нею в дужках, щоб не читалось як «понад норму на»), цей тиждень.
+ */
 function regBudgetText_(rule, rows, today) {
-  const ym = today.slice(0, 7), dayN = Number(today.slice(8)), monthN = Number(lastDayOf_(ym).slice(8)), mon = regMonday_(today);
+  const ym = today.slice(0, 7), monthN = Number(lastDayOf_(ym).slice(8)), mon = regMonday_(today);
   let spent = 0, wk = 0;
   (rows || []).forEach(o => {
     if (o.c !== rule.cat || !o.key || o.key > today || o.kind === K_FOP || (rule.who && o.g !== rule.who)) return;
@@ -263,9 +302,10 @@ function regBudgetText_(rule, rows, today) {
     if (o.key.slice(0, 7) === ym) spent += v;
     if (o.key >= mon) wk += v;
   });
-  const b = rule.amt, norm = b * dayN / monthN, wNorm = b * 7 / monthN;
+  const b = rule.amt, nw = budNorm_(b, today), wNorm = b * 7 / monthN;
   return '💰 бюджет: ' + (spent > b + 0.005 ? '⛔ понад на ' + money0_(spent - b) : 'лишилось ' + money0_(b - spent)) + ' з ' + money0_(b) +
-    ' (витрачено ' + money0_(spent) + (spent > norm * 1.1 ? ', ▲ швидше норми ' + money0_(norm) : '') + ') · тиждень ' + money0_(wk) + ' з ' + money0_(wNorm);
+    ' (витрачено ' + money0_(spent) + (spent > nw.norm * 1.1 ? ', ▲ швидше норми (до ' + dd_(nw.to) + ': ' + money0_(nw.norm) + ')' : '') + ') · тиждень ' + money0_(wk) +
+    ' з ' + money0_(wNorm);
 }
 
 /**
@@ -404,10 +444,21 @@ function regLimitConfirm_(ss) {
 
 /* ---------- банк: покупки частинами й розстрочки ---------- */
 
-/** Рядки боргу для імпорту з банку (вимкнені як закриті): платіж разом з комісією. */
-function regDebtsForBank_(ss) {
-  return regList_(ss).filter(r => r.debt).map(r => ({ row: REG_FIRST + r.i, name: r.name, kind: r.kind, dir: r.kind === RK.lent ? DEBT_LENT : DEBT_OWE,
-    monthly: round2_(r.amt + r.fee), bank: r.bank, closed: r.closed || (r.on ? '' : 'вимкнено'), cat: r.cat, who: r.who }));
+/**
+ * Рядки боргу для імпорту з банку (вимкнені як закриті): платіж разом з комісією; залишок (версія 0.5.21: «Повне погашення» шукає борг і за ним;
+ * null: невідомо). Решта рядків «Регулярних» лише назвою (закриті «не борг»): нова покупка не візьме зайняту назву. rows: журнал (якщо вже прочитано).
+ */
+function regDebtsForBank_(ss, rows) {
+  const rules = regList_(ss);
+  let st = {};
+  try {
+    const today = todayKey_(ss), horizon = lastDayOf_(addDays_(lastDayOf_(today.slice(0, 7)), 1).slice(0, 7));
+    st = regWanted_(rules, rows || readJournal_(ss), today, horizon).state;
+  } catch (e) { st = {}; }
+  return rules.filter(r => r.debt).map(r => ({ row: REG_FIRST + r.i, name: r.name, kind: r.kind, dir: r.kind === RK.lent ? DEBT_LENT : DEBT_OWE,
+    monthly: round2_(r.amt + r.fee), bank: r.bank, closed: r.closed || (r.on ? '' : 'вимкнено'), cat: r.cat, who: r.who,
+    left: st[r.i] && typeof st[r.i].left === 'number' ? st[r.i].left : null }))
+    .concat(rules.filter(r => !r.debt && r.name).map(r => ({ row: REG_FIRST + r.i, name: r.name, kind: r.kind, dir: '', closed: 'не борг', monthly: 0, left: null })));
 }
 
 /** Після імпорту з банку: нові рядки (перший платіж частинами чи погашення без рядка) і «Закрито» з «Повне погашення». → { added, closed, full } */

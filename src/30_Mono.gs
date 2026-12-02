@@ -130,6 +130,7 @@ function connectMono() {
   if (!/^[A-Za-z0-9_\-]{20,}$/.test(token)) { show_('🏦 Mono', ['Це не схоже на токен (довгий рядок латинських літер і цифр). Спробуйте ще раз.']); return; }
   let info;
   try { info = monoFetch_(token, '/personal/client-info'); } catch (e) { show_('🏦 Mono', ['⚠️ ' + esc_(e.message)]); return; }
+  try { jarsRemember_(info.jars); } catch (e) { /* банки запам'ятає імпорт */ }
   const cands = cardCandidates_(info.accounts, cardIsCredit_(ss));
   if (!cands.length) { show_('🏦 Mono', ['⚠️ Гривневих рахунків не знайдено. Рахунки: ' + esc_(accountsText_(info.accounts))]); return; }
   let chosen = [cands[0]];
@@ -204,17 +205,22 @@ const RAW_SALARY = /заробітн|зарплат|з\/п|salary/i, RAW_PARTS =
 
 /**
  * Чиста функція: операції Mono → рядки вікна й перевірки припущень (де «заробітна плата»; чи є окремий рядок покупки частинами).
+ * save (версія 0.5.21): { own: ключі своїх банок, cat: категорія накопичень }: своя банка чи депозит без правила, як в імпорті.
  * → { rows: [{ t, amt, desc, comment, mcc, omcc, name, code, iban, hold, cat, why, flag }], sum: { … } }
  */
-function rawRows_(items, rules, acc, timeOf, hist) {
+function rawRows_(items, rules, acc, timeOf, hist, save) {
   const rows = items.slice().sort((a, b) => b.time - a.time).map(it => {
     const amt = round2_(it.amount / 100), refund = amt > 0 && REFUND_RE.test(String(it.description || ''));
-    const cz = refund ? { cat: REFUND_NOTE + ' (мінусом)', rule: null } : categorize_(it, amt, rules, acc), h = !cz.cat || cz.cat === CAT_TRANSFER ? histGuess_(hist || {}, amt, it.description) : null;
+    const cz = refund ? { cat: REFUND_NOTE + ' (мінусом)', rule: null } : categorize_(it, amt, rules, acc);
+    const sv = !refund && save && save.cat && !cz.rule && (!cz.cat || cz.cat === CAT_TRANSFER) ? saveOwn_(it.description, amt, save.own) : null;
+    const h = !sv && (!cz.cat || cz.cat === CAT_TRANSFER) ? histGuess_(hist || {}, amt, it.description) : null;
     const where = ['description', 'comment', 'counterName'].filter(k => RAW_SALARY.test(String(it[k] || '')));
     const pt = partsOf_(it.description), parts = !!pt || RAW_PARTS.test(String(it.description || '') + ' ' + String(it.comment || ''));
     return { t: timeOf(it), amt: amt, desc: String(it.description || ''), comment: String(it.comment || ''), mcc: Number(it.mcc || 0), omcc: Number(it.originalMcc || 0),
       name: String(it.counterName || ''), code: rawCode_(it.counterEdrpou), iban: rawIban_(it.counterIban), hold: !!it.hold,
-      cat: cz.cat || (h && h.cat) || '', why: refund ? 'категорія покупки з журналу (той самий магазин, до 60 днів)' : cz.rule ? 'правило: ' + cz.rule.text.slice(0, 30) + (cz.rule.text.length > 30 ? '…' : '') : h && h.cat ? 'історія: ' + h.text : isTransfer_(it) ? 'схоже на переказ' : cz.cat ? '' : 'немає правила',
+      cat: sv ? save.cat + (sv.dir === 'in' ? '' : ' (мінусом)') : cz.cat || (h && h.cat) || '',
+      why: sv ? (sv.dep ? 'депозит' : 'своя банка') + ': накопичення' + (sv.dir === 'in' ? ' (чи план накопичень поруч)' : ' назад') :
+        refund ? 'категорія покупки з журналу (той самий магазин, до 60 днів)' : cz.rule ? 'правило: ' + cz.rule.text.slice(0, 30) + (cz.rule.text.length > 30 ? '…' : '') : h && h.cat ? 'історія: ' + h.text : isTransfer_(it) ? 'схоже на переказ' : cz.cat ? '' : 'немає правила',
       salary: where, parts: pt ? { first: 'перший платіж', pay: 'погашення', final: 'повне погашення' }[pt.kind] + (pt.shop ? ': ' + pt.shop : '') :
         parts ? (/погашенн/i.test(String(it.description || '')) ? 'погашення' : 'покупка?') : '' };
   });
@@ -271,7 +277,9 @@ function monoRawNow() {
   let items;
   try { ss.toast('Завантажую з Mono…', T, 10); items = fetchStatement_(token, s.id, from, now); } catch (e) { show_(T, ['⚠️ ' + esc_(e.message)]); return; }
   const acc = accList_(ss).find(x => x.key === 'mono:' + md5Short_(s.id)) || { name: s.name, kind: K_MAIN, who: '' };
-  const data = rawRows_(items, readRules_(ss), acc, timeOf, histMap_(readJournal_(ss)));
+  const jr = readJournal_(ss), save = { own: jarsOwn_(jarsSaved_(), jr.map(o => (o.bank && o.bank[0] ? o.bank[1] : '')).concat(items.map(it => it.description))),
+    cat: saveCat_(catTypes_(ss)) };
+  const data = rawRows_(items, readRules_(ss), acc, timeOf, histMap_(jr), save);
   const html = HtmlService.createHtmlOutput(rawHtml_(s.name, days, data)).setWidth(1150).setHeight(700);
   try { ui.showModalDialog(html, T); } catch (e) { Logger.log(JSON.stringify(data.sum)); }
 }
@@ -323,12 +331,13 @@ function periodStep_(ss, job) {
   const items = fetchStatement_(token, job.id, from, to);
   const exp = expandOps_(items, dp.getProperty('mono_fee_included:' + k) || dp.getProperty('mono_fee_included'));
   if (exp.learned) dp.setProperty('mono_fee_included:' + k, exp.learned);
+  const ls = limitShifts_(exp.ops, job.shift, job.edge || null);          // версія 0.5.21 (B-29): ліміт на час операції, вікна йдуть назад
   const res = bankIngest_(ss, { acc: acc, items: exp.ops, pending: exp.skipped, dateOf: dateOf, timeOf: timeOf, balShift: job.shift, src: 'mono' });
   const r = accReport_(acc, exp.ops, res, dateOf, todayKey_(ss));
   r.fees = exp.fees;
   r.win = [Utilities.formatDate(new Date(from * 1000), tz, 'yyyy-MM-dd'), Utilities.formatDate(new Date(to * 1000), tz, 'yyyy-MM-dd')];
   PERIOD_SUM.forEach(x => { job.rep[x] = (job.rep[x] || 0) + (r[x] || 0); });
-  job.done++; job.next = from; job.fails = 0;
+  job.done++; job.next = from; job.fails = 0; job.shift = ls.shift; job.edge = ls.edge;
   try { sortCore_(ss); } catch (e) { /* порядок наведе розклад */ }
   return r;
 }
@@ -426,6 +435,7 @@ function periodBegin_(ss, s, months, fromKey) {
   const T = PERIOD_T, up = PropertiesService.getUserProperties(), token = up.getProperty('mono_token');
   let info;
   try { ss.toast('Перевіряю картку в Mono…', T, 10); info = monoFetch_(token, '/personal/client-info'); } catch (e) { return ['⚠️ ' + esc_(e.message)]; }
+  try { jarsRemember_(info.jars); } catch (e) { /* банки запам'ятає щоденний імпорт */ }
   const found = findCard_(info.accounts, s);
   if (!found.acc) return ['⚠️ ' + esc_(s.name) + ': рахунку більше немає в банку (перевипустили?): «🏦 Підключити Mono» ще раз.'];
   const tz = ss.getSpreadsheetTimeZone(), dp = PropertiesService.getDocumentProperties(), k = 'mono:' + md5Short_(s.id), nowSec = Math.floor(Date.now() / 1000);
@@ -578,16 +588,18 @@ function importBank_(ss) {
 
 function emptyReport_() {
   return { drafts: 0, lost: 0, transfers: 0, uncategorized: 0, matched: 0, other: 0, updated: 0, redated: 0, changed: 0, seen: 0, fees: 0, skipped: 0, vanished: 0,
-    pairs: 0, plans: 0, learned: 0, facts: 0, refunds: 0, parts: 0, partsNew: [], partsClosed: [], partial: 0, planDone: [], planMiss: [], payees: [],
+    pairs: 0, plans: 0, learned: 0, facts: 0, refunds: 0, parts: 0, saves: 0, deps: 0, partsNew: [], partsClosed: [], partial: 0, planDone: [], planMiss: [], payees: [],
     checkpoints: [], own: null, limit: null, newOps: [], todayOps: { out: 0, inc: 0, n: 0 }, notes: [], accounts: [] };
 }
 
 function mergeReport_(rep, r) {
-  ['drafts', 'lost', 'transfers', 'uncategorized', 'matched', 'other', 'updated', 'redated', 'changed', 'seen', 'fees', 'skipped', 'vanished', 'pairs', 'plans', 'learned', 'facts', 'refunds', 'parts', 'partial']
+  ['drafts', 'lost', 'transfers', 'uncategorized', 'matched', 'other', 'updated', 'redated', 'changed', 'seen', 'fees', 'skipped', 'vanished', 'pairs', 'plans', 'learned', 'facts', 'refunds', 'parts', 'partial',
+    'saves', 'deps']
     .forEach(k => { rep[k] = (rep[k] || 0) + (r[k] || 0); });
   ['checkpoints', 'newOps', 'notes', 'accounts', 'partsNew', 'partsClosed', 'planDone', 'planMiss', 'payees'].forEach(k => { rep[k] = (rep[k] || []).concat(r[k] || []); });
   ['out', 'inc', 'n'].forEach(k => { rep.todayOps[k] = round2_(rep.todayOps[k] + ((r.todayOps || {})[k] || 0)); });
   if (r.own !== null && r.own !== undefined) { rep.own = r.own; rep.limit = r.limit; }
+  if (r.savings) rep.savings = r.savings;
   return rep;
 }
 
@@ -597,7 +609,7 @@ function accReport_(acc, items, res, dateOf, today) {
   Object.assign(r, { drafts: res.written + (res.taken || 0), lost: res.lost, transfers: p.stats.transfers, uncategorized: p.stats.uncategorized, matched: p.marks.length,
     other: p.stats.other, updated: p.stats.resized, redated: p.stats.redated, changed: p.stats.changed, seen: items.length, vanished: p.vanish.length, accounts: [acc.name],
     pairs: p.stats.own || 0, plans: p.stats.plans || 0, learned: p.stats.learned || 0, facts: p.stats.facts || 0, refunds: p.stats.refunds || 0, skipped: p.stats.skipped || 0,
-    parts: p.stats.parts || 0, partsNew: (res.debts || {}).added || [], partsClosed: (res.debts || {}).closed || [],
+    parts: p.stats.parts || 0, saves: p.stats.saves || 0, deps: p.stats.deps || 0, partsNew: (res.debts || {}).added || [], partsClosed: (res.debts || {}).closed || [],
     partial: p.stats.partial || 0, planDone: p.planDone || [], planMiss: p.planMiss || [], payees: res.learned || [] });
   if ((res.debts || {}).full) r.notes.push('на «' + REG_SHEET + '» немає вільних рядків для нової покупки частинами');
   const op = (d, cat) => ({ key: d.key, time: String(d.bank[4] || '').slice(11, 16), amt: Number(d.bank[2]) || 0, cat: cat || '', desc: String(d.bank[1] || ''), acc: acc.name });
@@ -616,6 +628,7 @@ function importMono_(ss) {
   const dateOf = it => Utilities.formatDate(new Date(it.time * 1000), tz, 'yyyy-MM-dd');
   const timeOf = it => Utilities.formatDate(new Date(it.time * 1000), tz, 'dd.MM.yyyy HH:mm');
   const info = monoFetch_(token, '/personal/client-info');
+  try { jarsRemember_(info.jars); } catch (e) { /* банки: наступного разу */ }      // версія 0.5.21: свої банки (B-10)
   saved.forEach((s, i) => {
     const found = findCard_(info.accounts, s), a = found.acc;
     if (!a) { rep.notes.push(s.name + ': рахунку більше немає в банку (перевипустили?): «🏦 Підключити Mono» ще раз'); return; }
@@ -630,6 +643,7 @@ function importMono_(ss) {
     if (exp.learned) dp.setProperty('mono_fee_included:' + k, exp.learned);
     const bs = balanceShift_(items, a, dp.getProperty('mono_balance_mode:' + k) || dp.getProperty('mono_balance_mode'));
     if (bs.learned) dp.setProperty('mono_balance_mode:' + k, bs.learned);
+    limitShifts_(exp.ops, bs.shift, null);                                 // версія 0.5.21 (B-29): ліміт на час операції (AD)
     const res = bankIngest_(ss, { acc: acc, items: exp.ops, pending: exp.skipped, dateOf: dateOf, timeOf: timeOf, balShift: bs.shift, src: 'mono',
       coverFrom: found.changed ? null : coverFrom, coverTo: found.changed ? null : today });
     const r = accReport_(acc, exp.ops, res, dateOf, today);
@@ -642,6 +656,7 @@ function importMono_(ss) {
     mergeReport_(rep, r);
     dp.setProperty('bank_last_to:' + k, String(nowSec));
   });
+  try { rep.savings = savingsSync_(ss, info.jars, { dep: rep.deps > 0 }); } catch (e) { rep.savings = null; }   // «💰 Накопичення»: залишки банок
   return rep;
 }
 
@@ -707,6 +722,83 @@ function balanceShift_(items, acc, saved) {
   return { shift: mode === 'own' ? 0 : Number(acc.creditLimit || 0), learned: learned && learned !== saved ? learned : '' };
 }
 
+const LIMIT_JUMP_MIN = 50000, LIMIT_JUMP_STEP = 10000;              // копійки: зміна ліміту від 500 ₴, кратна 100 ₴
+
+/**
+ * Чиста функція (версія 0.5.21, B-29): кредитний ліміт на час кожної операції, щоб «Банк: залишок після операції» (AD) був вашим залишком
+ * тоді, а не залишком банку мінус нинішній ліміт. Банк пише залишок разом з лімітом, а ліміт змінювався: залишок стрибав без операції на круглу
+ * суму (від 500 ₴, кратну 100 ₴). Назад від найновішої операції: такий стрибок між сусідніми операціями = зміна ліміту між ними.
+ * ops: операції вікна (expandOps_, з _bal), кожній пише _shift (копійки). shift: ліміт на операції одразу після найновішої з ops (чи нинішній);
+ * edge: { id, bal, amt } тієї операції (null: найновіша з ops остання). → { shift, edge } для старішого вікна (імпорт за період іде назад)
+ */
+function limitShifts_(ops, shift, edge) {
+  const jump = j => Math.abs(j) >= LIMIT_JUMP_MIN && Math.abs(j) % LIMIT_JUMP_STEP === 0;
+  const list = chainOrder_((ops || []).filter(it => typeof it._bal === 'number'));
+  let next = edge || null, cur = Number(shift) || 0;
+  for (let i = list.length - 1; i >= 0; i--) {
+    const it = list[i];
+    if (next && next.id === String(it.id)) { it._shift = cur; continue; }   // та сама операція на межі вікон
+    if (next) { const j = next.bal - it._bal - next.amt; if (jump(j)) cur -= j; }
+    it._shift = cur;
+    next = { id: String(it.id), bal: it._bal, amt: Number(it.amount) || 0 };
+  }
+  return { shift: cur, edge: next };
+}
+
+/**
+ * Версія 0.5.21 (B-29, крок 49): AD у рядках журналу, записаних раніше (банк мінус нинішній на той момент ліміт), назад від найновішого рядка
+ * кожного рахунку: круглий стрибок AD без операції (від 500 ₴, кратний 100 ₴) = зміна ліміту між рядками. Рядки з правильним AD не змінюються.
+ * → { n: скільки рядків змінено, jumps: [[дата першого рядка після зміни, ₴]] }
+ */
+function adLimitFix_(ss) {
+  const sh = ss.getSheetByName(JOURNAL), out = { n: 0, jumps: [] };
+  if (!sh) return out;
+  const tz = ss.getSpreadsheetTimeZone(), by = {};
+  const tOf = (o, b) => {
+    if (Number(o.ord) > 0) return Math.floor(Number(o.ord) / 1000);
+    const m = /^(\d\d)\.(\d\d)\.(\d{4}) (\d\d):(\d\d)$/.exec(String(b[4] || ''));
+    return m ? Math.floor(Utilities.parseDate(m[3] + '-' + m[2] + '-' + m[1] + ' ' + m[4] + ':' + m[5] + ':00', tz, 'yyyy-MM-dd HH:mm:ss').getTime() / 1000) : 0;
+  };
+  readJournal_(ss).forEach(o => {
+    const b = o.bank || [];
+    if (!b[0] || typeof b[5] !== 'number' || typeof b[2] !== 'number') return;
+    const t = tOf(o, b);
+    if (!t) return;
+    const k = o.kind === K_MAIN ? '' : o.acct;
+    (by[k] = by[k] || []).push({ id: String(b[0]), time: t, amount: Math.round(b[2] * 100), _bal: Math.round(b[5] * 100), o: o });
+  });
+  const rng = sh.getRange(J_FIRST, colNum_(JC.bankBal), J_LAST - J_FIRST + 1, 1), vals = rng.getValues();
+  Object.keys(by).forEach(k => {
+    const ops = chainOrder_(by[k]);
+    limitShifts_(ops, 0, null);
+    ops.forEach((x, i) => {
+      if (i && x._shift !== ops[i - 1]._shift) out.jumps.push([x.o.key, (x._shift - ops[i - 1]._shift) / 100]);
+      const v = round2_((x._bal - x._shift) / 100);
+      if (Math.abs(v - x.o.bank[5]) >= 0.005) { vals[x.o.row - J_FIRST][0] = v; out.n++; }
+    });
+  });
+  if (out.n) rng.setValues(vals);
+  return out;
+}
+
+/** Чиста функція: операції за часом; однакового часу: ланцюжком залишків (залишок попередньої + сума = залишок наступної). */
+function chainOrder_(ops) {
+  const a = ops.slice().sort((x, y) => x.time - y.time), out = [];
+  const after = (x, p) => !!p && Math.abs(x._bal - (Number(x.amount) || 0) - p._bal) <= 1;
+  for (let i = 0; i < a.length;) {
+    let k = i;
+    while (k < a.length && a[k].time === a[i].time) k++;
+    const g = a.slice(i, k);
+    while (g.length) {
+      let at = g.findIndex(x => after(x, out[out.length - 1]));
+      if (at < 0) at = g.findIndex(x => !g.some(y => y !== x && after(x, y)));   // перша в групі: не йде після жодної іншої з неї
+      out.push(g.splice(Math.max(0, at), 1)[0]);
+    }
+    i = k;
+  }
+  return out;
+}
+
 /** Чиста функція: залишок на початок кожного з днів = залишок зараз − операції від цього дня. */
 function checkpointPlan_(items, ownNow, limit, days, dateOf) {
   return days.map(day => {
@@ -739,7 +831,7 @@ function upsertCheckpoints_(ss, cps) {
 
 function importSummary_(r) {
   return 'нових операцій ' + r.drafts + (r.transfers ? ' (переказів ' + r.transfers + ')' : '') + (r.uncategorized ? ', без категорії ' + r.uncategorized : '') +
-    (r.facts ? ' · одразу «✅ факт» ' + r.facts : '') + (r.plans ? ' · закрито планів ' + r.plans : '') + (r.partial ? ' · частково ' + r.partial : '') + (r.pairs ? ' · між своїми ' + r.pairs : '') + (r.learned ? ' · за історією ' + r.learned : '') + (r.refunds ? ' · повернень ' + r.refunds : '') + (r.parts ? ' · частинами ' + r.parts : '') + (r.recat ? ' · за правилами ' + r.recat : '') +
+    (r.facts ? ' · одразу «✅ факт» ' + r.facts : '') + (r.plans ? ' · закрито планів ' + r.plans : '') + (r.partial ? ' · частково ' + r.partial : '') + (r.pairs ? ' · між своїми ' + r.pairs : '') + (r.learned ? ' · за історією ' + r.learned : '') + (r.refunds ? ' · повернень ' + r.refunds : '') + (r.parts ? ' · частинами ' + r.parts : '') + (r.saves ? ' · накопичення ' + r.saves : '') + (r.recat ? ' · за правилами ' + r.recat : '') +
     ' · ваших рядків знайдено ' + r.matched + (r.other ? ' · з іншого джерела ' + r.other : '') + (r.lost ? ' · ⚠️ не вмістилось ' + r.lost : '') +
     (r.changed ? ' · ⚠️ розбіжностей сум ' + r.changed : '') + ((r.errors || []).length ? ' · ⚠️ ' + r.errors.join('; ') : '');
 }
@@ -758,6 +850,11 @@ function importReport_(r) {
   if (r.pairs) lines.push('Між своїми рахунками (пара сум на двох рахунках): <b>' + r.pairs + '</b>.');
   if (r.learned) lines.push('Категорія за історією (≥ 3 рази й ≥ 80 % однаково): <b>' + r.learned + '</b>.');
   if (r.refunds) lines.push('↩ Повернень за покупки: <b>' + r.refunds + '</b>: мінусом у категорії покупки (витрати категорії зменшились).');
+  if (r.saves) lines.push('🫙 Свої банки й депозит: <b>' + r.saves + '</b>: накопичення, не витрата (поповнення в «' + SAVE_CAT + '» чи в план накопичень поруч, ' +
+    'зняття мінусом). Скільки де: «' + REG_SHEET + '», «💰 Накопичення».');
+  if (r.savings && (r.savings.added || []).length) lines.push('💰 Нові банки в «Накопиченнях» («' + REG_SHEET + '»): <b>' + esc_(r.savings.added.join(', ')) +
+    '</b>. Не потрібна: «' + SAV_OFF + '» у колонці «Де».');
+  if (r.savings && r.savings.dep) lines.push('💰 Депозит: рядок «' + SAV_DEP_NAME + '» у «Накопиченнях» («' + REG_SHEET + '»), скільки на ньому впишіть самі.');
   if (r.recat) lines.push('🏷 Старі чернетки отримали категорію за правилами: <b>' + r.recat + '</b>.');
   if (r.rate) lines.push('💳 Комісія за переказ з ліміту за видом картки: <b>' + String(Math.round(r.rate * 1000) / 10).replace('.', ',') + ' %</b> («Налаштування», B10).');
   if (r.parts) lines.push('💳 Платежів частинами й за розстрочками: <b>' + r.parts + '</b> (рахуються в «Сплачено» на «' + REG_SHEET + '», колонка ' + RC.paid + ').');

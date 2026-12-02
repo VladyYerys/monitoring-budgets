@@ -172,20 +172,31 @@ const advDate_ = k => k.slice(8, 10) + '.' + k.slice(5, 7) + '.' + k.slice(0, 4)
 function advNoDigits_(s) { return String(s || '').replace(/\d{6,}/g, '…').slice(0, 40); }
 
 /** Чиста функція над прочитаними даними: текст знімка (Markdown-заголовки «#»/«##»). */
-/** Розділ знімка (версія 0.5.13): касовий розрив і «з ліміту» за планом, з тим, що перенести. Немає ризику: розділу немає. */
-function gapSnapshot_(rows, today, D, credit, tz) {
+/**
+ * Розділ знімка (версія 0.5.13): касовий розрив і «з ліміту» за планом, з тим, що перенести. Немає ризику: розділу немає.
+ * Версія 0.5.21: перший розрив за планом (як шапка й ранковий Telegram); flex (необов'язково): ті самі плани, що можна переносити, що й у Telegram.
+ */
+function gapSnapshot_(rows, today, D, credit, tz, flex) {
   const out = [], lim = planLimitAlert_(rows, today, credit, null, tz), low = D('Найнижча точка за планом'), lowD = D('Дата найнижчої точки');
   const limit = credit ? Number(D('Кредитний ліміт') || 0) : 0, margin = Number(D('Межа «близько до ліміту»') || 0);
-  const avail = low === null ? null : Number(low) + limit;
-  if (!lim && (avail === null || avail >= margin)) return out;
+  const avail = low === null ? null : Number(low) + limit, gap = planGap_(D, tz), none = flex ? 'нічого (лише борги, розстрочки, податки й плани з твердою датою).' :
+    'нічого (лише борги, розстрочки й податки).';
+  if (!lim && !gap && (avail === null || avail >= margin)) return out;
   out.push('## Касовий розрив і «з ліміту» за планом');
   if (lim) out.push('- ' + lim.replace(/<\/?b>/g, '').replace(/₴/g, 'грн'));
-  if (avail !== null && avail < margin) {
-    const lowKey = lowD ? dateKey_(lowD, tz) : today, need = margin - avail, g = gapMoves_(rows, today, lowKey, need);
+  if (gap) {
+    const g = gapMoves_(rows, today, gap.to, gap.need, flex);
+    out.push('- Перший розрив за планом ' + advDate_(gap.from) + (gap.to > gap.from ? '–' + advDate_(gap.to) : '') + ': бракує ' + (limit ? 'навіть з лімітом ' : '') + 'до ' +
+      advMoney_(gap.need) + (gap.close ? ', закриє надходження ' + advDate_(gap.close) : '') + '.');
+    out.push('- Щоб його не було, можна перенести' + (g.next ? ' на після ' + advDate_(g.next.key) + ' (надходження ' + advMoney_(g.next.b) + ')' : '') + ': ' +
+      (g.moves.length ? g.moves.map(o => advDate_(o.key) + ' «' + planName_(o) + '» ' + advMoney_(o.b)).join('; ') + (g.sum >= gap.need ? '.' : ' (разом ' + advMoney_(g.sum) + ' з ' + advMoney_(gap.need) + ', замало).')
+        : none));
+  } else if (avail !== null && avail < margin) {
+    const lowKey = lowD ? dateKey_(lowD, tz) : today, need = margin - avail, g = gapMoves_(rows, today, lowKey, need, flex);
     out.push('- Найнижча точка за планом ' + advDate_(lowKey) + ': картка з лімітом ' + advMoney_(avail) + (avail < 0 ? ' (касовий розрив)' : '') + ', межа ' + advMoney_(margin) + '.');
     out.push('- Щоб не піти в розрив, можна перенести' + (g.next ? ' на після ' + advDate_(g.next.key) + ' (надходження ' + advMoney_(g.next.b) + ')' : '') + ': ' +
       (g.moves.length ? g.moves.map(o => advDate_(o.key) + ' «' + planName_(o) + '» ' + advMoney_(o.b)).join('; ') + (g.sum >= need ? '.' : ' (разом ' + advMoney_(g.sum) + ' з ' + advMoney_(need) + ', замало).')
-        : 'нічого (лише борги, розстрочки й податки).'));
+        : none));
   }
   out.push('');
   return out;
@@ -230,7 +241,7 @@ function snapshotText_(ss, opt) {
     out.push('## Бюджети категорій: ' + ymName_(today.slice(0, 7)));
     bud.forEach(b => out.push('- ' + b.cat + (b.owner ? ' (' + b.owner + ')' : '') + ': план ' + advMoney_(b.budget) + ', витрачено ' + advMoney_(b.spent) +
       (b.draft ? ' (з них у чернетках ' + advMoney_(b.draft) + ')' : '') + ', ' + (b.over ? 'перевищено на ' + advMoney_(b.spent - b.budget) : 'лишилось ' + advMoney_(b.budget - b.spent)) +
-      '; норма на сьогодні ' + advMoney_(b.norm) + (b.fast ? ', швидше норми' : '')));
+      '; норма до ' + advDate_(b.normTo) + ' (кінець тижня) ' + advMoney_(b.norm) + (b.fast ? ', швидше норми' : '')));
     out.push('');
   }
   // місяці
@@ -280,7 +291,9 @@ function snapshotText_(ss, opt) {
     if (plans.length > 80) out.push('- … ще ' + (plans.length - 80));
   }
   out.push('');
-  gapSnapshot_(rows, today, D, credit, tz).forEach(l => out.push(l));
+  let flex = null;
+  try { flex = planFlexFn_(regList_(ss), regDict_(ss).dict); } catch (e) { flex = null; }                // як у ранковому: лише плани, які можна переносити
+  gapSnapshot_(rows, today, D, credit, tz, flex).forEach(l => out.push(l));
   // підписки
   const from3 = prevYm_(prevYm_(ym0)) + '-01', subs = rows.filter(o => o.c === 'Підписки' && o.key >= from3 && o.key <= today && Number(o.m) === 0 && !isPlan_(o.e) && o.e !== STATUS_DRAFT);
   if (subs.length) {

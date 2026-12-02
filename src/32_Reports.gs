@@ -23,14 +23,22 @@ function categoryPlans_(ss) {
 }
 
 /**
- * Бюджети місяця: витрачено (факти + чернетки з банку) проти плану категорії і норма на сьогодні.
- * rows: readJournal_; cats: лише ці категорії (null: усі). → [{ over, fast, text, cat, owner, budget, spent, draft, norm }]
+ * Чиста функція (версія 0.5.21): норма бюджету до кінця цього тижня (неділя, не далі кінця місяця), як тижневі плани бюджету:
+ * закупівля на тиждень на початку тижня ще не «швидше норми». Та сама межа в шапці журналу (HDR_WEEK_END). → { to: 'рррр-мм-дд', norm }
+ */
+function budNorm_(budget, today) {
+  const last = lastDayOf_(today.slice(0, 7)), sun = addDays_(today, (7 - dowOf_(today)) % 7), to = sun < last ? sun : last;
+  return { to: to, norm: budget * Number(to.slice(8)) / Number(last.slice(8)) };
+}
+
+/**
+ * Бюджети місяця: витрачено (факти + чернетки з банку) проти плану категорії і норма до кінця тижня (budNorm_).
+ * rows: readJournal_; cats: лише ці категорії (null: усі). → [{ over, fast, text, cat, owner, budget, spent, draft, norm, normTo }]
  * Модуль «💰 Бюджети категорій» вимкнено: порожньо (без тривог). force: рахувати все одно (знімок для радника).
  */
 function budgetLines_(ss, rows, cats, force) {
   if (!force && !modOn_('budgets')) return [];
   const plans = categoryPlans_(ss), today = todayKey_(ss), ym = today.slice(0, 7), out = [];
-  const dayN = Number(today.slice(8)), monthN = Number(lastDayOf_(ym).slice(8));
   Object.keys(plans).filter(c => !cats || cats.indexOf(c) >= 0).forEach(c => {
     let fact = 0, draft = 0;
     const owner = plans[c].who;
@@ -39,10 +47,11 @@ function budgetLines_(ss, rows, cats, force) {
       if (o.e === STATUS_DRAFT) draft += Math.max(0, -Number(o.bank[2]) || Number(o.b) || 0);
       else if (Number(o.m) === 0 && !isPlan_(o.e)) fact += Number(o.o) || Number(o.b) || 0;
     });
-    const budget = plans[c].plan, spent = round2_(fact + draft), norm = budget * dayN / monthN;
+    const budget = plans[c].plan, spent = round2_(fact + draft), nw = budNorm_(budget, today), norm = nw.norm;
     const over = spent > budget + 0.005, fast = spent > norm * 1.1;
-    out.push({ cat: c, owner: owner, budget: budget, spent: spent, draft: round2_(draft), norm: round2_(norm), over: over, fast: fast, text: '💰 ' + esc_(c) + (owner ? ' (' + esc_(owner) + ')' : '') + ': ' + (over ? '<b>перевищено на ' + money0_(spent - budget) + '</b>' : 'лишилось <b>' + money0_(budget - spent) + '</b>') +
-      ' з ' + money0_(budget) + ' (витрачено ' + money0_(spent) + (draft ? ', з них у чернетках ' + money0_(draft) : '') + ') · норма на сьогодні ' + money0_(norm) +
+    out.push({ cat: c, owner: owner, budget: budget, spent: spent, draft: round2_(draft), norm: round2_(norm), normTo: nw.to, over: over, fast: fast,
+      text: '💰 ' + esc_(c) + (owner ? ' (' + esc_(owner) + ')' : '') + ': ' + (over ? '<b>перевищено на ' + money0_(spent - budget) + '</b>' : 'лишилось <b>' + money0_(budget - spent) + '</b>') +
+      ' з ' + money0_(budget) + ' (витрачено ' + money0_(spent) + (draft ? ', з них у чернетках ' + money0_(draft) : '') + ') · норма до ' + dd_(nw.to) + ': ' + money0_(norm) +
       (fast ? ' <b>▲</b>' : ' ✓') });
   });
   return out;
@@ -54,12 +63,18 @@ function addTo_(o, k, v) { o[k] = (o[k] || 0) + v; }
 function topOf_(o, n) { return Object.keys(o).map(k => [k, o[k]]).filter(x => Math.abs(x[1]) > 0.005).sort((a, b) => b[1] - a[1]).slice(0, n || 5); }
 function pairsText_(pairs) { return pairs.map(x => esc_(x[0]) + ' ' + money0_(x[1])).join('; '); }
 
-/** Факти журналу за from…to: витрати (тип «Витрати») і за категоріями, непомітні, з ліміту й чому, чернетки-витрати окремо. */
+/**
+ * Факти журналу за from…to: витрати (тип «Витрати») і за категоріями, непомітні, з ліміту й чому, чернетки-витрати окремо
+ * (з версії 0.5.21 і червоні «↔ уточніть»: гроші вже пішли, хоч ще не розібрано).
+ */
 function factStats_(rows, from, to) {
   const s = { spent: 0, cats: {}, holes: {}, holeSum: 0, limit: 0, reasons: {}, drafts: 0, draftSum: 0 };
   rows.forEach(o => {
     if (o.key < from || o.key > to || o.kind === K_FOP) return;
-    if (o.e === STATUS_DRAFT) { if (Number(o.bank[2]) < 0 && (o.i === T_SPEND || o.i === '')) { s.drafts++; s.draftSum -= Number(o.bank[2]); } return; }
+    if (o.e === STATUS_DRAFT) {
+      if (Number(o.bank[2]) < 0 && (o.i === T_SPEND || o.i === '' || o.c === CAT_TRANSFER)) { s.drafts++; s.draftSum -= Number(o.bank[2]); }
+      return;
+    }
     if (Number(o.m) !== 0 || isPlan_(o.e)) return;
     const v = Number(o.o) || 0;
     if (o.i === T_SPEND) { s.spent += v; addTo_(s.cats, o.c || 'без категорії', v); }
@@ -81,8 +96,10 @@ function weeklyText_(ss, today) {
   const diff = s.spent - p.spent;
   const lines = ['📊 <b>Тиждень ' + dd_(w.from) + '–' + dd_(w.to) + '</b>',
     'Витрачено: <b>' + money0_(s.spent) + '</b>' + (p.spent ? ' (тиждень до того ' + money0_(p.spent) + ', ' + (diff >= 0 ? '+' : '−') + money0_(Math.abs(diff)) + ')' : '')];
-  const top = topOf_(s.cats, 5);
+  // версія 0.5.21: повернення (мінус у категорії) не в топі витрат, а окремим рядком; у «Витрачено» вони вже віднято
+  const top = topOf_(s.cats, 5).filter(x => x[1] > 0.005), back = Object.keys(s.cats).filter(k => s.cats[k] < -0.005).map(k => [k, -s.cats[k]]).sort((a, b) => b[1] - a[1]);
   if (top.length) lines.push('Найбільше: ' + pairsText_(top));
+  if (back.length) lines.push('↩ Повернення: ' + pairsText_(back.slice(0, 3)) + (back.length > 3 ? '; … ще ' + (back.length - 3) : '') + ' (уже віднято)');
   if (s.holeSum > 0.005) lines.push('🕳 Непомітні: ' + money0_(s.holeSum) + ' (' + pairsText_(topOf_(s.holes, 4)) + ')');
   if (s.limit > 0.005 && modOn_('credit')) lines.push('💳 З ліміту: ' + money0_(s.limit) + ' (' + pairsText_(topOf_(s.reasons, 4)) + ')');
   if (s.drafts) lines.push('🏦 Ще в чернетках: ' + s.drafts + ' на ' + money0_(s.draftSum) + ' (не враховано вище)');
@@ -107,11 +124,12 @@ function monthText_(ss, ym) {
   const h = historyRow_(ss, ym), p = historyRow_(ss, prevYm_(ym));
   if (!h) return '📅 <b>' + ymName_(ym) + '</b>: в «Історії місяців» ще немає рядка.';
   const n = k => Number(h[k]) || 0, cmp = k => (p && p[k] !== '' && p[k] !== null ? ' (місяць до того ' + money0_(p[k]) + ')' : ''), credit = modOn_('credit');
+  const paid = n('Погашено за бюджетний місяць (відкладено + невитрачене)');
   const lines = ['📅 <b>Підсумок: ' + ymName_(ym) + '</b>',
     'Витрати: <b>' + money0_(n(T_SPEND)) + '</b>' + cmp(T_SPEND) + ' · усі списання ' + money0_(n('Усі списання')),
     'Надходження: ' + money0_(n('Всього надходжень')) + ' · мої ' + money0_(n('Мої надходження')),
     '💚 З моїх ' + money0_(n('Витрачено з моїх')) + (credit ? ' · 💳 з ліміту ' + money0_(n('Витрачено з ліміту')) : ''),
-    credit ? '🎯 Погашено за бюджетний місяць: ' + money0_(n('Погашено за бюджетний місяць (відкладено + невитрачене)')) +
+    credit ? (paid < -0.5 ? '🎯 Борг за бюджетний місяць зріс на ' + money0_(-paid) : '🎯 Погашено за бюджетний місяць: ' + money0_(paid)) +   // версія 0.5.21: не «погашено −…»
       (h['Борг за лімітом на кінець місяця'] !== '' ? ' · борг на кінець ' + money0_(n('Борг за лімітом на кінець місяця')) : '') : ''];
   if (h['Топ-5 категорій']) lines.push('Найбільше: ' + esc_(h['Топ-5 категорій']));
   if (n('Непомітні разом')) lines.push('🕳 Непомітні: ' + money0_(n('Непомітні разом')) + (h['Непомітні: з чого'] ? ' (' + esc_(h['Непомітні: з чого']) + ')' : ''));

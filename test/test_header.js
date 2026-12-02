@@ -47,7 +47,7 @@ t('«Довідник» helper columns M…R: spent this month (facts + drafts, 
   const m = f('M5');
   assert.ok(/^=IF\(AND\(\$A5<>"",\$B5="Витрати",N\(\$F5\)>0\),IF\(\$G5="",SUMIFS\('Журнал'!\$O\$5:\$O\$3004,/.test(m), m);
   assert.ok(/'Журнал'!\$AG\$5:\$AG\$3004,"<>рахунок ФОП"/.test(m) && /'Журнал'!\$E\$5:\$E\$3004,"🏦 чернетка"/.test(m) && /'Журнал'!\$G\$5:\$G\$3004,\$G5/.test(m));
-  assert.ok(/DAY\(TODAY\(\)\)\/DAY\(EOMONTH\(TODAY\(\),0\)\)/.test(f('N5')));
+  assert.ok(/DAY\(MIN\(TODAY\(\)\+7-WEEKDAY\(TODAY\(\),2\),EOMONTH\(TODAY\(\),0\)\)\)\/DAY\(EOMONTH\(TODAY\(\),0\)\)/.test(f('N5')), 'норма до кінця тижня (0.5.21): ' + f('N5'));
   assert.strictEqual(f('O5'), '=IF($M5="","",IF($M5>N($F5)+0.005,"⛔",IF($M5>$N5*1.1,"▲","✓")))');
   assert.ok(/ROW\(\)\/1E6/.test(f('P5')) && /MIN\(\$M5,N\(\$F5\)\)\/MAX/.test(f('Q5')) && /MAX\(0,\$M5-N\(\$F5\)\)\/MAX/.test(f('R5')));
   assert.ok(f('M84') && !f('M85'), 'усі 80 категорій');

@@ -55,14 +55,16 @@ t('morning: numbers from «Головне», yesterday from the journal, alerts 
   put(5, [D(yday), 300, 'Продукти', '', '✅ факт', '', '', ''], { I: 'Витрати', M: 0, O: 300, W: 300, X: 'без причини' });
   put(6, [D(yday), 50, '↔ Переказ (уточніть)', '', '✅ факт', '', '', ''], { M: 2 });
   put(7, [D(c.addDays_(today, -3)), 700, 'Комуналка', '', 'план', '', '', ''], { I: 'Витрати', M: 1 });
+  const days = env.ss.getSheetByName('Дні');                          // «як зараз» з «Днів» (0.5.21): 20-го дня з лімітом лишиться 2 000
+  for (let i = 0; i < 40; i++) { days.put(6 + i, 1, D(c.addDays_(today, i)), ''); days.put(6 + i, 7, 50000, ''); days.put(6 + i, 13, i === 20 ? -48000 : -30000, ''); }
   const r = c.buildMorning_(env.ss, {});
   assert.ok(/Вчора витрачено: <b>300 ₴<\/b>, з ліміту 300 ₴/.test(r.text), r.text);
   assert.ok(/Доступно «моїх»: <b>−1 200 ₴/.test(r.text));
   assert.ok(r.alerts.some(a => /«Мої» закінчились/.test(a)));
-  assert.ok(r.alerts.some(a => /З ліміту без причини: 1/.test(a)));
+  assert.strictEqual(r.alerts.some(a => /З ліміту без причини: 1/.test(a)), today.slice(8) !== '01', 'лише факти цього місяця (0.5.21): 1-го вчорашній уже в минулому');
   assert.ok(r.alerts.some(a => /Червоні рядки/.test(a)));
   assert.ok(r.alerts.some(a => /План настав, підтвердіть: 1/.test(a)));
-  assert.ok(r.alerts.some(a => /Прогноз/.test(a) && /2 000 ₴/.test(a)), r.alerts.join('\n'));
+  assert.ok(r.alerts.some(a => /Якщо тратити як зараз/.test(a) && /менше межі 5 000 ₴ \(найменше \d\d\.\d\d: 2 000 ₴\)/.test(a)), r.alerts.join('\n'));
   assert.ok(/Самоперевірка/.test(r.text));
   env.ss.getSheetByName('Налаштування').getRange('B4').setValue(new Date(Date.UTC(2025, 0, 1, 10)));   // старт обліку раніше: є тиждень і місяць для звітів
   c.mbsMorning();
