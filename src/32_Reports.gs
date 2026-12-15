@@ -182,14 +182,15 @@ function extraReports_(ss) {
       const ops = readJournal_(ss).filter(o => !o.blank && o.key >= w.from && o.key <= w.to && !isPlan_(o.e) && !isDone_(o.e) && Number(o.m) !== 1).length;
       const why = ntSkip_(ss, 'week', { weekOps: ops });                                // «🔔 Сповіщення»
       if (why) ntMark_(ss, 'week', '⏭ ' + why);
-      else { tgSend_(weeklyText_(ss, today)); ntMark_(ss, 'week', '✅ надіслано'); out.push('тиждень'); }
+      else { tgSend_(weeklyText_(ss, today)); ntMark_(ss, 'week', '✅ надіслано'); tgPics_(ss, 'week', { mark: '✅ надіслано' }); out.push('тиждень'); }
     }
     dp.setProperty('rep_week', w.key);
   }
   if (dp.getProperty('rep_month') !== ym && ym < start.slice(0, 7)) dp.setProperty('rep_month', ym);
   if (dp.getProperty('rep_month') !== ym) {
     try { monthCloseIfDue_(ss); } catch (e) { /* звіт напише, що рядка ще немає */ }
-    if (ntOn_('month', ss)) { tgSend_(monthText_(ss, ym)); ntMark_(ss, 'month', '✅ надіслано'); out.push('місяць'); } else ntMark_(ss, 'month', '⏭ вимкнено');
+    if (ntOn_('month', ss)) { tgSend_(monthText_(ss, ym)); ntMark_(ss, 'month', '✅ надіслано'); tgPics_(ss, 'month', { mark: '✅ надіслано' }); out.push('місяць'); }
+    else ntMark_(ss, 'month', '⏭ вимкнено');
     try {                                                                              // версія 39: «📏 План і факт» за минулий місяць
       const pf = ntOn_('planfact', ss) ? planFactText_(ss, ym) : null;
       if (pf === null) ntMark_(ss, 'planfact', '⏭ вимкнено');
@@ -206,7 +207,11 @@ function extraReports_(ss) {
 function weeklyNow() {
   if (!menuOk_('📊 Тиждень')) return;
   const ss = SpreadsheetApp.getActive();
-  try { tgSend_(weeklyText_(ss, todayKey_(ss))); show_('📊 Тиждень', ['Надіслано ✓.']); } catch (e) { show_('📊 Тиждень', ['⚠️ ' + esc_(e.message)]); }
+  try {
+    tgSend_(weeklyText_(ss, todayKey_(ss)));
+    const p = tgPics_(ss, 'week');
+    show_('📊 Тиждень', ['Надіслано ✓.' + (p.n ? ' Графіків картинкою: ' + p.n + '.' : '')]);
+  } catch (e) { show_('📊 Тиждень', ['⚠️ ' + esc_(e.message)]); }
 }
 
 function monthNow() {
@@ -216,8 +221,11 @@ function monthNow() {
   if (a.getSelectedButton() !== ui.Button.OK) return;
   const ym = String(a.getResponseText() || '').trim() || prev;
   if (!/^\d{4}-\d{2}$/.test(ym)) { show_('📅 Підсумок місяця', ['⚠️ Потрібно рррр-мм, наприклад ' + prev + '.']); return; }
-  try { historyWrite_(ss, ym); tgSend_(monthText_(ss, ym)); show_('📅 Підсумок місяця', ['Записано в «Історію місяців» і надіслано ✓.']); }
-  catch (e) { show_('📅 Підсумок місяця', ['⚠️ ' + esc_(e.message)]); }
+  try {
+    historyWrite_(ss, ym); tgSend_(monthText_(ss, ym));
+    const p = ym === prev ? tgPics_(ss, 'month') : { n: 0 };          // графіки показують «зараз»: лише до підсумку щойно закритого місяця
+    show_('📅 Підсумок місяця', ['Записано в «Історію місяців» і надіслано ✓.' + (p.n ? ' Графіків картинкою: ' + p.n + '.' : '')]);
+  } catch (e) { show_('📅 Підсумок місяця', ['⚠️ ' + esc_(e.message)]); }
 }
 
 /* ---------- «📏 План і факт» (версія 39) ---------- */
@@ -327,8 +335,19 @@ function pfSync_(ss, rows, today) {
     s.cats.map(c => [c.cat, c.n, c.plan, c.fact, c.diff, pct(c), c.days, c.early, c.late, c.worst]), 'c');
   block('🔁 Правила: з ' + ymName_(s.from), ['Правило', 'Категорія', 'Разів', 'План сер., ₴', 'Факт сер., ₴', 'Різниця, %', 'Дні (сер.)', '', '', 'Порада'],
     s.rules.map(r => [r.name, r.cat, r.n, round2_(r.plan / r.n), round2_(r.fact / r.n), pct(r), r.days, '', '', r.advice]), 'r');
-  const n0 = Math.max(sh.getMaxRows() - PF_FIRST + 1, out.length);
+  // версія 0.5.22 (фаза 2 оптимізації): аркуш переписується, лише коли зміст змінився; раніше очищався й писався наново за кожної синхронізації
+  const head = 'Оновлено ' + Utilities.formatDate(new Date(), tz, 'dd.MM.yyyy HH:mm') + ' · виконаних планів з ' + ymName_(s.from) + ': ' + s.total.n +
+    (s.total.n ? ' · план ' + money0_(s.total.plan) + ', факт ' + money0_(s.total.fact) + ' (' + (s.total.diff > 0 ? '+' : '') + money0_(s.total.diff) + ')' : '') +
+    ' · прострочено зараз: ' + s.missed;
+  const n0 = Math.max(sh.getLastRow() - PF_FIRST + 1, out.length);         // лише заповнена частина: нижче нічого немає
   ensureSize_(sh, PF_FIRST + n0 - 1, PF_W);
+  const cur = sh.getRange(PF_FIRST, 1, n0, PF_W).getValues();
+  const eq = (x, w) => x === w || (blank_(x) && blank_(w)) || (typeof x === 'number' && typeof w === 'number' && Math.abs(x - w) < 1e-9);
+  if (cur.every((row, i) => row.every((x, k) => eq(x, i < out.length ? out[i][k] : '')))) {
+    const a3 = sh.getRange(3, 1), was = String(a3.getValue() || '');
+    if (was.slice(0, 19) !== head.slice(0, 19) || was.slice(25) !== head.slice(25)) a3.setValue(head);   // новий день чи інший підсумок: рядок «Оновлено»
+    return false;
+  }
   sh.getRange(PF_FIRST, 1, n0, PF_W).clearContent().setFontWeight('normal').setBackground(null).setNumberFormat('General');
   sh.getRange(PF_FIRST, 1, out.length, PF_W).setValues(out);
   blocks.forEach(b => {
@@ -339,9 +358,7 @@ function pfSync_(ss, rows, today) {
     sh.getRange(r + 2, 6, b.n, 1).setNumberFormat('+0%;−0%;0%');
     sh.getRange(r + 2, 7, b.n, 1).setNumberFormat('+0;−0;0');
   });
-  sh.getRange(3, 1).setValue('Оновлено ' + Utilities.formatDate(new Date(), tz, 'dd.MM.yyyy HH:mm') + ' · виконаних планів з ' + ymName_(s.from) + ': ' + s.total.n +
-    (s.total.n ? ' · план ' + money0_(s.total.plan) + ', факт ' + money0_(s.total.fact) + ' (' + (s.total.diff > 0 ? '+' : '') + money0_(s.total.diff) + ')' : '') +
-    ' · прострочено зараз: ' + s.missed).setFontColor('#5f6368');
+  sh.getRange(3, 1).setValue(head).setFontColor('#5f6368');
   return true;
 }
 

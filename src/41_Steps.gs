@@ -133,6 +133,9 @@ const STEPS = [
     'що там інакше); «Усі» в «Непомітних витратах» на «charts_mob» без #ERROR!; «Шаблон: версія» на «Налаштуваннях» з кожною версією; сортування більше ' +
     'не міняє місцями операцію і її комісію; «Банк: залишок після операції» з лімітом на час операції',
     auto: ss => stepSmall49_(ss), done: ss => smallOk49_(ss) },
+  { v: 50, title: '🖼 Графіки в Telegram: після тексту ранкового підсумку, імпорту з банку, тижня й місяця приходить відповідний графік картинкою ' +
+    '(дані ті самі, що на «' + DASH_SHEET + '»); вимикач на кожне сповіщення: нова колонка «Графік» на «' + NOTIFY_SHEET + '»',
+    auto: ss => stepPics50_(ss), done: ss => picsOk50_(ss) },
 ];
 /** Остання версія таблиці в цьому коді. */
 function schemaLast_() { return STEPS[STEPS.length - 1].v; }
@@ -415,7 +418,7 @@ function stepPeriods34_(ss) {
 /** Версія 35 вже є: колонка «↔ Можна переносити» на «Регулярних», рядок «коли увійдете в ліміт» на «🔔 Сповіщення». */
 function flexOk_(ss) {
   const reg = ss.getSheetByName(REG_SHEET), nt = ss.getSheetByName(NOTIFY_SHEET);
-  const ntOk = !nt || nt.getRange(NT_FIRST, NT_W, Math.max(1, Math.min(nt.getMaxRows() - NT_FIRST + 1, NT.length + 5)), 1).getValues().some(r => String(r[0]) === 'm.limitIn');
+  const ntOk = !nt || nt.getRange(NT_FIRST, NT_ID_COL, Math.max(1, Math.min(nt.getMaxRows() - NT_FIRST + 1, NT.length + 5)), 1).getValues().some(r => String(r[0]) === 'm.limitIn');
   return (!reg || !regIsX_(reg) || regHasFlex_(reg)) && ntOk;
 }
 
@@ -855,6 +858,23 @@ function stepSmall49_(ss) {
   return out;
 }
 
+/** Версія 50: «🔔 Сповіщення» вже з колонкою «Графік». */
+function picsOk50_(ss) {
+  const sh = ss.getSheetByName(NOTIFY_SHEET);
+  return !!sh && sh.getMaxColumns() >= NT_PIC_COL && String(sh.getRange(NT_HEAD, NT_PIC_COL).getValue()) === NT_COLS[NT_PIC_COL - 1];
+}
+
+/** Версія 50 (0.5.22): колонка «Графік» на «🔔 Сповіщеннях». Ваші «так» / «ні» й умови лишаються; журнал і цифри не міняються. */
+function stepPics50_(ss) {
+  buildNotify_(ss);
+  try { if (modOn_('backup') && PropertiesService.getDocumentProperties().getProperty('prot') === 'on') applyProtection_(ss); } catch (e) { /* захист не критичний */ }
+  return ['Після тексту сповіщення тепер приходить відповідний графік картинкою, окремим тихим повідомленням. ' +
+    NT.filter(x => x.pics).map(x => x.name + ': ' + x.pics.map(tgpName_).join(', ')).join('; ') +
+    ' (де їх більше: перші ' + TGP_MAX + ', які є у вашій таблиці).',
+    '«' + NOTIFY_SHEET + '»: нова колонка «' + NT_COLS[NT_PIC_COL - 1] + '», «' + MOD_NO + '» прибирає картинку з цього сповіщення. Подивитись усі графіки одразу: ' +
+    'меню «📨 Telegram зараз → 🖼 Графіки (перевірка)».'];
+}
+
 /** Теги журналу «[Регулярний] Старе…», «[Борг] Старе…» → нова назва (map: { старе: нове }). Інші назви з тим самим початком не чіпає. → скільки рядків */
 function regRenameTags_(j, map) {
   const d = j.getRange(J_FIRST, colNum_(JC.note), J_LAST - J_FIRST + 1, 1).getValues();
@@ -1169,6 +1189,7 @@ function schemaTick_(ss) {
  */
 function schemaRun_(ss, opt) {
   guard_(ss, !!(opt && opt.allowEmpty));
+  journalTouch_();                                                       // кроки можуть писати в журнал: копія для захисту звірить (версія 0.5.22, фаза 2)
   const dp = PropertiesService.getDocumentProperties();
   let lock = null;
   try { lock = LockService.getDocumentLock(); } catch (e) { lock = null; }
@@ -1241,6 +1262,7 @@ function tableStatus() {
     'Код відкритий: ' + link_(REPO_URL, 'github.com/VladyYerys/monitoring-budgets') + ' (MIT).'];
   show_('🩺 Стан таблиці', [sec('🛠 Версія', ver),
     sec('✔️ Перевірка', cs.none ? ['аркуша немає'] : cs.bad.length ? ['⚠️ ' + cs.bad.length + ': ' + cs.bad.map(esc_).join('; ')] : ['усе OK (' + cs.ok + ')']),
+    sec('⏱ Швидкість', perfStatusLines_(ss)),                           // версія 0.5.22: скільки тривають запуски скрипта
     sec('💾 Копії', backupStatusLines_(ss)), sec('🏦 Імпорт з банку', bankStatusLines_(ss)), sec('📨 Telegram', tgStatusLines_(ss)),
     sec('📆 Календар платежів', calLines_(ss)), sec('🛡 Захист', [protectionOn_(ss) ? 'з попередженням ✓' : 'вимкнено']),
     sec('🧩 Модулі', modLines_().concat(['Змінити: ' + MOD_WHERE + '.'])), sec('🤖 Радник Gemini', advisorLines_(ss))]);

@@ -1,11 +1,12 @@
 {
   "name": "monitoring-budgets",
-  "version": "0.5.21",
+  "version": "0.5.22",
   "private": true,
   "description": "Шаблон Google Таблиць для обліку сімейного бюджету і ФОП (Google Apps Script)",
   "license": "MIT",
   "scripts": {
     "test": "node test/run_all.js",
+    "check": "node test/run_all.js && node tools/privacy_check.js",
     "privacy": "node tools/privacy_check.js",
     "bundle": "node tools/bundle.js"
   }

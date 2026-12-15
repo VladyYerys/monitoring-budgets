@@ -153,3 +153,94 @@ function mainByLabel_(ss) {
     return row && row[1] !== '' && row[1] !== null ? row[1] : null;
   };
 }
+
+/* ---------- ⏱ секундомір запусків (версія 0.5.22, фаза 0 оптимізації) ---------- */
+
+/*
+ * Скільки тривають запуски скрипта (запуск кожні 15 хв, імпорт з банку, ранковий Telegram) і їхні етапи. Лише час: жодних сум і назв.
+ * Один запис властивості 'perf' на запуск. perfRun_(вид, fn) навколо запуску, perfLap_(етап) після кожного етапу. Помилка секундоміра
+ * роботу не зупиняє. Показує «🩺 Стан таблиці», блок «⏱ Швидкість».
+ */
+let PERF_ = null;
+const PERF_PROP = 'perf', PERF_KINDS = { tick: 'Запуск кожні 15 хв', imp: 'Імпорт з банку', morning: 'Ранковий Telegram' };
+const PERF_STAGES = { schema: 'кроки таблиці', mods: 'модулі', sort: 'порядок журналу', month: 'закриття місяця', fop: 'плани ФОП', reg: 'плани', cal: 'календар',
+  start: 'чекліст', adv: 'знімок радника', ver: 'перевірка версії', header: 'шапка', charts: 'графіки', shadow: 'копія захисту', jfix: 'формули журналу',
+  'reg.prep': 'плани: читання', 'reg.want': 'плани: розрахунок', 'reg.plans': 'плани: запис у журнал', 'reg.pf': '«План і факт»', 'reg.state': '«Стан» правил',
+  'reg.bud': 'бюджети тижнями', 'reg.hints': 'підказки й причини', bank: 'банк і журнал', recat: 'чернетки за правилами', tg: 'Telegram', pic: 'графіки в Telegram', log: 'звіт',
+  build: 'збирання підсумку', extra: 'тиждень і місяць', rest: 'інше' };
+const PERF_QUOTA_MIN = 90;                                            // межа Google для особистого акаунта: 90 хв запусків за розкладом на добу
+
+function perfStart_(kind) { try { const t = Date.now(); PERF_ = { kind: kind, t0: t, last: t, st: {}, rj: [], work: false }; } catch (e) { PERF_ = null; } }
+/** Час від попереднього етапу записати на цей етап (кілька разів: додається). */
+function perfLap_(name) { if (!PERF_) return; const t = Date.now(); PERF_.st[name] = (PERF_.st[name] || 0) + (t - PERF_.last); PERF_.last = t; }
+/** Запуск щось робив (сортував, оновлював плани), а не лише перевірив, що змін немає. */
+function perfWork_() { if (PERF_) PERF_.work = true; }
+function perfEnd_() {
+  const p = PERF_;
+  PERF_ = null;
+  if (!p) return null;
+  try {
+    const dp = PropertiesService.getDocumentProperties(), now = Date.now();
+    const all = perfAdd_(jsonProp_(dp, PERF_PROP), { kind: p.kind, t: now, ms: now - p.t0, st: p.st, rj: p.rj, work: p.work }, todayString_());
+    dp.setProperty(PERF_PROP, JSON.stringify(all));
+    return all;
+  } catch (e) { return null; }
+}
+/** Запуск з секундоміром; усередині іншого запуску з секундоміром: просто fn(). */
+function perfRun_(kind, fn) {
+  if (PERF_) return fn();
+  perfStart_(kind);
+  try { return fn(); } finally { perfEnd_(); }
+}
+
+/**
+ * Чиста функція: додати запуск до збереженого. all: { v, day, sum, n, y: {day, sum, n, max} | null, k: { вид: { last, work?, max } } } або null;
+ * run: { kind, t, ms, st: {етап: мс}, rj: [мс читань журналу], work }. Новий день: сьогоднішнє стає «учора». Етапи: 8 найдовших від 50 мс.
+ */
+function perfAdd_(all, run, day) {
+  const a = all && all.v === 1 && all.k ? all : { v: 1, day: day, sum: 0, n: 0, y: null, k: {} };
+  if (a.day !== day) {
+    a.y = { day: a.day, sum: a.sum, n: a.n, max: Object.keys(a.k).reduce((m, k) => Math.max(m, a.k[k].max ? a.k[k].max.ms : 0), 0) };
+    Object.keys(a.k).forEach(k => { delete a.k[k].max; });
+    a.day = day; a.sum = 0; a.n = 0;
+  }
+  const st = {};
+  Object.keys(run.st || {}).filter(k => run.st[k] >= 50).sort((x, y) => run.st[y] - run.st[x]).slice(0, 8).forEach(k => { st[k] = run.st[k]; });
+  const r = { t: run.t, ms: run.ms, st: st, rj: (run.rj || []).slice(0, 6) }, k = a.k[run.kind] = a.k[run.kind] || {};
+  k.last = r;
+  if (run.work) k.work = r;
+  if (!k.max || r.ms >= k.max.ms) k.max = r;
+  a.sum += run.ms; a.n++;
+  return a;
+}
+
+/** Чиста функція: рядки блоку «⏱ Швидкість» зі збереженого (hm: мс → 'ГГ:хх' за часом таблиці). */
+function perfLines_(all, hm) {
+  if (!all || all.v !== 1 || !all.k || !Object.keys(all.k).length) return ['Замірів ще немає: з\'являться після першого запуску за розкладом (до 15 хв).'];
+  const sec = ms => (ms / 1000).toFixed(1).replace('.', ',') + ' с';
+  const dur = ms => (ms < 60000 ? sec(ms) : Math.floor(ms / 60000) + ' хв ' + pad2_(Math.round((ms % 60000) / 1000)) + ' с');
+  const parts = r => { const ks = Object.keys(r.st || {}); return ks.length ? ': ' + ks.map(k => (PERF_STAGES[k] || k) + ' ' + sec(r.st[k])).join(' · ') : ''; };
+  const one = r => dur(r.ms) + ' (' + hm(r.t) + parts(r) + ')';
+  const out = [];
+  Object.keys(PERF_KINDS).forEach(kind => {
+    const k = all.k[kind];
+    if (!k || !k.last) return;
+    const busy = kind === 'tick' && k.work && k.work !== k.last && k.work.t !== k.last.t;
+    out.push(PERF_KINDS[kind] + ': останній <b>' + (kind === 'tick' ? dur(k.last.ms) + ' (' + hm(k.last.t) + (busy ? '' : parts(k.last)) + ')' : one(k.last)) + '</b>' +
+      (busy ? ' · останній з роботою ' + one(k.work) : '') + (k.max && k.max.t !== k.last.t && !(busy && k.max.t === k.work.t) ? ' · найдовший сьогодні ' + one(k.max) : ''));
+  });
+  const many = [].concat.apply([], Object.keys(all.k).map(kind => [all.k[kind].work, all.k[kind].max, all.k[kind].last]))
+    .filter(r => r && r.rj && r.rj.length >= 2).sort((x, y) => y.t - x.t)[0];
+  if (many) out.push('Читання журналу в одному запуску (' + hm(many.t) + '): ' + many.rj.map(sec).join(' · ') + '. Перше: без записів скрипта перед ним; ' +
+    'наступні: після записів, тож разом з перерахунком формул.');
+  out.push('Разом сьогодні: ' + dur(all.sum) + ', запусків ' + all.n + (all.y ? ' · учора ' + dur(all.y.sum) + ', запусків ' + all.y.n + ', найдовший ' + dur(all.y.max) : '') +
+    '. Межа Google для особистого акаунта: ' + PERF_QUOTA_MIN + ' хв запусків за розкладом на добу, 6 хв на один запуск.');
+  return out;
+}
+
+/** Рядки «⏱ Швидкість» для «🩺 Стан таблиці». */
+function perfStatusLines_(ss) {
+  const tz = ss.getSpreadsheetTimeZone();
+  return perfLines_(jsonProp_(PropertiesService.getDocumentProperties(), PERF_PROP), t => Utilities.formatDate(new Date(t), tz, 'HH:mm'));
+}
+

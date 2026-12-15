@@ -242,7 +242,7 @@ t('B-29: імпорт за період: вікна назад, ліміт на 
 t('крок 49 на старій таблиці: «Прогноз» (K) з «✎», «Усі» на «charts_mob», «Шаблон: версія»; звіт', () => {
   const env = setup(), c = env.ctx, ss = env.ss, j = ss.getSheetByName('Журнал'), dp = env.docProps, set = ss.getSheetByName('Налаштування');
   const step = K(c, 'STEPS').find(x => x.v === 49);
-  assert.ok(step, 'крок 49 є'); assert.strictEqual(K(c, 'schemaLast_()'), 49);
+  assert.ok(step, 'крок 49 є'); assert.ok(K(c, 'schemaLast_()') >= 49);
   const f = K(c, 'journalFormulas_()')[K(c, 'JC.forecast')];                                    // K до 0.5.21: «💡» лише для «схоже, вже сплачено»
   const f0 = f.replace('IF(M{r}=1,IF(LEFT(Z{r},5)="схоже","💡 "&Z{r},IF(LEFT(Z{r},1)="✎",Z{r},"")),"")', 'IF(AND(M{r}=1,LEFT(Z{r},5)="схоже"),"💡 "&Z{r},"")');
   assert.ok(f0 !== f, 'стара формула K');
@@ -257,7 +257,7 @@ t('крок 49 на старій таблиці: «Прогноз» (K) з «✎
   dp.setProperty('schema_v', '48');
   assert.strictEqual(step.done(ss), false);
   assert.strictEqual(c.schemaTick_(ss), true);
-  assert.strictEqual(Number(dp.getProperty('schema_v')), 49); assert.strictEqual(step.done(ss), true);
+  assert.strictEqual(Number(dp.getProperty('schema_v')), K(c, 'schemaLast_()')); assert.strictEqual(step.done(ss), true);
   assert.strictEqual(j.getRange('K5').getFormula(), c.rowF_(f, 5)); assert.strictEqual(j.getRange('K3004').getFormula(), c.rowF_(f, 3004));
   assert.strictEqual(set.getRange('B9').getValue(), K(c, 'TEMPLATE_VERSION'));
   const ad = id => c.readJournal_(ss).find(o => o.bank && o.bank[0] === id).bank[5];

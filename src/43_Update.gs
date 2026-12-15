@@ -119,6 +119,7 @@ function migrateCore_(src, dst) {
   if (isPersonalModel_(src)) throw new Error('Це схоже на особисту таблицю (є аркуші «m» і «y»): її шаблон не читає.');
   if (!hasSheetMark_(src)) throw new Error('Це не копія шаблону ' + APP_NAME + ' (немає мітки шаблону на «' + SETTINGS_SHEET + '»).');
   guard_(dst);
+  journalTouch_();                                                       // перенесення пише в журнал: копія для захисту звірить
   const lines = [], fits = (sh, g) => g.r + g.nr - 1 <= sh.getMaxRows() && g.c + g.nc - 1 <= sh.getMaxColumns();
   let total = 0;
   migratePlan_().forEach(p => {

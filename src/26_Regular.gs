@@ -124,8 +124,11 @@ function buildRegular_(ss) {
 
 /** Нова будова (версія 30): K «Вид», службові AE…AP? */
 function regIsX_(sh) {
+  if (REG_SHAPE_) return REG_SHAPE_.x;
   return !!sh && sh.getMaxColumns() >= REG_N && String(sh.getRange(REG_HEAD, 11).getValue()) === REG_X_COLS[0];
 }
+/** Версія 0.5.22 (фаза 2 оптимізації): під час однієї синхронізації планів будова «Регулярних» не міняється, тож шапку читаємо раз, а не 15. */
+let REG_SHAPE_ = null;
 /*
  * V «↔ Можна переносити» (версія 35): «так» / «ні»; порожньо: сам (так: позика «я винен» чи платіж «Повернення боргу», заощадження,
  * розваги й подарунки, благодійність; ні: кредити, частинами, розстрочки, бюджети й решта). Такі плани «Прогноз» пропонує перенести на наступну зарплату,
@@ -134,7 +137,10 @@ function regIsX_(sh) {
 const REG_FLEX = { col: 'V', head: '↔ Можна переносити', yes: 'так', no: 'ні' };
 const REG_FLEX_GROUPS = ['🎉 Розваги й подарунки', '🤝 Благодійність'];
 const REG_ADV = { key: 'AQ', to: 'AR' }, REG_ADV_ROW = 2;
-function regHasFlex_(sh) { return regIsX_(sh) && sh.getMaxColumns() >= colNum_(REG_FLEX.col) && String(sh.getRange(REG_HEAD, colNum_(REG_FLEX.col)).getValue()) === REG_FLEX.head; }
+function regHasFlex_(sh) {
+  if (REG_SHAPE_ && REG_SHAPE_.flex !== undefined) return REG_SHAPE_.flex;
+  return regIsX_(sh) && sh.getMaxColumns() >= colNum_(REG_FLEX.col) && String(sh.getRange(REG_HEAD, colNum_(REG_FLEX.col)).getValue()) === REG_FLEX.head;
+}
 /** Скільки колонок рядка переносити й фарбувати: нова будова A…U (з версії 35 A…V), стара A…J. */
 function regWidth_(sh) { return regIsX_(sh) ? (regHasFlex_(sh) ? REG_N + 1 : REG_N) : REG_COLS.length; }
 
@@ -861,9 +867,17 @@ function regBdaySync_(ss, rules) {
 
 /** Плани з «Регулярних» у журналі, колонка «Стан» і колонки боргу (Q…U), бюджети в «Довідник», день зарплати. Спершу порядок рядків і кольори. → { added, updated, removed } */
 function regPlansSync_(ss) {
-  const st = { added: 0, updated: 0, removed: 0 };
   const sh = ss.getSheetByName(REG_SHEET);
-  if (!ss.getSheetByName(JOURNAL) || !sh) return st;
+  if (!ss.getSheetByName(JOURNAL) || !sh) return { added: 0, updated: 0, removed: 0 };
+  REG_SHAPE_ = null;
+  const x = regIsX_(sh);
+  REG_SHAPE_ = { x: x };
+  REG_SHAPE_.flex = regHasFlex_(sh);
+  try { return regPlansSyncDo_(ss, sh); } finally { REG_SHAPE_ = null; }
+}
+
+function regPlansSyncDo_(ss, sh) {
+  const st = { added: 0, updated: 0, removed: 0 };
   const x30 = regIsX_(sh);
   try { regOrder_(ss); regDefaults_(ss); regColors_(ss); } catch (e) { /* порядок і кольори наведе наступне оновлення */ }
   let grace = '';
@@ -871,11 +885,15 @@ function regPlansSync_(ss) {
   const today = todayKey_(ss), rules = regList_(ss), types = catTypes_(ss), rows = readJournal_(ss);
   const horizon = lastDayOf_(addDays_(lastDayOf_(today.slice(0, 7)), 1).slice(0, 7));
   try { regBdaySync_(ss, rules); } catch (e) { /* день зарплати: наступного разу */ }
+  perfLap_('reg.prep');
   try { regRevertSync_(ss, rows, rules); } catch (e) { /* повернуті вами плани: наступного разу */ }
   const w = regWanted_(rules, rows, today, horizon, types);
   try { regDoneSync_(ss, rows, w); } catch (e) { /* «☑ план виконано»: наступного разу */ }
+  perfLap_('reg.want');
   const r = tagPlansSync_(ss, REG_TAG, w.want, rows, w.paid, { keep: REG_KEEP_PROP });   // версія 0.5.21 (B-16): ваші сума й дата плану лишаються
+  perfLap_('reg.plans');
   try { pfSync_(ss, rows, today); } catch (e) { /* «📏 План і факт»: наступного разу */ }
+  perfLap_('reg.pf');
   const n = REG_LAST - REG_FIRST + 1, raw = sh.getRange(REG_FIRST, 1, n, 3).getValues(), col = [], ext = [];
   for (let i = 0; i < n; i++) {
     const rule = rules.find(x => x.i === i), s = rule && w.state[i];
@@ -892,13 +910,16 @@ function regPlansSync_(ss) {
     });
     try { regStyleRows_(ss); regBudgetsSync_(ss, rules, today); } catch (e) { /* бюджети: наступного разу */ }
   }
+  perfLap_('reg.state');
   // версія 35: бюджети на місяць тижневими планами, потім порада, що перенести (журнал читаємо знову лише після змін)
   let cur = r.added || r.updated || r.removed ? null : rows;
   try { const b = budPlansSync_(ss, rules, cur || (cur = readJournal_(ss)), today, horizon); if (b.added || b.updated || b.removed) cur = null; r.budgets = b; } catch (e) { /* наступного разу */ }
+  perfLap_('reg.bud');
   try { forecastAdviceSync_(ss, rules, cur || (cur = readJournal_(ss)), today); } catch (e) { /* наступного разу */ }
   try { planHintsSync_(ss, rules, cur || (cur = readJournal_(ss)), today, types); } catch (e) { /* підказки: наступного разу */ }
   try { importHintsClean_(ss, cur || (cur = readJournal_(ss))); } catch (e) { /* підказки імпорту: наступного разу */ }
   try { reasonsSync_(ss, cur || readJournal_(ss)); } catch (e) { /* причини «з ліміту»: наступного разу */ }
+  perfLap_('reg.hints');
   PropertiesService.getDocumentProperties().setProperties({ reg_day: today, reg_t: String(Date.now()) });
   r.grace = grace;
   return r;

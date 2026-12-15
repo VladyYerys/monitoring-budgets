@@ -34,13 +34,27 @@ function guard_(ss, allowEmpty) {
   throw new Error('Ця таблиця не шаблон Monitoring Budgets. Відкрийте порожню таблицю або копію шаблону.');
 }
 
-/** Для розкладів і onEdit: true, якщо можна працювати; інакше тихо false (без вікон, без змін). */
-function quietOk_() {
-  try { return guard_(SpreadsheetApp.getActive()) === true; } catch (e) { return false; }
+/**
+ * Для розкладів і onEdit: true, якщо можна працювати; інакше тихо false (без вікон, без змін).
+ * Версія 0.5.22 (фаза 2 оптимізації): разом з цим позначка «цей запуск міг писати в журнал» (journalTouch_), щоб копія для захисту
+ * не перечитувала журнал кожні 15 хв, коли його ніхто не чіпав. quiet: запуск стежить сам (запуск кожні 15 хв звіряє копію після своєї
+ * роботи; правку в журналі позначає lastEdit), тож позначки не ставить. Чужу чи особисту таблицю позначка не чіпає: guard_ відмовляє раніше.
+ */
+function quietOk_(quiet) {
+  try { if (guard_(SpreadsheetApp.getActive()) !== true) return false; } catch (e) { return false; }
+  if (!quiet) journalTouch_();
+  return true;
+}
+
+/** Позначка «скрипт міг писати в журнал»: наступний запуск за розкладом звірить копію для захисту з журналом (14_Protect.gs, shadowIfStale_). */
+function journalTouch_() {
+  try { PropertiesService.getDocumentProperties().setProperty('jdirty', String(Date.now())); } catch (e) { /* звірка раз на добу буде однаково */ }
 }
 
 /** Для пунктів меню: true або вікно з причиною і false. */
 function menuOk_(title) {
-  try { return guard_(SpreadsheetApp.getActive()) === true; }
+  try { if (guard_(SpreadsheetApp.getActive()) !== true) return false; }
   catch (e) { try { show_(title, ['⚠️ ' + esc_(e.message)]); } catch (x) { /* без інтерфейсу */ } return false; }
+  journalTouch_();                                                       // пункт меню міг писати в журнал (версія 0.5.22, фаза 2)
+  return true;
 }

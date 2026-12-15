@@ -380,7 +380,7 @@ function periodEnd_(ss, job, err) {
   const last = { t: new Date().toISOString(), ok: !err, err: String(err || '').slice(0, 200), name: job.name, months: job.months, fromKey: job.fromKey,
     done: job.done, total: job.total, rep: job.rep };
   up.setProperty('period_last', JSON.stringify(last));
-  if (job.total > 1 && tgReady_() && ntOn_('period', ss)) { try { tgSend_(periodText_(last)); ntMark_(ss, 'period', '✅ надіслано'); } catch (e) { /* підсумок є в «Стані таблиці» */ } }
+  if (job.total > 1 && tgReady_() && ntOn_('period', ss)) { try { tgSend_(periodText_(last)); ntMark_(ss, 'period', '✅ надіслано'); tgPics_(ss, 'period', { mark: '✅ надіслано' }); } catch (e) { /* підсумок є в «Стані таблиці» */ } }
   return last;
 }
 
@@ -503,7 +503,9 @@ function periodTick_() {
 function mbsImport() { if (quietOk_()) return runImport_(0); }
 function mbsImportRetry() { if (quietOk_()) return runImport_(Number(PropertiesService.getDocumentProperties().getProperty('imp_retry') || 1)); }
 
-function runImport_(attempt) {
+function runImport_(attempt) { return perfRun_('imp', () => runImportDo_(attempt)); }   // версія 0.5.22: секундомір запуску
+
+function runImportDo_(attempt) {
   const ss = SpreadsheetApp.getActive(), tz = ss.getSpreadsheetTimeZone(), dp = PropertiesService.getDocumentProperties();
   const at = Utilities.formatDate(new Date(), tz, 'HH:mm'), wait = IMPORT_RETRY_MIN[attempt];
   removeTriggers_(TRG.impRetry);
@@ -519,8 +521,12 @@ function runImport_(attempt) {
     if (tgReady_()) {
       const why = ntSkip_(ss, 'import', { ops: (r.newOps || []).length + (r.partsNew || []).length + (r.partsClosed || []).length + (r.errors || []).length + (r.lost || 0) + (r.changed || 0) });
       if (why) { rec.tg = 'skip'; ntMark_(ss, 'import', '⏭ ' + at + ': ' + why); }                 // «🔔 Сповіщення»: скажімо, нових операцій немає
-      else { try { tgSend_(importText_(ss, r, { at: at, attempt: attempt })); rec.tg = 'ok'; ntMark_(ss, 'import', '✅ ' + at); } catch (e) { rec.tg = String(e && e.message || e).slice(0, 120); } }
+      else {
+        try { tgSend_(importText_(ss, r, { at: at, attempt: attempt })); rec.tg = 'ok'; ntMark_(ss, 'import', '✅ ' + at); } catch (e) { rec.tg = String(e && e.message || e).slice(0, 120); }
+        if (rec.tg === 'ok') tgPics_(ss, 'import', { mark: '✅ ' + at });                               // версія 0.5.22: графік картинкою після тексту
+      }
     }
+    perfLap_('tg');
     impHist_(rec);
     return r;
   }
@@ -551,8 +557,11 @@ function impHist_(rec) {
 /* ---------- імпорт з усіх банків цього користувача ---------- */
 
 /** Mono і ПриватБанк (що підключено). Помилка одного джерела не зупиняє інше; обидва впали: помилка. */
-function importBank_(ss) {
+function importBank_(ss) { return perfRun_('imp', () => importBankDo_(ss)); }           // версія 0.5.22: секундомір (і з меню теж)
+
+function importBankDo_(ss) {
   guard_(ss);
+  journalTouch_();                                                       // імпорт пише в журнал: копія для захисту звірить (версія 0.5.22, фаза 2)
   if (!ss.getSheetByName(JOURNAL) || !ss.getSheetByName(BANK_SHEET) || !ss.getSheetByName(RULES_SHEET) || !ss.getSheetByName(ACC_SHEET))
     throw new Error('Немає аркушів журналу чи банку: «🛠 Оновлення таблиці → ⬆️ Оновити зараз».');
   const up = PropertiesService.getUserProperties(), dp = PropertiesService.getDocumentProperties();
@@ -567,17 +576,21 @@ function importBank_(ss) {
     jobs.forEach(j => {
       try { mergeReport_(rep, j[1](ss)); } catch (e) { errs.push(j[0] + ': ' + String(e && e.message || e)); }
     });
+    perfLap_('bank');
     if (errs.length === jobs.length) throw new Error(errs.join('; '));
     rep.errors = errs;
     try { rep.recat = draftsRecat_(ss); } catch (e) { rep.recat = 0; }             // старі чернетки, для яких тепер є правило
     try { rep.rate = rateAuto_(ss); } catch (e) { rep.rate = null; }               // комісія за переказ з ліміту за видом картки
+    perfLap_('recat');
     rep.sorted = sortCore_(ss);
+    perfLap_('sort');
     const bankSh = ss.getSheetByName(BANK_SHEET), stamp = new Date();
     bankSh.getRange('B2').setValue(stamp);
     bankSh.getRange('D2').setValue(importSummary_(rep));
     bankSh.getRange('F2').setValue(accList_(ss).map(a => a.name).join(', '));
     dp.setProperties({ bank_last_ok: stamp.toISOString(), bank_last_error: errs.join('; ') });
     if (errs.length) dp.setProperty('bank_last_error_at', stamp.toISOString());
+    perfLap_('log');
     return rep;
   } catch (e) {
     dp.setProperties({ bank_last_error: String(e && e.message || e), bank_last_error_at: new Date().toISOString() });

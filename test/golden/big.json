@@ -1,0 +1,1480 @@
+{
+ "rows": 1048,
+ "stages": [
+  {
+   "name": "0 початок",
+   "info": {},
+   "d": {
+    "sheets": {
+     "Журнал": {
+      "n": 75253,
+      "v": "24370b6c598261e6",
+      "f": "6ee0064a1f12ef2a",
+      "notes": "356acee4b8e547f6"
+     },
+     "Регулярні": {
+      "n": 877,
+      "v": "cec8166ff1295abe",
+      "f": "71577b2b0536e510",
+      "notes": "6d53203b8851529e"
+     },
+     "Charts": {
+      "n": 389,
+      "v": "38b3ae26227b3fdd",
+      "f": "df7a28b5ca38db33",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "charts_mob": {
+      "n": 225,
+      "v": "017f7c27f6a48109",
+      "f": "0c1ecd31f8e50354",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "📏 План і факт": {
+      "n": 84,
+      "v": "40b735b0253947e0",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "🔔 Сповіщення": {
+      "n": 132,
+      "v": "17d08edbe7fcaba0",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "9777dbf7b85b3a70"
+     },
+     "⚡ Швидке підключення": {
+      "n": 120,
+      "v": "d25f6062e8b6442f",
+      "f": "c42563af7ce2e5d1",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Місяці": {
+      "n": 4600,
+      "v": "d87db217564850bd",
+      "f": "eeb535e2cb90ef30",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Дні": {
+      "n": 1607,
+      "v": "f5da74c150d9ef68",
+      "f": "2ce791e9e447d751",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Довідник": {
+      "n": 773,
+      "v": "6b18dd0f6d8bb21c",
+      "f": "e919ddf65d4e8372",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Налаштування": {
+      "n": 91,
+      "v": "e51eaf134f4c744c",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "ФОП": {
+      "n": 328,
+      "v": "8fcfdf8f33837589",
+      "f": "ae7bf81e54df17c4",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Головне": {
+      "n": 256,
+      "v": "1dac73fe05c4c5ac",
+      "f": "193c5284d93d912e",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Правила": {
+      "n": 264,
+      "v": "7a1dbfa6f4fac0f2",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Рахунки": {
+      "n": 10,
+      "v": "429cc4918f93e4be",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Залишки банку": {
+      "n": 5,
+      "v": "0d112d82de8eaa9b",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Банк": {
+      "n": 17,
+      "v": "5fdc99d192c4daf5",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Історія місяців": {
+      "n": 22,
+      "v": "2b0755014138f2c9",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Історія категорій": {
+      "n": 7,
+      "v": "5a938462f4c3952e",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Перевірка": {
+      "n": 80,
+      "v": "3018f9c851d284c1",
+      "f": "9661644ac5f7c7c8",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Дані графіків": {
+      "n": 2389,
+      "v": "e4dcfe59cbd5db0c",
+      "f": "c5e173441680f0e6",
+      "notes": "a141207aab6280d5"
+     },
+     "🛡 Захист журналу": {
+      "n": 2,
+      "v": "232d740f238a5a00",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     }
+    },
+    "order": "7fe7225bd7f82528",
+    "props": "788e15529bc32992:da39a3ee5e6b4b0d"
+   }
+  },
+  {
+   "name": "1 порядок журналу",
+   "info": {
+    "sorted": true
+   },
+   "d": {
+    "sheets": {
+     "Журнал": {
+      "n": 75301,
+      "v": "ec06f60811ef5f92",
+      "f": "6ee0064a1f12ef2a",
+      "notes": "356acee4b8e547f6"
+     },
+     "Регулярні": {
+      "n": 877,
+      "v": "cec8166ff1295abe",
+      "f": "71577b2b0536e510",
+      "notes": "6d53203b8851529e"
+     },
+     "Charts": {
+      "n": 389,
+      "v": "38b3ae26227b3fdd",
+      "f": "df7a28b5ca38db33",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "charts_mob": {
+      "n": 225,
+      "v": "017f7c27f6a48109",
+      "f": "0c1ecd31f8e50354",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "📏 План і факт": {
+      "n": 84,
+      "v": "40b735b0253947e0",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "🔔 Сповіщення": {
+      "n": 132,
+      "v": "17d08edbe7fcaba0",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "9777dbf7b85b3a70"
+     },
+     "⚡ Швидке підключення": {
+      "n": 120,
+      "v": "d25f6062e8b6442f",
+      "f": "c42563af7ce2e5d1",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Місяці": {
+      "n": 4600,
+      "v": "d87db217564850bd",
+      "f": "eeb535e2cb90ef30",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Дні": {
+      "n": 1607,
+      "v": "f5da74c150d9ef68",
+      "f": "2ce791e9e447d751",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Довідник": {
+      "n": 773,
+      "v": "6b18dd0f6d8bb21c",
+      "f": "e919ddf65d4e8372",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Налаштування": {
+      "n": 91,
+      "v": "e51eaf134f4c744c",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "ФОП": {
+      "n": 328,
+      "v": "8fcfdf8f33837589",
+      "f": "ae7bf81e54df17c4",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Головне": {
+      "n": 256,
+      "v": "1dac73fe05c4c5ac",
+      "f": "193c5284d93d912e",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Правила": {
+      "n": 264,
+      "v": "7a1dbfa6f4fac0f2",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Рахунки": {
+      "n": 10,
+      "v": "429cc4918f93e4be",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Залишки банку": {
+      "n": 5,
+      "v": "0d112d82de8eaa9b",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Банк": {
+      "n": 17,
+      "v": "5fdc99d192c4daf5",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Історія місяців": {
+      "n": 22,
+      "v": "2b0755014138f2c9",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Історія категорій": {
+      "n": 7,
+      "v": "5a938462f4c3952e",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Перевірка": {
+      "n": 80,
+      "v": "3018f9c851d284c1",
+      "f": "9661644ac5f7c7c8",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Дані графіків": {
+      "n": 2389,
+      "v": "e4dcfe59cbd5db0c",
+      "f": "c5e173441680f0e6",
+      "notes": "a141207aab6280d5"
+     },
+     "🛡 Захист журналу": {
+      "n": 1050,
+      "v": "515510ea5d15aea5",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     }
+    },
+    "order": "7fe7225bd7f82528",
+    "props": "788e15529bc32992:da39a3ee5e6b4b0d"
+   }
+  },
+  {
+   "name": "2 плани",
+   "info": {
+    "added": 14,
+    "updated": 0,
+    "removed": 0,
+    "bud": 9
+   },
+   "d": {
+    "sheets": {
+     "Журнал": {
+      "n": 75439,
+      "v": "3bd45f4e01b2a3fd",
+      "f": "6ee0064a1f12ef2a",
+      "notes": "356acee4b8e547f6"
+     },
+     "Регулярні": {
+      "n": 903,
+      "v": "049a02fdef44a1ad",
+      "f": "71577b2b0536e510",
+      "notes": "81492a4bbed225f1"
+     },
+     "Charts": {
+      "n": 389,
+      "v": "38b3ae26227b3fdd",
+      "f": "df7a28b5ca38db33",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "charts_mob": {
+      "n": 225,
+      "v": "017f7c27f6a48109",
+      "f": "0c1ecd31f8e50354",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "📏 План і факт": {
+      "n": 84,
+      "v": "40b735b0253947e0",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "🔔 Сповіщення": {
+      "n": 132,
+      "v": "17d08edbe7fcaba0",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "9777dbf7b85b3a70"
+     },
+     "⚡ Швидке підключення": {
+      "n": 120,
+      "v": "d25f6062e8b6442f",
+      "f": "c42563af7ce2e5d1",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Місяці": {
+      "n": 4600,
+      "v": "d87db217564850bd",
+      "f": "eeb535e2cb90ef30",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Дні": {
+      "n": 1607,
+      "v": "f5da74c150d9ef68",
+      "f": "2ce791e9e447d751",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Довідник": {
+      "n": 774,
+      "v": "fb536a5cd7d10664",
+      "f": "e919ddf65d4e8372",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Налаштування": {
+      "n": 93,
+      "v": "4ad43561335f4be7",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "ФОП": {
+      "n": 328,
+      "v": "8fcfdf8f33837589",
+      "f": "ae7bf81e54df17c4",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Головне": {
+      "n": 256,
+      "v": "1dac73fe05c4c5ac",
+      "f": "193c5284d93d912e",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Правила": {
+      "n": 264,
+      "v": "7a1dbfa6f4fac0f2",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Рахунки": {
+      "n": 10,
+      "v": "429cc4918f93e4be",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Залишки банку": {
+      "n": 5,
+      "v": "0d112d82de8eaa9b",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Банк": {
+      "n": 17,
+      "v": "5fdc99d192c4daf5",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Історія місяців": {
+      "n": 22,
+      "v": "2b0755014138f2c9",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Історія категорій": {
+      "n": 7,
+      "v": "5a938462f4c3952e",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Перевірка": {
+      "n": 80,
+      "v": "3018f9c851d284c1",
+      "f": "9661644ac5f7c7c8",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Дані графіків": {
+      "n": 2389,
+      "v": "e4dcfe59cbd5db0c",
+      "f": "c5e173441680f0e6",
+      "notes": "a141207aab6280d5"
+     },
+     "🛡 Захист журналу": {
+      "n": 1073,
+      "v": "68cb384ef0de59d0",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     }
+    },
+    "order": "7fe7225bd7f82528",
+    "props": "48f1e221f2029534:da39a3ee5e6b4b0d"
+   }
+  },
+  {
+   "name": "3 перший запуск дня",
+   "info": {},
+   "d": {
+    "sheets": {
+     "Журнал": {
+      "n": 75439,
+      "v": "3bd45f4e01b2a3fd",
+      "f": "6ee0064a1f12ef2a",
+      "notes": "356acee4b8e547f6"
+     },
+     "Регулярні": {
+      "n": 903,
+      "v": "049a02fdef44a1ad",
+      "f": "71577b2b0536e510",
+      "notes": "81492a4bbed225f1"
+     },
+     "Charts": {
+      "n": 389,
+      "v": "38b3ae26227b3fdd",
+      "f": "df7a28b5ca38db33",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "charts_mob": {
+      "n": 225,
+      "v": "017f7c27f6a48109",
+      "f": "0c1ecd31f8e50354",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "📏 План і факт": {
+      "n": 84,
+      "v": "40b735b0253947e0",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "🔔 Сповіщення": {
+      "n": 132,
+      "v": "17d08edbe7fcaba0",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "9777dbf7b85b3a70"
+     },
+     "⚡ Швидке підключення": {
+      "n": 120,
+      "v": "d25f6062e8b6442f",
+      "f": "c42563af7ce2e5d1",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Місяці": {
+      "n": 4600,
+      "v": "d87db217564850bd",
+      "f": "eeb535e2cb90ef30",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Дні": {
+      "n": 1607,
+      "v": "f5da74c150d9ef68",
+      "f": "2ce791e9e447d751",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Довідник": {
+      "n": 774,
+      "v": "fb536a5cd7d10664",
+      "f": "e919ddf65d4e8372",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Налаштування": {
+      "n": 93,
+      "v": "4ad43561335f4be7",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "ФОП": {
+      "n": 328,
+      "v": "8fcfdf8f33837589",
+      "f": "ae7bf81e54df17c4",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Головне": {
+      "n": 256,
+      "v": "1dac73fe05c4c5ac",
+      "f": "193c5284d93d912e",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Правила": {
+      "n": 264,
+      "v": "7a1dbfa6f4fac0f2",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Рахунки": {
+      "n": 10,
+      "v": "429cc4918f93e4be",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Залишки банку": {
+      "n": 5,
+      "v": "0d112d82de8eaa9b",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Банк": {
+      "n": 17,
+      "v": "5fdc99d192c4daf5",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Історія місяців": {
+      "n": 24,
+      "v": "80493e735d8c6978",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Історія категорій": {
+      "n": 7,
+      "v": "5a938462f4c3952e",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Перевірка": {
+      "n": 80,
+      "v": "3018f9c851d284c1",
+      "f": "9661644ac5f7c7c8",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Дані графіків": {
+      "n": 2389,
+      "v": "e4dcfe59cbd5db0c",
+      "f": "c5e173441680f0e6",
+      "notes": "a141207aab6280d5"
+     },
+     "🛡 Захист журналу": {
+      "n": 1073,
+      "v": "68cb384ef0de59d0",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     }
+    },
+    "order": "7fe7225bd7f82528",
+    "props": "0088218cbf565896:da39a3ee5e6b4b0d"
+   }
+  },
+  {
+   "name": "4 запуск без змін",
+   "info": {},
+   "d": {
+    "sheets": {
+     "Журнал": {
+      "n": 75439,
+      "v": "3bd45f4e01b2a3fd",
+      "f": "6ee0064a1f12ef2a",
+      "notes": "356acee4b8e547f6"
+     },
+     "Регулярні": {
+      "n": 903,
+      "v": "049a02fdef44a1ad",
+      "f": "71577b2b0536e510",
+      "notes": "81492a4bbed225f1"
+     },
+     "Charts": {
+      "n": 389,
+      "v": "38b3ae26227b3fdd",
+      "f": "df7a28b5ca38db33",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "charts_mob": {
+      "n": 225,
+      "v": "017f7c27f6a48109",
+      "f": "0c1ecd31f8e50354",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "📏 План і факт": {
+      "n": 84,
+      "v": "40b735b0253947e0",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "🔔 Сповіщення": {
+      "n": 132,
+      "v": "17d08edbe7fcaba0",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "9777dbf7b85b3a70"
+     },
+     "⚡ Швидке підключення": {
+      "n": 120,
+      "v": "d25f6062e8b6442f",
+      "f": "c42563af7ce2e5d1",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Місяці": {
+      "n": 4600,
+      "v": "d87db217564850bd",
+      "f": "eeb535e2cb90ef30",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Дні": {
+      "n": 1607,
+      "v": "f5da74c150d9ef68",
+      "f": "2ce791e9e447d751",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Довідник": {
+      "n": 774,
+      "v": "fb536a5cd7d10664",
+      "f": "e919ddf65d4e8372",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Налаштування": {
+      "n": 93,
+      "v": "4ad43561335f4be7",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "ФОП": {
+      "n": 328,
+      "v": "8fcfdf8f33837589",
+      "f": "ae7bf81e54df17c4",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Головне": {
+      "n": 256,
+      "v": "1dac73fe05c4c5ac",
+      "f": "193c5284d93d912e",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Правила": {
+      "n": 264,
+      "v": "7a1dbfa6f4fac0f2",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Рахунки": {
+      "n": 10,
+      "v": "429cc4918f93e4be",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Залишки банку": {
+      "n": 5,
+      "v": "0d112d82de8eaa9b",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Банк": {
+      "n": 17,
+      "v": "5fdc99d192c4daf5",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Історія місяців": {
+      "n": 24,
+      "v": "80493e735d8c6978",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Історія категорій": {
+      "n": 7,
+      "v": "5a938462f4c3952e",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Перевірка": {
+      "n": 80,
+      "v": "3018f9c851d284c1",
+      "f": "9661644ac5f7c7c8",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Дані графіків": {
+      "n": 2389,
+      "v": "e4dcfe59cbd5db0c",
+      "f": "c5e173441680f0e6",
+      "notes": "a141207aab6280d5"
+     },
+     "🛡 Захист журналу": {
+      "n": 1073,
+      "v": "68cb384ef0de59d0",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     }
+    },
+    "order": "7fe7225bd7f82528",
+    "props": "0088218cbf565896:da39a3ee5e6b4b0d"
+   }
+  },
+  {
+   "name": "5 імпорт з банку",
+   "info": {
+    "drafts": 13,
+    "facts": 8,
+    "plans": 2,
+    "saves": 1,
+    "refunds": 1,
+    "matched": 0,
+    "uncategorized": 1,
+    "transfers": 3,
+    "pics": [
+     "sendPhoto caption=📈 Мої гроші: витрачено проти темпу&chat_id=42&disable_notification=true"
+    ]
+   },
+   "d": {
+    "sheets": {
+     "Журнал": {
+      "n": 75650,
+      "v": "c5e50661f8ab0fef",
+      "f": "6ee0064a1f12ef2a",
+      "notes": "356acee4b8e547f6"
+     },
+     "Регулярні": {
+      "n": 909,
+      "v": "fa723787f50fe6c6",
+      "f": "71577b2b0536e510",
+      "notes": "81492a4bbed225f1"
+     },
+     "Charts": {
+      "n": 389,
+      "v": "38b3ae26227b3fdd",
+      "f": "df7a28b5ca38db33",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "charts_mob": {
+      "n": 225,
+      "v": "017f7c27f6a48109",
+      "f": "0c1ecd31f8e50354",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "📏 План і факт": {
+      "n": 84,
+      "v": "40b735b0253947e0",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "🔔 Сповіщення": {
+      "n": 133,
+      "v": "a199666586124f12",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "9777dbf7b85b3a70"
+     },
+     "⚡ Швидке підключення": {
+      "n": 120,
+      "v": "d25f6062e8b6442f",
+      "f": "c42563af7ce2e5d1",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Місяці": {
+      "n": 4600,
+      "v": "d87db217564850bd",
+      "f": "eeb535e2cb90ef30",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Дні": {
+      "n": 1607,
+      "v": "f5da74c150d9ef68",
+      "f": "2ce791e9e447d751",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Довідник": {
+      "n": 774,
+      "v": "fb536a5cd7d10664",
+      "f": "e919ddf65d4e8372",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Налаштування": {
+      "n": 93,
+      "v": "81076e3e139437de",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "ФОП": {
+      "n": 328,
+      "v": "8fcfdf8f33837589",
+      "f": "ae7bf81e54df17c4",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Головне": {
+      "n": 256,
+      "v": "1dac73fe05c4c5ac",
+      "f": "193c5284d93d912e",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Правила": {
+      "n": 264,
+      "v": "7a1dbfa6f4fac0f2",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Рахунки": {
+      "n": 15,
+      "v": "4a5fca2d059fd8b4",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Залишки банку": {
+      "n": 14,
+      "v": "c1c866ddbb72e2f3",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Банк": {
+      "n": 159,
+      "v": "8c7ee6b1b49b0543",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Історія місяців": {
+      "n": 24,
+      "v": "80493e735d8c6978",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Історія категорій": {
+      "n": 7,
+      "v": "5a938462f4c3952e",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Перевірка": {
+      "n": 80,
+      "v": "3018f9c851d284c1",
+      "f": "9661644ac5f7c7c8",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Дані графіків": {
+      "n": 2389,
+      "v": "e4dcfe59cbd5db0c",
+      "f": "c5e173441680f0e6",
+      "notes": "a141207aab6280d5"
+     },
+     "🛡 Захист журналу": {
+      "n": 1085,
+      "v": "fe3f92697b3d2bbc",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     }
+    },
+    "order": "7fe7225bd7f82528",
+    "props": "694dc08a23023d28:cb43e9f7d74280ae"
+   }
+  },
+  {
+   "name": "6 запуск після імпорту",
+   "info": {},
+   "d": {
+    "sheets": {
+     "Журнал": {
+      "n": 75650,
+      "v": "19a3c4ef29e33d91",
+      "f": "6ee0064a1f12ef2a",
+      "notes": "356acee4b8e547f6"
+     },
+     "Регулярні": {
+      "n": 909,
+      "v": "c907a3310ad3dd61",
+      "f": "71577b2b0536e510",
+      "notes": "46ae4780e2db6521"
+     },
+     "Charts": {
+      "n": 389,
+      "v": "38b3ae26227b3fdd",
+      "f": "df7a28b5ca38db33",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "charts_mob": {
+      "n": 225,
+      "v": "017f7c27f6a48109",
+      "f": "0c1ecd31f8e50354",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "📏 План і факт": {
+      "n": 117,
+      "v": "1ee60d434f6091f3",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "🔔 Сповіщення": {
+      "n": 133,
+      "v": "a199666586124f12",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "9777dbf7b85b3a70"
+     },
+     "⚡ Швидке підключення": {
+      "n": 120,
+      "v": "d25f6062e8b6442f",
+      "f": "c42563af7ce2e5d1",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Місяці": {
+      "n": 4600,
+      "v": "d87db217564850bd",
+      "f": "eeb535e2cb90ef30",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Дні": {
+      "n": 1607,
+      "v": "f5da74c150d9ef68",
+      "f": "2ce791e9e447d751",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Довідник": {
+      "n": 774,
+      "v": "fb536a5cd7d10664",
+      "f": "e919ddf65d4e8372",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Налаштування": {
+      "n": 93,
+      "v": "81076e3e139437de",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "ФОП": {
+      "n": 328,
+      "v": "8fcfdf8f33837589",
+      "f": "ae7bf81e54df17c4",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Головне": {
+      "n": 256,
+      "v": "1dac73fe05c4c5ac",
+      "f": "193c5284d93d912e",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Правила": {
+      "n": 264,
+      "v": "7a1dbfa6f4fac0f2",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Рахунки": {
+      "n": 15,
+      "v": "4a5fca2d059fd8b4",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Залишки банку": {
+      "n": 14,
+      "v": "c1c866ddbb72e2f3",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Банк": {
+      "n": 159,
+      "v": "8c7ee6b1b49b0543",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Історія місяців": {
+      "n": 24,
+      "v": "80493e735d8c6978",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Історія категорій": {
+      "n": 7,
+      "v": "5a938462f4c3952e",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Перевірка": {
+      "n": 80,
+      "v": "3018f9c851d284c1",
+      "f": "9661644ac5f7c7c8",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Дані графіків": {
+      "n": 2389,
+      "v": "e4dcfe59cbd5db0c",
+      "f": "c5e173441680f0e6",
+      "notes": "a141207aab6280d5"
+     },
+     "🛡 Захист журналу": {
+      "n": 1085,
+      "v": "0ed698542e50c5bd",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     }
+    },
+    "order": "7fe7225bd7f82528",
+    "props": "9c0281f11333e0c4:cb43e9f7d74280ae"
+   }
+  },
+  {
+   "name": "7 імпорт без нових операцій",
+   "info": {
+    "drafts": 0,
+    "matched": 0
+   },
+   "d": {
+    "sheets": {
+     "Журнал": {
+      "n": 75650,
+      "v": "19a3c4ef29e33d91",
+      "f": "6ee0064a1f12ef2a",
+      "notes": "356acee4b8e547f6"
+     },
+     "Регулярні": {
+      "n": 909,
+      "v": "c907a3310ad3dd61",
+      "f": "71577b2b0536e510",
+      "notes": "46ae4780e2db6521"
+     },
+     "Charts": {
+      "n": 389,
+      "v": "38b3ae26227b3fdd",
+      "f": "df7a28b5ca38db33",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "charts_mob": {
+      "n": 225,
+      "v": "017f7c27f6a48109",
+      "f": "0c1ecd31f8e50354",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "📏 План і факт": {
+      "n": 117,
+      "v": "1ee60d434f6091f3",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "🔔 Сповіщення": {
+      "n": 133,
+      "v": "0ae558b5991a4313",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "9777dbf7b85b3a70"
+     },
+     "⚡ Швидке підключення": {
+      "n": 120,
+      "v": "d25f6062e8b6442f",
+      "f": "c42563af7ce2e5d1",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Місяці": {
+      "n": 4600,
+      "v": "d87db217564850bd",
+      "f": "eeb535e2cb90ef30",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Дні": {
+      "n": 1607,
+      "v": "f5da74c150d9ef68",
+      "f": "2ce791e9e447d751",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Довідник": {
+      "n": 774,
+      "v": "fb536a5cd7d10664",
+      "f": "e919ddf65d4e8372",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Налаштування": {
+      "n": 93,
+      "v": "81076e3e139437de",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "ФОП": {
+      "n": 328,
+      "v": "8fcfdf8f33837589",
+      "f": "ae7bf81e54df17c4",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Головне": {
+      "n": 256,
+      "v": "1dac73fe05c4c5ac",
+      "f": "193c5284d93d912e",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Правила": {
+      "n": 264,
+      "v": "7a1dbfa6f4fac0f2",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Рахунки": {
+      "n": 15,
+      "v": "4a5fca2d059fd8b4",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Залишки банку": {
+      "n": 14,
+      "v": "c1c866ddbb72e2f3",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Банк": {
+      "n": 159,
+      "v": "5d00c9bf26ec690c",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Історія місяців": {
+      "n": 24,
+      "v": "80493e735d8c6978",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Історія категорій": {
+      "n": 7,
+      "v": "5a938462f4c3952e",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Перевірка": {
+      "n": 80,
+      "v": "3018f9c851d284c1",
+      "f": "9661644ac5f7c7c8",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Дані графіків": {
+      "n": 2389,
+      "v": "e4dcfe59cbd5db0c",
+      "f": "c5e173441680f0e6",
+      "notes": "a141207aab6280d5"
+     },
+     "🛡 Захист журналу": {
+      "n": 1085,
+      "v": "0ed698542e50c5bd",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     }
+    },
+    "order": "7fe7225bd7f82528",
+    "props": "75c918db46212f44:cb43e9f7d74280ae"
+   }
+  },
+  {
+   "name": "8 ранковий Telegram",
+   "info": {
+    "ok": true,
+    "alerts": 1,
+    "issues": 2,
+    "text": "20b18f56447a79f8",
+    "len": 654,
+    "pics": 2,
+    "picsErr": "",
+    "png": [
+     [
+      "new",
+      "Залишок: факт і прогноз",
+      1000,
+      600,
+      "LINE",
+      "Дані графіків!BC1:BC93 Дані графіків!BD1:BD93 Дані графіків!BE1:BE93 Дані графіків!BF1:BF93"
+     ],
+     [
+      "new",
+      "Мої гроші: витрачено проти темпу",
+      1000,
+      600,
+      "LINE",
+      "Дані графіків!AX1:AX32 Дані графіків!AY1:AY32 Дані графіків!AZ1:AZ32 Дані графіків!BA1:BA32"
+     ]
+    ],
+    "sent": [
+     "sendPhoto caption=📈 Мої гроші: витрачено проти темпу&chat_id=42&disable_notification=true",
+     "sendMediaGroup media=[{\"type\":\"photo\",\"media\":\"attach://p0\",\"caption\":\"📈 Залишок: факт і прогноз · Мої гроші: витрачено проти темпу\"},{\"type\":\"photo\",\"media\":\"attach://p1\"}]&chat_id=42&disable_notification=true"
+    ]
+   },
+   "d": {
+    "sheets": {
+     "Журнал": {
+      "n": 75650,
+      "v": "19a3c4ef29e33d91",
+      "f": "6ee0064a1f12ef2a",
+      "notes": "356acee4b8e547f6"
+     },
+     "Регулярні": {
+      "n": 909,
+      "v": "c907a3310ad3dd61",
+      "f": "71577b2b0536e510",
+      "notes": "46ae4780e2db6521"
+     },
+     "Charts": {
+      "n": 389,
+      "v": "38b3ae26227b3fdd",
+      "f": "df7a28b5ca38db33",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "charts_mob": {
+      "n": 225,
+      "v": "017f7c27f6a48109",
+      "f": "0c1ecd31f8e50354",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "📏 План і факт": {
+      "n": 117,
+      "v": "1ee60d434f6091f3",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "🔔 Сповіщення": {
+      "n": 134,
+      "v": "8b59f2488f1a73c5",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "9777dbf7b85b3a70"
+     },
+     "⚡ Швидке підключення": {
+      "n": 120,
+      "v": "d25f6062e8b6442f",
+      "f": "c42563af7ce2e5d1",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Місяці": {
+      "n": 4600,
+      "v": "d87db217564850bd",
+      "f": "eeb535e2cb90ef30",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Дні": {
+      "n": 1607,
+      "v": "f5da74c150d9ef68",
+      "f": "2ce791e9e447d751",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Довідник": {
+      "n": 774,
+      "v": "fb536a5cd7d10664",
+      "f": "e919ddf65d4e8372",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Налаштування": {
+      "n": 93,
+      "v": "81076e3e139437de",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "ФОП": {
+      "n": 328,
+      "v": "8fcfdf8f33837589",
+      "f": "ae7bf81e54df17c4",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Головне": {
+      "n": 256,
+      "v": "1dac73fe05c4c5ac",
+      "f": "193c5284d93d912e",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Правила": {
+      "n": 264,
+      "v": "7a1dbfa6f4fac0f2",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Рахунки": {
+      "n": 15,
+      "v": "4a5fca2d059fd8b4",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Залишки банку": {
+      "n": 14,
+      "v": "c1c866ddbb72e2f3",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Банк": {
+      "n": 160,
+      "v": "4509f02f0f6a6b92",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Історія місяців": {
+      "n": 24,
+      "v": "80493e735d8c6978",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Історія категорій": {
+      "n": 7,
+      "v": "5a938462f4c3952e",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Перевірка": {
+      "n": 80,
+      "v": "3018f9c851d284c1",
+      "f": "9661644ac5f7c7c8",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Дані графіків": {
+      "n": 2389,
+      "v": "e4dcfe59cbd5db0c",
+      "f": "c5e173441680f0e6",
+      "notes": "a141207aab6280d5"
+     },
+     "🛡 Захист журналу": {
+      "n": 1085,
+      "v": "0ed698542e50c5bd",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     }
+    },
+    "order": "7fe7225bd7f82528",
+    "props": "829c011523de2a17:cb43e9f7d74280ae"
+   }
+  },
+  {
+   "name": "9 ваші правки й запуск",
+   "info": {
+    "plan": true,
+    "draft": true
+   },
+   "d": {
+    "sheets": {
+     "Журнал": {
+      "n": 75652,
+      "v": "5f072a21501abbce",
+      "f": "6ee0064a1f12ef2a",
+      "notes": "356acee4b8e547f6"
+     },
+     "Регулярні": {
+      "n": 909,
+      "v": "c907a3310ad3dd61",
+      "f": "71577b2b0536e510",
+      "notes": "46ae4780e2db6521"
+     },
+     "Charts": {
+      "n": 389,
+      "v": "38b3ae26227b3fdd",
+      "f": "df7a28b5ca38db33",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "charts_mob": {
+      "n": 225,
+      "v": "017f7c27f6a48109",
+      "f": "0c1ecd31f8e50354",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "📏 План і факт": {
+      "n": 117,
+      "v": "1ee60d434f6091f3",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "🔔 Сповіщення": {
+      "n": 134,
+      "v": "8b59f2488f1a73c5",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "9777dbf7b85b3a70"
+     },
+     "⚡ Швидке підключення": {
+      "n": 120,
+      "v": "d25f6062e8b6442f",
+      "f": "c42563af7ce2e5d1",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Місяці": {
+      "n": 4600,
+      "v": "d87db217564850bd",
+      "f": "eeb535e2cb90ef30",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Дні": {
+      "n": 1607,
+      "v": "f5da74c150d9ef68",
+      "f": "2ce791e9e447d751",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Довідник": {
+      "n": 774,
+      "v": "fb536a5cd7d10664",
+      "f": "e919ddf65d4e8372",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Налаштування": {
+      "n": 93,
+      "v": "81076e3e139437de",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "ФОП": {
+      "n": 328,
+      "v": "8fcfdf8f33837589",
+      "f": "ae7bf81e54df17c4",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Головне": {
+      "n": 256,
+      "v": "1dac73fe05c4c5ac",
+      "f": "193c5284d93d912e",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Правила": {
+      "n": 264,
+      "v": "7a1dbfa6f4fac0f2",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Рахунки": {
+      "n": 15,
+      "v": "4a5fca2d059fd8b4",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Залишки банку": {
+      "n": 14,
+      "v": "c1c866ddbb72e2f3",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Банк": {
+      "n": 160,
+      "v": "4509f02f0f6a6b92",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Історія місяців": {
+      "n": 24,
+      "v": "80493e735d8c6978",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Історія категорій": {
+      "n": 7,
+      "v": "5a938462f4c3952e",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Перевірка": {
+      "n": 80,
+      "v": "3018f9c851d284c1",
+      "f": "9661644ac5f7c7c8",
+      "notes": "da39a3ee5e6b4b0d"
+     },
+     "Дані графіків": {
+      "n": 2389,
+      "v": "e4dcfe59cbd5db0c",
+      "f": "c5e173441680f0e6",
+      "notes": "a141207aab6280d5"
+     },
+     "🛡 Захист журналу": {
+      "n": 1085,
+      "v": "772cb14eb609d619",
+      "f": "da39a3ee5e6b4b0d",
+      "notes": "da39a3ee5e6b4b0d"
+     }
+    },
+    "order": "7fe7225bd7f82528",
+    "props": "829c011523de2a17:cb43e9f7d74280ae"
+   }
+  }
+ ]
+}

@@ -122,7 +122,7 @@ t('upgrade of a version-4 table: backup first, new sheets and columns, your jour
   // імітуємо таблицю версії 4: без нових аркушів, журнал без AF…AH, налаштування без «Сім'ї», довідник без «Чий бюджет»
   ['⚡ Швидке підключення', 'Рахунки', 'ФОП'].forEach(n => env.ss.deleteSheet(env.ss.getSheetByName(n)));
   const j = env.ss.getSheetByName('Журнал');
-  j.maxC = 31; for (const k of Array.from(j.cells.keys())) if (+k.split(',')[1] > 31) j.cells.delete(k);
+  j.maxC = 31; for (const k of Array.from(j.cells.keys())) if (j.colOf(k) > 31) j.cells.delete(k);
   const set = env.ss.getSheetByName('Налаштування'); set.getRange('A12:B20').clearContent();
   env.ss.getSheetByName('Довідник').getRange('G4').clearContent();
   env.docProps.setProperty('schema_v', '4');

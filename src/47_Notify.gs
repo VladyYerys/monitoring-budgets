@@ -4,19 +4,21 @@
  * Рядок на сповіщення: що, коли приходить, що в ньому і навіщо, «Надсилати» (так / ні), «Умова» (зі списку цього рядка),
  * «Останнє» (пише скрипт: надіслано чи пропущено й чому). Рядки «↳»: частини ранкового підсумку (вимкнули: цього блоку в підсумку немає).
  * Службова колонка G: id рядка (порядок і назви можуть мінятися між версіями, ваші «так» / «ні» й умови лишаються за id).
+ * Колонка H «Графік» (версія 0.5.22, крок 50): «так» / «ні» там, де сповіщенню відповідає графік (pics: ключі dashSpecs_ за порядком,
+ * береться до TGP_MAX наявних). Картинка йде окремим тихим повідомленням після тексту: tgPics_ у 31_Telegram.gs.
  * Аркуша чи рядка немає: як раніше (надсилати завжди), крім імпорту: типово лише якщо є нові операції.
  * Ручні дії з меню («📨 Telegram зараз», підключення бота) надсилаються завжди; частини підсумку й тоді слухаються цього аркуша.
  */
 
-const NT_HEAD = 4, NT_FIRST = 5, NT_W = 7;
+const NT_HEAD = 4, NT_FIRST = 5, NT_W = 8, NT_ID_COL = 7, NT_PIC_COL = 8;
 const NT_ALWAYS = 'завжди', NT_ALERTS = 'лише якщо є тривоги', NT_YDAY = 'лише якщо вчора були операції', NT_NEW = 'лише якщо є нові операції',
   NT_FINAL = 'лише коли й повтори не вдались', NT_WEEK_OPS = 'лише якщо за тиждень були операції', NT_ERR = 'лише якщо помилка', NT_ISSUES = 'лише якщо є зауваження';
-const NT_COLS = ['Сповіщення', 'Коли приходить', 'Що в ньому і навіщо', 'Надсилати', 'Умова', 'Останнє (пише скрипт)', 'id'];
-/** Усі сповіщення Telegram. conds: умови (перша: типова); без conds: лише «так» / «ні». part: блок ранкового підсумку. */
+const NT_COLS = ['Сповіщення', 'Коли приходить', 'Що в ньому і навіщо', 'Надсилати', 'Умова', 'Останнє (пише скрипт)', 'id', 'Графік'];
+/** Усі сповіщення Telegram. conds: умови (перша: типова); без conds: лише «так» / «ні». part: блок ранкового підсумку. pics: графіки картинкою (колонка «Графік»). */
 const NT = [
   { id: 'morning', name: '🌅 Ранковий підсумок', when: 'щодня о ' + pad2_(TG_HOUR) + ':00 (не вдалось надіслати: ще раз за 20 хв)',
     what: 'учора витрачено, «мої» й скільки можна на день до зарплати, на картці на кінець місяця, «мої» на кінець періоду, чернетки; нижче тривоги й самоперевірка. ' +
-      'Щоб зранку знати, скільки можна витрачати й що потребує уваги', conds: [NT_ALWAYS, NT_ALERTS, NT_YDAY] },
+      'Щоб зранку знати, скільки можна витрачати й що потребує уваги', conds: [NT_ALWAYS, NT_ALERTS, NT_YDAY], pics: ['fc', 'pace'] },
   { id: 'm.family', part: true, name: '↳ 👥 Сім\'я вчора', when: 'у ранковому, режим «сім\'я»', what: 'хто скільки витратив учора' },
   { id: 'm.mine', part: true, name: '↳ ▲ «Мої» в мінусі', when: 'у ранковому, тривога', what: '«мої» цього періоду (від зарплати) уже в мінусі, витрати з ліміту без причини' },
   { id: 'm.limitIn', part: true, name: '↳ ▲ Коли увійдете в ліміт', when: 'у ранковому, тривога (за планами на 31 день уперед)',
@@ -37,11 +39,13 @@ const NT = [
   { id: 'm.version', part: true, name: '↳ 🆕 Нова версія шаблону', when: 'у ранковому, раз на версію', what: 'вийшла нова версія: «🩺 Стан таблиці» підкаже, як оновитись' },
   { id: 'import', name: '🏦 Після імпорту з банку', when: 'після імпорту за розкладом (' + IMPORT_SLOTS + ')',
     what: 'нові операції з категоріями, сьогодні списано, «мої» й картка, бюджети цих категорій, чернетки. Щоб бачити витрати одразу, а не наступного ранку',
-    conds: [NT_NEW, NT_ALWAYS] },
+    conds: [NT_NEW, NT_ALWAYS], pics: ['pace'] },
   { id: 'importFail', name: '⚠️ Імпорт не вдався', when: 'коли імпорт за розкладом упав', what: 'причина і коли повторить сам (до трьох разів)', conds: [NT_ALWAYS, NT_FINAL] },
-  { id: 'period', name: '🗓 Імпорт за період', when: 'коли довантаження з Mono за кілька місяців закінчилось', what: 'скільки операцій прийшло і за які місяці' },
-  { id: 'week', name: '📊 Тиждень', when: 'у понеділок після ранкового', what: 'витрати тижня проти попереднього, категорії, непомітні, з ліміту', conds: [NT_ALWAYS, NT_WEEK_OPS] },
-  { id: 'month', name: '📅 Місяць', when: '1-го числа після ранкового', what: 'підсумок минулого місяця (місяць записується в «Історію місяців» і без повідомлення)' },
+  { id: 'period', name: '🗓 Імпорт за період', when: 'коли довантаження з Mono за кілька місяців закінчилось', what: 'скільки операцій прийшло і за які місяці', pics: ['b60'] },
+  { id: 'week', name: '📊 Тиждень', when: 'у понеділок після ранкового', what: 'витрати тижня проти попереднього, категорії, непомітні, з ліміту', conds: [NT_ALWAYS, NT_WEEK_OPS],
+    pics: ['groups', 'b60', 'holes6'] },
+  { id: 'month', name: '📅 Місяць', when: '1-го числа після ранкового', what: 'підсумок минулого місяця (місяць записується в «Історію місяців» і без повідомлення)',
+    pics: ['b60', 'ml', 'holes6'] },
   { id: 'planfact', name: '📏 План і факт', when: '1-го числа після «📅 Місяць» (якщо минулого місяця були виконані регулярні плани)',
     what: 'де регулярні платежі й надходження минулого місяця розійшлися з планом: скільки й на скільки %, раніше чи пізніше, прострочені, яку суму чи день ' +
       'поставити на «Регулярних». Щоб плани ставали точнішими' },
@@ -49,15 +53,16 @@ const NT = [
 ];
 
 let NT_CACHE_ = null;
-/** { id: { on, cond, row } } з аркуша (кеш на один запуск). Аркуша немає: {}. */
+/** { id: { on, cond, row, pic } } з аркуша (кеш на один запуск). Аркуша немає: {}. Аркуш ще без колонки «Графік» (до кроку 50): pic = true. */
 function ntConf_(ss) {
   if (NT_CACHE_) return NT_CACHE_;
-  const out = {}, sh = (ss || SpreadsheetApp.getActive()).getSheetByName(NOTIFY_SHEET);
-  if (sh && sh.getMaxColumns() >= NT_W) {
+  const out = {}, sh = (ss || SpreadsheetApp.getActive()).getSheetByName(NOTIFY_SHEET), w = sh ? Math.min(sh.getMaxColumns(), NT_W) : 0;
+  if (w >= NT_ID_COL) {
     const n = Math.max(0, Math.min(sh.getMaxRows(), NT_FIRST + NT.length + 10) - NT_FIRST + 1);
-    if (n) sh.getRange(NT_FIRST, 1, n, NT_W).getValues().forEach((r, i) => {
-      const id = String(r[6] || '').trim();
-      if (id) out[id] = { on: String(r[3]).trim() !== MOD_NO, cond: String(r[4] || '').trim(), row: NT_FIRST + i };
+    if (n) sh.getRange(NT_FIRST, 1, n, w).getValues().forEach((r, i) => {
+      const id = String(r[NT_ID_COL - 1] || '').trim();
+      if (id) out[id] = { on: String(r[3]).trim() !== MOD_NO, cond: String(r[4] || '').trim(), row: NT_FIRST + i,
+        pic: w < NT_PIC_COL || String(r[NT_PIC_COL - 1]).trim() !== MOD_NO };
     });
   }
   NT_CACHE_ = out;
@@ -66,6 +71,8 @@ function ntConf_(ss) {
 function ntDef_(id) { return NT.find(x => x.id === id) || null; }
 /** Надсилати це сповіщення (чи показувати блок ранкового)? Немає рядка: так. */
 function ntOn_(id, ss) { const c = ntConf_(ss)[id]; return c ? c.on : true; }
+/** Додавати до цього сповіщення графік картинкою? Сповіщенню графік не відповідає: ні. Немає рядка чи колонки «Графік»: так. */
+function ntPicOn_(id, ss) { const d = ntDef_(id); if (!d || !d.pics) return false; const c = ntConf_(ss)[id]; return c ? c.pic : true; }
 /** Умова рядка (не зі списку чи порожньо: типова, перша зі списку). */
 function ntCond_(id, ss) {
   const d = ntDef_(id), c = ntConf_(ss)[id], list = d && d.conds ? d.conds : [];
@@ -105,18 +112,19 @@ function buildNotify_(ss) {
   const sh = ensureSize_(sheetOf_(ss, NOTIFY_SHEET), NT_FIRST + NT.length + 3, NT_W);
   const keep = {};
   if (sh.getLastRow() >= NT_FIRST) sh.getRange(NT_FIRST, 1, Math.min(sh.getMaxRows() - NT_FIRST + 1, NT.length + 10), NT_W).getValues().forEach(r => {
-    const id = String(r[6] || '').trim();
-    if (id) keep[id] = [r[3], r[4], r[5]];
+    const id = String(r[NT_ID_COL - 1] || '').trim();
+    if (id) keep[id] = [r[3], r[4], r[5], r[NT_PIC_COL - 1]];
   });
   sh.getRange(1, 1).setValue('🔔 Сповіщення в Telegram').setFontWeight('bold').setFontSize(14);
   sh.getRange(2, 1).setValue('Кожне сповіщення рядком: коли приходить і навіщо. «ні» в «Надсилати»: не надсилати. «Умова»: коли саме (список у клітинці). ' +
-    'Рядки «↳»: частини ранкового підсумку. Діє одразу, з наступного сповіщення.').setFontColor('#5f6368').setWrap(false);
+    'Рядки «↳»: частини ранкового підсумку. «Графік»: картинка графіка після тексту. Діє одразу, з наступного сповіщення.').setFontColor('#5f6368').setWrap(false);
   sh.getRange(NT_HEAD, 1, 1, NT_W).setValues([NT_COLS]).setFontWeight('bold').setWrap(true).setBackground(HDR_HEAD_BG).setFontColor(HDR_HEAD_FG)
     .setHorizontalAlignment('center').setVerticalAlignment('middle');
   const n = NT.length, rows = NT.map(x => {
     const k = keep[x.id], conds = x.conds || [];
     const on = k && (k[0] === MOD_YES || k[0] === MOD_NO) ? k[0] : MOD_YES, cond = k && conds.indexOf(String(k[1])) >= 0 ? k[1] : conds[0] || '';
-    return [x.name, x.when, x.what, on, cond, k ? k[2] : '', x.id];
+    const pic = !x.pics ? '' : k && (k[3] === MOD_YES || k[3] === MOD_NO) ? k[3] : MOD_YES;
+    return [x.name, x.when, x.what, on, cond, k ? k[2] : '', x.id, pic];
   });
   const old = sh.getLastRow() >= NT_FIRST + n ? sh.getLastRow() - NT_FIRST - n + 1 : 0;
   if (old > 0) sh.getRange(NT_FIRST + n, 1, old, NT_W).clearContent().clearDataValidations();
@@ -126,6 +134,7 @@ function buildNotify_(ss) {
   const V = () => SpreadsheetApp.newDataValidation();
   sh.getRange(NT_FIRST, 4, n, 1).setDataValidation(V().requireValueInList([MOD_YES, MOD_NO]).setAllowInvalid(false).build());
   NT.forEach((x, i) => { if (x.conds) sh.getRange(NT_FIRST + i, 5).setDataValidation(V().requireValueInList(x.conds).setAllowInvalid(false).build()); });
+  NT.forEach((x, i) => { if (x.pics) sh.getRange(NT_FIRST + i, NT_PIC_COL).setDataValidation(V().requireValueInList([MOD_YES, MOD_NO]).setAllowInvalid(false).build()); });
   body.setVerticalAlignment('top').setFontSize(10).setFontColor('#202124').setFontWeight('normal').setBackground(null);
   sh.getRange(NT_FIRST, 3, n, 1).setWrap(true);
   sh.getRange(NT_FIRST, 2, n, 1).setWrap(true).setFontColor('#5f6368');
@@ -133,18 +142,31 @@ function buildNotify_(ss) {
   NT.forEach((x, i) => {
     const r = NT_FIRST + i;
     if (x.part) sh.getRange(r, 1).setFontColor('#3c4043');
-    else sh.getRange(r, 1, 1, NT_W - 1).setFontWeight('bold').setBackground('#f3e8fd');
+    else sh.getRange(r, 1, 1, NT_ID_COL - 1).setFontWeight('bold').setBackground('#f3e8fd');
     if (!x.conds) sh.getRange(r, 5).setValue('').setBackground('#f8f9fa');
     else sh.getRange(r, 5).setBackground('#fff2cc');
     sh.getRange(r, 4).setBackground('#fff2cc');
+    if (x.pics) sh.getRange(r, NT_PIC_COL).setFontWeight('bold').setBackground('#fff2cc');            // «Графік»: лише де сповіщенню відповідає графік
+    else if (!x.part) sh.getRange(r, NT_PIC_COL).setBackground('#f8f9fa');
   });
   sh.setFrozenRows(NT_HEAD);
-  [[1, 230], [2, 230], [3, 430], [4, 90], [5, 230], [6, 220]].forEach(x => { try { sh.setColumnWidth(x[0], x[1]); } catch (e) { /* ширина не критична */ } });
-  try { sh.hideColumns(NT_W, 1); } catch (e) { /* службова колонка */ }
+  [[1, 230], [2, 230], [3, 430], [4, 90], [5, 230], [6, 220], [NT_PIC_COL, 90]].forEach(x => { try { sh.setColumnWidth(x[0], x[1]); } catch (e) { /* ширина не критична */ } });
+  try { sh.hideColumns(NT_ID_COL, 1); } catch (e) { /* службова колонка */ }
+  try { sh.showColumns(NT_PIC_COL, 1); } catch (e) { /* нова колонка поруч зі схованою */ }
   sh.getRange(NT_HEAD, 5).setNote('Наприклад, «' + NT_NEW + '» для імпорту: якщо з банку нічого не прийшло, повідомлення не буде.');
+  try { sh.getRange(NT_HEAD, NT_PIC_COL).setNote(ntPicNote_()); } catch (e) { /* підказка не критична */ }
   NT_CACHE_ = null;
   ntStatus_(ss);
   return sh;
+}
+
+/** Підказка до колонки «Графік»: які графіки до якого сповіщення. */
+function ntPicNote_() {
+  const of = x => x.pics.map(tgpName_).join(', ');
+  return ['Картинка графіка окремим тихим повідомленням одразу після тексту. Дані ті самі, що на «' + DASH_SHEET + '». «' + MOD_NO + '»: без картинки.', '']
+    .concat(NT.filter(x => x.pics).map(x => x.name + ': ' + of(x)))
+    .concat(['', 'Де графіків у списку більше: беруться перші ' + TGP_MAX + ', які є у вашій таблиці (без модуля ліміту, груп чи «чорних дір» частини немає).',
+      'Подивитись усі одразу: меню «📨 Telegram зараз → 🖼 Графіки (перевірка)».']).join('\n');
 }
 
 /** Рядок 3: чи підключено Telegram (без нього сповіщень немає взагалі). */

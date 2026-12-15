@@ -14,7 +14,7 @@ const INPUT_ROWS = 3;
 
 function onEdit(e) {
   if (!e || !e.range) return;
-  if (!quietOk_()) return;
+  if (!quietOk_(true)) return;
   const sh = e.range.getSheet();
   if (sh.getName() === REG_SHEET) {                                  // «Регулярні»: плани оновить mbsTick (regIfDue_)
     const c0 = e.range.getColumn();
@@ -32,7 +32,7 @@ function onEdit(e) {
   if (sh.getName() !== JOURNAL) return;
   try { protectEdit_(e); } catch (x) { /* захист не критичний: копія таблиці щоночі */ }    // стерли записане: повертаємо (14_Protect.gs)
   const r0 = e.range.getRow(), r1 = e.range.getLastRow(), c0 = e.range.getColumn(), c1 = e.range.getLastColumn();
-  if (r1 < J_FIRST || c0 > J_INPUT_N) return;
+  if (r1 < J_FIRST || c0 > J_INPUT_N) { if (r1 >= J_FIRST) journalTouch_(); return; }   // правка праворуч від A…H (банк, формули): копія для захисту звірить
   PropertiesService.getDocumentProperties().setProperty('lastEdit', String(Date.now()));
   const top = Math.max(r0, J_FIRST), n = Math.min(r1, J_LAST) - top + 1;
   if (n < 1 || n > 50 || c1 < 2) return;
@@ -70,9 +70,9 @@ function ensureTickTriggers_(ss) {
 
 /** Правка в журналі (A…H): упорядкувати за хвилину. Правка блоку «🧩 Модулі» («Налаштування»): застосувати одразу. «так» у ліміті Mono на «Регулярних» (AC): підтвердити. */
 function mbsEdit(e) {
-  if (!e || !e.range || !quietOk_()) return;
-  if (isModulesEdit_(e.range)) { try { modulesIfChanged_(e.range.getSheet().getParent()); } catch (x) { /* застосує mbsTick */ } return; }
-  if (isRegLimitEdit_(e.range)) { try { regLimitConfirm_(e.range.getSheet().getParent()); } catch (x) { /* «так» лишилось: спробуйте ще раз */ } return; }
+  if (!e || !e.range || !quietOk_(true)) return;
+  if (isModulesEdit_(e.range)) { journalTouch_(); try { modulesIfChanged_(e.range.getSheet().getParent()); } catch (x) { /* застосує mbsTick */ } return; }
+  if (isRegLimitEdit_(e.range)) { journalTouch_(); try { regLimitConfirm_(e.range.getSheet().getParent()); } catch (x) { /* «так» лишилось: спробуйте ще раз */ } return; }
   const name = e.range.getSheet().getName();
   if (name === REG_SHEET && e.range.getLastRow() >= REG_FIRST) { soonPlan_(SORT_SOON_MS); return; }
   if (name !== JOURNAL || e.range.getLastRow() < J_FIRST || e.range.getColumn() > J_INPUT_N) return;
@@ -88,7 +88,7 @@ function soonPlan_(ms) {
 
 function mbsSoon() {
   removeTriggers_(TRG.soon);
-  if (!quietOk_()) return;
+  if (!quietOk_(true)) return;
   const dp = PropertiesService.getDocumentProperties();
   dp.deleteProperty('sort_soon');
   const quiet = Date.now() - Number(dp.getProperty('lastEdit') || 0);
@@ -102,11 +102,18 @@ function mbsSoon() {
  * нової версії шаблону (раз на день). Нічого не змінилось: лише кілька властивостей, без читання журналу.
  */
 function mbsTick() {
-  if (!quietOk_()) return;
+  if (!quietOk_(true)) return;
+  perfRun_('tick', mbsTickDo_);                                           // версія 0.5.22: секундомір запуску («🩺 Стан таблиці», «⏱ Швидкість»)
+}
+
+function mbsTickDo_() {
   beat_('sort', true);
   const ss = SpreadsheetApp.getActive();
-  try { if (schemaTick_(ss)) return; } catch (e) { /* звіт: «🩺 Стан таблиці» */ }
-  try { modulesIfChanged_(ss); } catch (e) { /* наступного разу */ }
+  let worked = false;                                                     // цей запуск щось робив (не лише перевірив, що змін немає)
+  const did = () => { worked = true; perfWork_(); };
+  try { if (schemaTick_(ss)) { did(); perfLap_('schema'); return; } } catch (e) { /* звіт: «🩺 Стан таблиці» */ }   // кроки таблиці ставлять позначку самі (schemaRun_)
+  try { if (modulesIfChanged_(ss) !== null) did(); } catch (e) { did(); }
+  perfLap_('mods');
   const dp = PropertiesService.getDocumentProperties();
   const last = Number(dp.getProperty('lastEdit') || 0);
   if (Date.now() - last < IDLE_MS) return;
@@ -114,18 +121,23 @@ function mbsTick() {
   if (last > Number(dp.getProperty('sort_seen') || 0) || dp.getProperty('sort_day') !== today) {
     const r = sortJournal_(ss);
     if (r !== null) dp.setProperties({ sort_seen: String(last), sort_day: today });
+    did();
   }
-  try { monthCloseIfDue_(ss); } catch (e) { /* наступного разу */ }
-  try { fopIfDue_(ss); } catch (e) { /* плани ФОП: наступного разу */ }
-  try { regIfDue_(ss); } catch (e) { /* регулярні плани: наступного разу */ }
-  try { calIfDue_(ss); } catch (e) { /* помилка в cal_err */ }
-  try { startIfDue_(ss); } catch (e) { /* чекліст: наступного разу */ }
-  try { advisorIfDue_(ss); } catch (e) { /* знімок: помилка в adv_err */ }
-  try { verIfDue_(ss); } catch (e) { /* перевірка версії: завтра */ }
-  try { headerIfDue_(ss); } catch (e) { /* шапка: завтра */ }
-  try { chartsIfDue_(ss); } catch (e) { /* групи графіків: завтра */ }
-  try { shadowIfStale_(ss); } catch (e) { /* копія для захисту: наступного разу */ }
-  try { journalFixIfDue_(ss); } catch (e) { /* формули журналу: завтра */ }
+  perfLap_('sort');
+  // етап не на часі: повертає null; інакше щось робив (чи впав на півдорозі): копію для захисту тоді звіряємо обов'язково
+  const step = (name, fn) => { try { if (fn(ss) !== null) did(); } catch (e) { did(); } perfLap_(name); };
+  step('month', monthCloseIfDue_);                                        // закриття місяця в «Історії місяців»
+  step('fop', fopIfDue_);                                                 // плани ФОП
+  step('reg', regIfDue_);                                                 // регулярні плани
+  step('cal', calIfDue_);                                                 // помилка в cal_err
+  step('start', startIfDue_);                                             // чекліст
+  step('adv', advisorIfDue_);                                             // знімок: помилка в adv_err
+  step('ver', verIfDue_);                                                 // перевірка версії
+  step('header', headerIfDue_);                                           // шапка
+  step('charts', chartsIfDue_);                                           // групи графіків
+  const w = worked;
+  step('shadow', s => shadowIfStale_(s, w));                              // копія для захисту: лише якщо журнал могли змінити (фаза 2)
+  step('jfix', journalFixIfDue_);                                         // формули журналу
 }
 
 function sortNow() {

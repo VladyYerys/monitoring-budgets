@@ -289,8 +289,9 @@ function journalColors_(sh) {
  * bank: [номер, опис, сума зі знаком, MCC, час, залишок після]; ord: черговість запису.
  */
 function readJournal_(ss) {
-  const sh = ss.getSheetByName(JOURNAL), tz = ss.getSpreadsheetTimeZone(), kinds = accKinds_(ss);
+  const sh = ss.getSheetByName(JOURNAL), tz = ss.getSpreadsheetTimeZone(), kinds = accKinds_(ss), t0 = PERF_ ? Date.now() : 0;
   const v = sh.getRange(J_FIRST, 1, J_LAST - J_FIRST + 1, Math.min(J_READ_N, sh.getMaxColumns())).getValues();   // таблиця до кроку 34: без AJ, AK
+  if (PERF_) PERF_.rj.push(Date.now() - t0);                             // версія 0.5.22: секундомір, скільки тривало саме читання
   const empty = x => x === '' || x === null || x === undefined;
   return v.map((r, i) => ({
     row: J_FIRST + i, key: dateKey_(r[0], tz), a: r[0], b: r[1], c: String(r[2] === null ? '' : r[2]), d: String(r[3] || ''), e: String(r[4] || ''),

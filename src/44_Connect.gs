@@ -32,6 +32,7 @@ function cnMod_(ss, id, on) {
 function cnSs_() {
   const ss = SpreadsheetApp.getActive();
   guard_(ss);
+  journalTouch_();                                                       // дії панелі (приклади, модулі) можуть писати в журнал
   return ss;
 }
 

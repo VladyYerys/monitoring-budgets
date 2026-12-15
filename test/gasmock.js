@@ -1,5 +1,12 @@
 // Minimal Google Apps Script mock (Sheets grid, Drive, triggers, props, UrlFetch) for logic tests.
-const vm = require('vm'), fs = require('fs');
+const vm = require('vm'), fs = require('fs'), v8 = require('v8'), os = require('os'), path = require('path'), crypto = require('crypto');
+// Ключ клітинки: рядок × KEY + колонка (число: пошук у Map швидший, ніж за рядком «рядок,колонка»). Порожня клітинка одна на всіх.
+const KEY = 16384, EMPTY = Object.freeze({ v: '', f: '' });
+// Знімки зібраного шаблону (фаза 1 оптимізації): setupTemplate() на порожній таблиці збирає шаблон раз, далі кожен тест отримує копію.
+// Ключ знімка: параметри, від яких залежить шаблон, і сьогоднішня дата. Вимкнути: MBS_NO_SNAPSHOT=1 або makeEnv({ noSnapshot: true }).
+const SNAPS = new Map(), SNAP_OPTS = ['tz', 'scriptTz', 'sep', 'sheetsLike', 'promptText', 'mono', 'alertAnswer', 'noSnapshot', 'chartPng'];
+const deep = x => v8.deserialize(v8.serialize(x));
+const FMT = {};                                                        // форматери дат за часовим поясом: створювати щоразу дорого
 
 function colNum(s) { let n = 0; for (const ch of s) n = n * 26 + ch.charCodeAt(0) - 64; return n; }
 function colStr(n) { let s = ''; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; }
@@ -12,7 +19,7 @@ function parseA1(a1) {
 
 function makeEnv(opts = {}) {
   const tz = opts.tz || 'Europe/Kiev';
-  const calls = { sleep: 0, fetch: [], dialogs: [], alerts: [], prompts: [], logs: [], textFinder: [], toasts: [] };
+  const calls = { sleep: 0, fetch: [], dialogs: [], alerts: [], prompts: [], logs: [], textFinder: [], toasts: [], png: [] };
   // ---------- Sheets ----------
   let protId = 0;
   function Protection(sheet, type) { this.id = ++protId; this.sheet = sheet; this.type = type; this.desc = ''; this.warn = false; this.unprot = []; }
@@ -57,9 +64,10 @@ function makeEnv(opts = {}) {
     this.maxR = 1000; this.maxC = 26;                          // нова вкладка в Таблицях: 1000 рядків × 26 колонок (A…Z)
   }
   const S = Sheet.prototype;
-  S.key = (r, c) => r + ',' + c;
-  S.cell = function (r, c) { return this.cells.get(this.key(r, c)) || { v: '', f: '' }; };
-  S.put = function (r, c, v, f) { this.cells.set(this.key(r, c), { v: v, f: f || '' }); };
+  S.key = (r, c) => r * KEY + c;
+  S.rowOf = k => Math.floor(k / KEY); S.colOf = k => k % KEY;
+  S.cell = function (r, c) { return this.cells.get(r * KEY + c) || EMPTY; };            // клітинки не змінюються на місці: put ставить нову
+  S.put = function (r, c, v, f) { this.cells.set(r * KEY + c, { v: v, f: f || '' }); };
   S.getName = function () { return this.name; };
   S.getParent = function () { return this.ss; };
   S.getRange = function (a, b, nr, nc) {
@@ -71,7 +79,7 @@ function makeEnv(opts = {}) {
   };
   S.insertRowsAfter = function (r, n) { this.maxR += n; return this; };
   S.getMaxRows = function () { return this.maxR; };
-  S.getLastRow = function () { let m = 0; for (const [k, x] of this.cells) if (x.v !== '' && x.v !== null || x.f) m = Math.max(m, +k.split(',')[0]); return m; };
+  S.getLastRow = function () { let m = 0; for (const [k, x] of this.cells) if (x.v !== '' && x.v !== null || x.f) { const r = Math.floor(k / KEY); if (r > m) m = r; } return m; };
   S.getProtections = function (t) { return this.prots.filter(p => p.type === t); };
   S.protect = function () { const p = new Protection(this, 'SHEET'); this.prots.push(p); return p; };
   S.getConditionalFormatRules = function () { return this.cf.slice(); };
@@ -84,10 +92,10 @@ function makeEnv(opts = {}) {
   S.setHiddenGridlines = function (v) { this.noGrid = !!v; return this; };
   // як у Таблицях: рядки r…r+n−1 зникають, нижчі піднімаються
   S.deleteRows = function (r, n) {
-    const shift = m => { const o = new Map(); for (const [k, x] of m) { const [rr, c] = k.split(',').map(Number); if (rr < r) o.set(k, x); else if (rr >= r + n) o.set(this.key(rr - n, c), x); } return o; };
+    const shift = m => { const o = new Map(); for (const [k, x] of m) { const rr = Math.floor(k / KEY), c = k % KEY; if (rr < r) o.set(k, x); else if (rr >= r + n) o.set(this.key(rr - n, c), x); } return o; };
     this.cells = shift(this.cells); this.dv = shift(this.dv); this.maxR -= n;
   };
-  S.deleteColumns = function (c, n) { for (const k of Array.from(this.cells.keys())) if (+k.split(',')[1] >= c) this.cells.delete(k); this.maxC -= n; };
+  S.deleteColumns = function (c, n) { for (const k of Array.from(this.cells.keys())) if (k % KEY >= c) this.cells.delete(k); this.maxC -= n; };
   S.hideSheet = function () { this.hiddenSheet = true; return this; };
   S.showSheet = function () { this.hiddenSheet = false; return this; };
   S.isSheetHidden = function () { return !!this.hiddenSheet; };
@@ -108,7 +116,7 @@ function makeEnv(opts = {}) {
   S.setTabColor = function (c) { this.tab = c; return this; };
   S.getMaxColumns = function () { return this.maxC; };
   S.clear = function () { this.cells = new Map(); this.dv = new Map(); return this; };
-  S.getLastColumn = function () { let m = 0; for (const [k, x] of this.cells) if (x.v !== '' && x.v !== null || x.f) m = Math.max(m, +k.split(',')[1]); return m; };
+  S.getLastColumn = function () { let m = 0; for (const [k, x] of this.cells) if (x.v !== '' && x.v !== null || x.f) { const c = k % KEY; if (c > m) m = c; } return m; };
   S.getActiveRange = function () { return this.getRange(this.activeRow || 1, 1); };
   S.createTextFinder = function (t) { return new TF([this], t); };
   S.insertColumnsAfter = function (c, n) { calls.sheetOps = calls.sheetOps || []; calls.sheetOps.push([this.name, 'insertColumnsAfter', c, n]); this.maxC += n; };
@@ -117,29 +125,45 @@ function makeEnv(opts = {}) {
   S.getDataRange = function () { return this.getRange(1, 1, Math.max(this.getLastRow(), 1), Math.max(this.getLastColumn(), 1)); };
   S.insertRowsBefore = function (r0, n) {
     calls.sheetOps = calls.sheetOps || []; calls.sheetOps.push([this.name, 'insertRowsBefore', r0, n]); this.maxR += n;
-    const shift = m => { const o = new Map(); for (const [k, x] of m) { const [r, c] = k.split(',').map(Number); o.set(this.key(r >= r0 ? r + n : r, c), x); } return o; };
+    const shift = m => { const o = new Map(); for (const [k, x] of m) { const r = Math.floor(k / KEY), c = k % KEY; o.set(this.key(r >= r0 ? r + n : r, c), x); } return o; };
     this.cells = shift(this.cells); this.dv = shift(this.dv);
     (this.charts || []).forEach(ch => { if (ch.row >= r0) ch.row += n; });
   };
   S.getSheetId = function () { return this.gid || (this.gid = 1000 + this.ss.getSheets().indexOf(this)); };
-  S.getCharts = function () {
-    return (this.charts || []).map(ch => ({ _o: ch, getContainerInfo: () => ({ getAnchorRow: () => ch.row, getAnchorColumn: () => ch.col || 1, getOffsetY: () => 0 }),
-      getOptions: () => ({ get: k => (k === 'height' ? ch.h : (ch.opts || {})[k] === undefined ? null : ch.opts[k]) }) }));
+  // Картинка графіка (getAs / getBlob). kind: 'new' (зібраний і не вставлений), 'mod' (наявний через modify()), 'sheet' (наявний як є).
+  // opts.chartPng(kind, spec) у тесті може кинути помилку чи повернути розмір у байтах; усе зняте лягає в calls.png.
+  const pngOf = (kind, spec) => {
+    const n = opts.chartPng ? opts.chartPng(kind, spec) : 2048;
+    let name = 'chart.png';
+    calls.png.push({ kind: kind, title: (spec.opts || {}).title, w: (spec.opts || {}).width, h: (spec.opts || {}).height, type: spec.type, ranges: (spec.ranges || []).slice(),
+      rows: spec.table ? spec.table.rows.length : undefined });
+    return { getBytes: () => new Array(n === undefined ? 2048 : n).fill(0), getContentType: () => 'image/png', getName: () => name, setName: x => { name = x; }, chart: { kind: kind, spec: spec } };
   };
-  S.newChart = function () {
-    const spec = { ranges: [], opts: {} }, sh = this;
+  const chartBuilder = (sh, spec, kind) => {
     const b = { setChartType: t => (spec.type = t, b), addRange: r => (spec.ranges.push(r.getSheet().getName() + '!' + r.getA1Notation()), b),
       setNumHeaders: n => (spec.headers = n, b), setPosition: (r, c) => (spec.row = r, spec.col = c, b), setOption: (k, v) => (spec.opts[k] = v, b),
-      build: () => ({ spec: spec, sheet: sh }) };
+      build: () => ({ spec: spec, sheet: sh, getAs: () => pngOf(kind, spec), getBlob: () => pngOf(kind, spec) }) };
     return b;
   };
+  S.getCharts = function () {
+    const sh = this;
+    return (this.charts || []).map(ch => ({ _o: ch, getContainerInfo: () => ({ getAnchorRow: () => ch.row, getAnchorColumn: () => ch.col || 1, getOffsetY: () => 0 }),
+      getOptions: () => ({ get: k => (k === 'height' ? ch.h : (ch.opts || {})[k] === undefined ? null : ch.opts[k]) }),
+      getAs: () => pngOf('sheet', ch), getBlob: () => pngOf('sheet', ch),
+      modify: () => chartBuilder(sh, { ranges: (ch.ranges || []).slice(), opts: Object.assign({}, ch.opts), type: ch.type, row: ch.row, col: ch.col }, 'mod') }));
+  };
+  S.newChart = function () { return chartBuilder(this, { ranges: [], opts: {} }, 'new'); };
   S.insertChart = function (c) { this.charts = this.charts || []; this.charts.push({ row: c.spec.row, col: c.spec.col, h: c.spec.opts.height, opts: c.spec.opts, ranges: c.spec.ranges, type: c.spec.type }); };
   S.removeChart = function (w) { this.charts = (this.charts || []).filter(ch => ch !== w._o); };
 
   function Range(sh, r, c, nr, nc) { this.sh = sh; this.r = r; this.c = c; this.nr = nr; this.nc = nc; }
   const R = Range.prototype;
   R.grid = function (fn) { const o = []; for (let i = 0; i < this.nr; i++) { const row = []; for (let j = 0; j < this.nc; j++) row.push(fn(this.r + i, this.c + j)); o.push(row); } return o; };
-  R.getValues = function () { return this.grid((r, c) => this.sh.cell(r, c).v); };
+  R.getValues = function () {
+    const cells = this.sh.cells, nr = this.nr, nc = this.nc, o = new Array(nr);
+    for (let i = 0; i < nr; i++) { const row = new Array(nc), base = (this.r + i) * KEY + this.c; for (let j = 0; j < nc; j++) { const x = cells.get(base + j); row[j] = x ? x.v : ''; } o[i] = row; }
+    return o;
+  };
   R.shiftRowGroupDepth = function (d) {
     const sh = this.sh; sh.groups = sh.groups || [];
     if (d > 0) for (let i = 0; i < d; i++) sh.groups.push({ r: this.r, n: this.nr, collapsed: false });
@@ -153,11 +177,15 @@ function makeEnv(opts = {}) {
     R['get' + k] = function () { const sh = this.sh; return this.grid((r, c) => (sh.fmt || {})[k + ':' + sh.key(r, c)] || ''); };
   });
   R.getDisplayValue = function () { const v = this.getValue(); return v instanceof Date ? v.toISOString() : String(v); };
-  R.getFormulas = function () { return this.grid((r, c) => this.sh.cell(r, c).f); };
+  R.getFormulas = function () {
+    const cells = this.sh.cells, nr = this.nr, nc = this.nc, o = new Array(nr);
+    for (let i = 0; i < nr; i++) { const row = new Array(nc), base = (this.r + i) * KEY + this.c; for (let j = 0; j < nc; j++) { const x = cells.get(base + j); row[j] = x ? x.f : ''; } o[i] = row; }
+    return o;
+  };
   R.getFormula = function () { return this.sh.cell(this.r, this.c).f; };
   R.setValues = function (vals) {
     if (vals.length !== this.nr || vals.some(r => r.length !== this.nc)) throw new Error('setValues size ' + vals.length + 'x' + vals[0].length + ' vs ' + this.nr + 'x' + this.nc + ' at ' + this.getA1Notation());
-    vals.forEach((row, i) => row.forEach((v, j) => {                         // перевірка даних з відмовою: увесь запис падає
+    if (this.sh.dv.size) vals.forEach((row, i) => row.forEach((v, j) => {    // перевірка даних з відмовою: увесь запис падає
       const d = this.sh.dv.get(this.sh.key(this.r + i, this.c + j));
       if (!d || !d.reject || v === '' || v === null || v === undefined || (typeof v === 'string' && v.charAt(0) === '=')) return;
       const list = d.spec.kind === 'list' ? d.spec.list.map(String) : null;    // список із діапазону не перевіряємо: формули мок не рахує
@@ -179,8 +207,15 @@ function makeEnv(opts = {}) {
     this.sh.put(this.r + i, this.c + j, p === undefined ? x.v : p, f); })); return this; };
   R.setFormula = function (f) { return this.setFormulas([[f]]); };
   R.setNote = function (t) { this.sh.notes = this.sh.notes || {}; this.sh.notes[this.getA1Notation()] = t; return this; };
-  R.getNotes = function () { const n = this.sh.notes || {}; return Array.from({ length: this.nr }, (x, i) => Array.from({ length: this.nc }, (y, j) =>
-    n[this.sh.getRange(this.r + i, this.c + j).getA1Notation()] || '')); };
+  R.getNotes = function () {
+    const n = this.sh.notes || {}, o = Array.from({ length: this.nr }, () => new Array(this.nc).fill(''));
+    Object.keys(n).forEach(a1 => {                                        // примітка зберігається за адресою клітинки
+      if (!n[a1] || a1.indexOf(':') >= 0) return;
+      const g = parseA1(a1), i = g.r - this.r, j = g.c - this.c;
+      if (i >= 0 && i < this.nr && j >= 0 && j < this.nc) o[i][j] = n[a1];
+    });
+    return o;
+  };
   R.setNotes = function (a) { a.forEach((row, i) => row.forEach((t, j) => this.sh.getRange(this.r + i, this.c + j).setNote(t))); return this; };
   R.getDataValidations = function () { return Array.from({ length: this.nr }, (x, i) => Array.from({ length: this.nc }, (y, j) =>
     this.sh.dv.get(this.sh.key(this.r + i, this.c + j)) || null)); };
@@ -204,6 +239,7 @@ function makeEnv(opts = {}) {
   R.mergeAcross = function () { for (let i = 0; i < this.nr; i++) this.sh.getRange(this.r + i, this.c, 1, this.nc).merge(); return this; };
   R.merge = function () { this.sh.merges = this.sh.merges || []; if (this.sh.merges.indexOf(this.getA1Notation()) < 0) this.sh.merges.push(this.getA1Notation()); return this; };
   R.setNumberFormat = function (f) {
+    if (f !== '@' && !this.sh.textFmt.size) return this;                    // текстових клітинок немає: знімати нічого
     for (let i = 0; i < this.nr; i++) for (let j = 0; j < this.nc; j++) {
       const k = this.sh.key(this.r + i, this.c + j); if (f === '@') this.sh.textFmt.add(k); else this.sh.textFmt.delete(k);
     } return this;
@@ -230,7 +266,7 @@ function makeEnv(opts = {}) {
   TF.prototype.findAll = function () { const o = []; this.sheets.forEach(sh => { for (const [, x] of sh.cells) if (x.f && x.f.indexOf(this.text) >= 0) o.push(x); }); return o; };
   TF.prototype.replaceAllWith = function (to) {
     let n = 0; calls.textFinder.push([this.text, to]);
-    this.sheets.forEach(sh => { for (const [, x] of sh.cells) if (x.f && x.f.indexOf(this.text) >= 0) { n += x.f.split(this.text).length - 1; x.f = x.f.split(this.text).join(to); } });
+    this.sheets.forEach(sh => { for (const [k, x] of sh.cells) if (x.f && x.f.indexOf(this.text) >= 0) { n += x.f.split(this.text).length - 1; sh.cells.set(k, { v: x.v, f: x.f.split(this.text).join(to) }); } });
     return n;
   };
 
@@ -317,7 +353,7 @@ function makeEnv(opts = {}) {
   let locked = false, docLocked = false;
   // ---------- Utilities (real time-zone handling) ----------
   function parts(d, zone) {
-    const f = new Intl.DateTimeFormat('en-GB', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
+    const f = FMT[zone] || (FMT[zone] = new Intl.DateTimeFormat('en-GB', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }));
     const o = {}; f.formatToParts(d).forEach(p => (o[p.type] = p.value)); return o;
   }
   const Utilities = {
@@ -396,7 +432,21 @@ function makeEnv(opts = {}) {
     return { getResponseCode: () => r.code, getContentText: () => (typeof r.body === 'string' ? r.body : JSON.stringify(r.body)) };
   } };
   const ctx = {
-    Charts: { ChartType: { LINE: 'LINE', COLUMN: 'COLUMN', AREA: 'AREA', BAR: 'BAR', PIE: 'PIE', COMBO: 'COMBO' } },
+    Charts: Object.assign({ ChartType: { LINE: 'LINE', COLUMN: 'COLUMN', AREA: 'AREA', BAR: 'BAR', PIE: 'PIE', COMBO: 'COMBO' }, ColumnType: { DATE: 'DATE', NUMBER: 'NUMBER', STRING: 'STRING' },
+      // сервіс Charts: таблиця даних і графік-картинка (kind 'data' у calls.png)
+      newDataTable: () => {
+        const t = { cols: [], rows: [] }, fit = () => { t.rows.forEach(r => { while (r.length < t.cols.length) r.push(null); }); return t; };
+        const b = { addColumn: (type, label) => (t.cols.push([type, label]), b), addRow: r => (t.rows.push(Array.from(r)), b),
+          setValue: (r, c, v) => { while (t.rows.length <= r) t.rows.push([]); while (t.rows[r].length <= c) t.rows[r].push(null); t.rows[r][c] = v; return b; },   // не задане: null
+          build: fit };
+        return b;
+      } },
+      ...['Line', 'Area', 'Column', 'Bar', 'Pie'].map(n => ({ ['new' + n + 'Chart']: () => {
+        const spec = { type: n.toUpperCase(), opts: {}, ranges: [], table: null };
+        const b = { setDataTable: t => (spec.table = t, b), setOption: (k, v) => (spec.opts[k] = v, b), setDimensions: (w, h) => (spec.dims = [w, h], b),
+          build: () => ({ getAs: () => pngOf('data', spec), getBlob: () => pngOf('data', spec) }) };
+        return b;
+      } }))),
     SpreadsheetApp: { getActive: () => ss, flush: () => {}, openById: id => { if (!others[id]) throw new Error('no spreadsheet ' + id); calls.opened = (calls.opened || []).concat([id]); return others[id]; }, getUi: () => { if (opts.noUi) throw new Error('no ui'); return ui; },
       ProtectionType: { SHEET: 'SHEET', RANGE: 'RANGE' }, newDataValidation: () => new DVB(), newConditionalFormatRule: () => new CFB(),
       DataValidationCriteria: { VALUE_IN_LIST: 'VALUE_IN_LIST', VALUE_IN_RANGE: 'VALUE_IN_RANGE' },
@@ -412,7 +462,74 @@ function makeEnv(opts = {}) {
   };
   vm.createContext(ctx);
   if (opts.code) vm.runInContext(opts.code, ctx, { filename: 'Code.gs' }); else require('./source').load(ctx);
-  return { ctx, ss, sheets, opts, Sheet: (n) => ss.insertSheet(n), calls, docProps, userProps, triggers, files, isLocked: () => locked, Utilities, tz, colNum, colStr, cals,
+  // ---------- знімок зібраного шаблону ----------
+  const SHEET_OWN = ['ss', 'cells', 'dv', 'cf', 'prots'];
+  /** Ключ знімка, якщо таблиця ще порожня (один порожній аркуш, жодних властивостей, розкладів, файлів, вікон), інакше null. */
+  const snapKey = () => {
+    if (opts.code || opts.noSnapshot || process.env.MBS_NO_SNAPSHOT || Object.keys(opts).some(k => SNAP_OPTS.indexOf(k) < 0)) return null;
+    if (sheets.length !== 1 || sheets[0].cells.size || sheets[0].dv.size || Object.keys(sheets[0]).some(k => ['ss', 'name', 'cells', 'prots', 'cf', 'hidden', 'dv', 'formats',
+      'textFmt', 'maxR', 'maxC'].indexOf(k) < 0) || sheets[0].prots.length || sheets[0].cf.length || sheets[0].hidden.length || sheets[0].formats.length) return null;
+    if (Object.keys(docProps.st).length || Object.keys(userProps.st).length || triggers.length || files.length || folders.length !== 1 || cals.length || ss.named.size ||
+      ss.active || Object.keys(docs).length || Object.keys(others).length) return null;
+    if (Object.keys(calls).some(k => (Array.isArray(calls[k]) ? calls[k].length : calls[k]))) return null;
+    const now = vm.runInContext('Date.now()', ctx), real = Date.now();
+    return JSON.stringify([sheets[0].name, tz, opts.scriptTz || '', opts.sep || '', !!(opts.sheetsLike || process.env.SHEETS_LIKE), Utilities.formatDate(new Date(now), tz, 'yyyy-MM-dd'),
+      Math.abs(now - real) > 60000 ? now : 0]);
+  };
+  const rangeOut = r => ({ sn: r.sh.name, r: r.r, c: r.c, nr: r.nr, nc: r.nc });
+  /** Стан таблиці після збирання простими даними (без посилань на цей makeEnv) або null, якщо щось у ньому знімком не передати. */
+  const snapshot = () => {
+    if (files.length || folders.length !== 1 || cals.length || Object.keys(docs).length || calls.fetch.length) return null;
+    try {
+      return {
+        sheets: sheets.map(sh => {
+          const bag = {}, dvs = [], dvAt = [];
+          Object.keys(sh).forEach(k => { if (SHEET_OWN.indexOf(k) < 0) bag[k] = sh[k]; });
+          sh.dv.forEach((d, k) => { let i = dvs.indexOf(d); if (i < 0) i = dvs.push(d) - 1; dvAt.push(k, i); });
+          const dates = []; sh.cells.forEach((x, k) => { if (Object.prototype.toString.call(x.v) === '[object Date]') dates.push(k); });
+          return { bag: deep(bag), cells: new Map(sh.cells), dates: dates, dvs: deep(dvs.map(d => ({ spec: d.spec, help: d.help, reject: d.reject }))), dvAt: dvAt,
+            cf: deep(sh.cf.map(r => Object.assign({}, r.spec, { ranges: (r.spec.ranges || []).map(rangeOut) }))),
+            prots: deep(sh.prots.map(q => ({ id: q.id, type: q.type, desc: q.desc, warn: q.warn, unprot: q.unprot }))) };
+        }),
+        active: ss.active ? ss.active.name : '', named: Array.from(ss.named, x => [x[0], { sn: x[1].sh.name, r: x[1].r, c: x[1].c, nr: x[1].nr, nc: x[1].nc }]),
+        doc: Object.assign({}, docProps.st), user: Object.assign({}, userProps.st),
+        triggers: deep(triggers.map(t => ({ h: t.getHandlerFunction(), id: t.getUniqueId(), spec: t.spec }))), calls: deep(calls), protId: protId, tid: tid,
+      };
+    } catch (e) { return null; }
+  };
+  /** Знімок → ця таблиця (нові об'єкти цього makeEnv; дати копіями, щоб тести не ділили їх між собою). */
+  const restore = snap => {
+    sheets.length = 0;
+    snap.sheets.forEach(x => {
+      const sh = new Sheet(ss, x.bag.name);
+      Object.assign(sh, deep(x.bag));
+      sh.cells = new Map(x.cells);
+      x.dates.forEach(k => { const c = sh.cells.get(k); sh.cells.set(k, { v: new Date(c.v.getTime()), f: c.f }); });
+      const dvs = x.dvs.map(d => { const o = new DV(deep(d.spec)); if (d.help) o.help = d.help; if (d.reject) o.reject = true; return o; });
+      for (let i = 0; i < x.dvAt.length; i += 2) sh.dv.set(x.dvAt[i], dvs[x.dvAt[i + 1]]);
+      sh.prots = x.prots.map(q => { const o = new Protection(sh, q.type); protId--; return Object.assign(o, deep(q)); });
+      sheets.push(sh);
+    });
+    const byName = n => sheets.find(s => s.name === n), rangeIn = g => new Range(byName(g.sn), g.r, g.c, g.nr, g.nc);
+    snap.sheets.forEach((x, i) => { sheets[i].cf = x.cf.map(spec => new CFR(Object.assign(deep(spec), { ranges: spec.ranges.map(rangeIn) }))); });
+    ss.active = snap.active ? byName(snap.active) : undefined;
+    ss.named.clear(); snap.named.forEach(x => ss.named.set(x[0], { sh: byName(x[1].sn), r: x[1].r, c: x[1].c, nr: x[1].nr, nc: x[1].nc }));
+    Object.assign(docProps.st, snap.doc); Object.assign(userProps.st, snap.user);
+    triggers.length = 0;
+    deep(snap.triggers).forEach(t => triggers.push({ getHandlerFunction: () => t.h, getUniqueId: () => t.id, spec: t.spec }));
+    const cl = deep(snap.calls); Object.keys(calls).forEach(k => { delete calls[k]; }); Object.assign(calls, cl);
+    protId = snap.protId; tid = snap.tid;
+  };
+  const build = ctx.setupTemplate, snapState = { how: '', key: () => snapKey() };                 // how: 'copy' (копія знімка), 'saved' (зібрано й збережено), 'built' (зібрано, без знімка); key(): ключ знімка або null
+  if (typeof build === 'function' && !opts.code) ctx.setupTemplate = function () {
+    const key = snapKey();
+    if (key && SNAPS.has(key)) { restore(SNAPS.get(key)); snapState.how = 'copy'; return undefined; }
+    const out = build.apply(this, arguments);
+    snapState.how = 'built';
+    if (key) { const snap = snapshot(); if (snap) { SNAPS.set(key, snap); snapState.how = 'saved'; } }
+    return out;
+  };
+  return { snap: snapState, ctx, ss, sheets, opts, Sheet: (n) => ss.insertSheet(n), calls, docProps, userProps, triggers, files, isLocked: () => locked, Utilities, tz, colNum, colStr, cals,
     addFile, addSheetFile, root, docs,
     // інша таблиця (наприклад, стара копія шаблону з іншого makeEnv) для SpreadsheetApp.openById
     addSpreadsheet: (id, other) => { others[id] = other; } };

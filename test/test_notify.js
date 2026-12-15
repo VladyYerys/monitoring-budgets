@@ -46,7 +46,7 @@ t('sheet: on view after «charts_mob», every notification a row (when, what for
   assert.strictEqual(s.getRange(rowOf(env, 'm.soon'), 5).getValue(), '', 'частини ранкового: лише так / ні');
   assert.ok(s.isColumnHiddenByUser(7));
   const p = s.prots.find(x => /Monitoring Budgets/.test(x.getDescription()));
-  assert.ok(p && p.unprot.length === 1 && /^D5:E/.test(p.unprot[0]), JSON.stringify(p && p.unprot));
+  assert.ok(p && p.unprot.length === 2 && /^D5:E/.test(p.unprot[0]) && /^H5:H/.test(p.unprot[1]), JSON.stringify(p && p.unprot));   // «Надсилати», «Умова» і «Графік» (0.5.22)
   // повторне збирання: ваші «ні» й умови лишаються
   set(env, 'week', 'ні'); set(env, 'morning', undefined, 'лише якщо є тривоги');
   c.buildNotify_(env.ss);

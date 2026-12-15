@@ -33,7 +33,8 @@ function protectList_() {
     { sheet: DASH_SHEET, allow: [colStr_(DASH_LIMIT_COL) + (DASH_HOLE_HEAD + 1) + ':' + colStr_(DASH_LIMIT_COL) + (DASH_HOLE_HEAD + CH_HOLES)] },
     { sheet: MOB_SHEET, allow: [] },
     { sheet: SHADOW_SHEET, allow: [] },                                    // копія журналу для захисту від стирання
-    { sheet: NOTIFY_SHEET, allow: ['D' + NT_FIRST + ':E' + (NT_FIRST + NT.length - 1)] },   // «Надсилати» й «Умова»; решту пише скрипт
+    { sheet: NOTIFY_SHEET, allow: ['D' + NT_FIRST + ':E' + (NT_FIRST + NT.length - 1),
+      colStr_(NT_PIC_COL) + NT_FIRST + ':' + colStr_(NT_PIC_COL) + (NT_FIRST + NT.length - 1)] },   // «Надсилати», «Умова» і «Графік»; решту пише скрипт
     { sheet: PF_SHEET, allow: [] },                                        // «📏 План і факт»: пише скрипт
   ];
 }

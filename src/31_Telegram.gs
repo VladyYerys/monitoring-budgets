@@ -6,6 +6,9 @@
  * після імпорту з банку, тижневий (понеділок) і місячний (1-го) звіти, збої.
  * Окремий бот для кожної таблиці: так повідомлення не переплутаються.
  * Сім'я: додайте бота в сімейну групу Telegram і напишіть у групі /start: підсумок піде в групу.
+ * Графіки (версія 0.5.22): після тексту ранкового, імпорту, тижня, місяця й імпорту за період іде відповідний графік картинкою,
+ * окремим тихим повідомленням (tgPics_). Вимикач на кожне сповіщення: «🔔 Сповіщення», колонка «Графік». Картинка не вийшла: текст уже пішов,
+ * причина в «🩺 Стан таблиці» і в самоперевірці наступного ранку.
  */
 
 const TG_HOUR = 5;
@@ -19,10 +22,32 @@ function tgCall_(token, method, payload) {
     res = UrlFetchApp.fetch(TG_API + token + '/' + method, { method: 'post', contentType: 'application/json',
       payload: JSON.stringify(payload || {}), muteHttpExceptions: true });
   } catch (e) { throw new Error('немає зв\'язку з Telegram: ' + hide(e && e.message || e)); }
+  return tgAnswer_(res, hide);
+}
+
+/** Відповідь Telegram: result або помилка (hide прибирає з тексту токен). */
+function tgAnswer_(res, hide) {
   let body = null;
   try { body = JSON.parse(res.getContentText()); } catch (e) { /* не JSON */ }
   if (!body || !body.ok) throw new Error('Telegram відповів ' + res.getResponseCode() + (body && body.description ? ': ' + hide(body.description) : ''));
   return body.result;
+}
+
+const TG_URL_MAX = 1900;                                             // UrlFetchApp: адреса запиту до 2 КБ
+/**
+ * Файли в Telegram (multipart/form-data): текстові параметри в адресі запиту, у тілі лише файли. Так підпис кирилицею не залежить від того,
+ * як UrlFetchApp кодує текстові поля multipart. files: { ім'я поля: Blob }.
+ */
+function tgUpload_(token, method, params, files) {
+  const hide = s => String(s).split(token).join('•••');
+  const q = Object.keys(params).filter(k => params[k] !== '' && params[k] !== null && params[k] !== undefined)
+    .map(k => encodeURIComponent(k) + '=' + encodeURIComponent(String(params[k]))).join('&');
+  const url = TG_API + token + '/' + method + (q ? '?' + q : '');
+  if (url.length > TG_URL_MAX) throw new Error('задовгі параметри запиту (' + url.length + ' символів)');
+  let res;
+  try { res = UrlFetchApp.fetch(url, { method: 'post', payload: files, muteHttpExceptions: true }); }
+  catch (e) { throw new Error('немає зв\'язку з Telegram: ' + hide(e && e.message || e)); }
+  return tgAnswer_(res, hide);
 }
 
 /** Бот підключено (токен і чат є). */
@@ -41,7 +66,128 @@ function tgSend_(text) {
   return tgCall_(token, 'sendMessage', { chat_id: chat, text: text, parse_mode: 'HTML', disable_web_page_preview: true });
 }
 
+/* ---------- графіки картинками (версія 0.5.22) ---------- */
+
+const TGP_MAX = 2;                                                   // графіків на одне сповіщення
+const TGP_LATE_MS = 4 * 60 * 1000;                                   // запуск уже триває довше: без картинок (межа Google: 6 хв на запуск)
+
+/**
+ * Картинки в чат без звуку. Одна: sendPhoto з підписом. Кілька: альбомом (sendMediaGroup, підпис з усіма назвами під першою);
+ * альбом не вийшов: по одній. pics: [{ blob, title }]. → скільки надіслано; жодної: помилка.
+ */
+function tgPhotos_(pics) {
+  const up = PropertiesService.getUserProperties(), token = up.getProperty('tg_token'), chat = up.getProperty('tg_chat');
+  if (!token || !chat) throw new Error('бот не підключено («🚀 Підключення», крок 2)');
+  if (!modOn_('tg')) throw new Error('модуль «📨 Telegram» вимкнено (' + MOD_WHERE + ')');
+  const base = { chat_id: chat, disable_notification: 'true' };
+  const one = p => tgUpload_(token, 'sendPhoto', Object.assign({ caption: '📈 ' + p.title }, base), { photo: p.blob });
+  if (pics.length === 1) { one(pics[0]); return 1; }
+  try {
+    const files = {};
+    const media = pics.map((p, i) => {
+      files['p' + i] = p.blob;
+      const m = { type: 'photo', media: 'attach://p' + i };
+      if (!i) m.caption = '📈 ' + pics.map(x => x.title).join(' · ');
+      return m;
+    });
+    tgUpload_(token, 'sendMediaGroup', Object.assign({ media: JSON.stringify(media) }, base), files);
+    return pics.length;
+  } catch (e) {
+    let n = 0, last = e;
+    pics.forEach(p => { try { one(p); n++; } catch (x) { last = x; } });
+    if (!n) throw last;
+    return n;
+  }
+}
+
+/**
+ * Після тексту сповіщення id: відповідні графіки картинками (NT[id].pics: перші TGP_MAX, які є в цій таблиці). Вимикач: «🔔 Сповіщення»,
+ * колонка «Графік». Помилку не кидає й сповіщення не зупиняє: текст уже пішов. opt.mark: текст «Останнє» цього сповіщення, до нього
+ * дописується «📈 n» чи «📈 не вийшло»; opt.force: не дивитись на вимикач (меню). → { n, err, skip, way }
+ */
+function tgPics_(ss, id, opt) {
+  const out = { n: 0, err: '', skip: '', way: '' }, def = ntDef_(id);
+  if (!def || !def.pics) return out;                                   // цьому сповіщенню графік не відповідає
+  perfLap_('tg');                                                      // секундомір: до цього місця надсилався текст
+  try {
+    if (!tgReady_()) out.skip = 'Telegram не підключено';
+    else if (!(opt && opt.force) && !ntPicOn_(id, ss)) out.skip = 'вимкнено';
+    else if (PERF_ && Date.now() - PERF_.t0 > TGP_LATE_MS) out.err = 'запуск уже тривав понад ' + Math.round(TGP_LATE_MS / 60000) + ' хв: цього разу без графіків';
+    else {
+      SpreadsheetApp.flush();
+      const specs = dashSpecs_(chartsGroups_(ss).length, chartsHolesN_(ss), modOn_('credit')), got = [];
+      for (const k of def.pics) {
+        if (got.length >= TGP_MAX) break;
+        const r = dashPng_(ss, k, specs);
+        if (r.blob) got.push(r); else if (r.err && !out.err) out.err = 'графік ' + tgpName_(k) + ': ' + r.err;
+      }
+      if (got.length) { out.n = tgPhotos_(got); out.way = got[0].way; }
+    }
+  } catch (e) { out.err = String(e && e.message || e).slice(0, 200); }
+  try {
+    if (out.n || out.err) {
+      const dp = PropertiesService.getDocumentProperties(), now = Date.now(), prev = tgpLast_(dp);
+      let bad = prev && prev.bad || null;                              // останній збій живе, доки це саме сповіщення не піде з графіком
+      if (out.err) bad = { t: now, id: id, err: out.err.slice(0, 200) };
+      else if (bad && bad.id === id) bad = null;
+      dp.setProperty('tgp_last', JSON.stringify({ t: now, id: id, n: out.n, way: out.way, bad: bad }));
+      if (opt && opt.mark) ntMark_(ss, id, opt.mark + (out.n ? ' · 📈 ' + out.n : ' · 📈 не вийшло'));
+    }
+  } catch (e) { /* позначка не критична */ }
+  perfLap_('pic');
+  return out;
+}
+
+/** Останні графіки: { t, id, n, way, bad: { t, id, err } | null } або null. bad: останній збій (і частковий). */
+function tgpLast_(dp) { return jsonProp_(dp || PropertiesService.getDocumentProperties(), 'tgp_last'); }
+
+/** Текст останнього збою за останні 2 доби: «дд.мм гг:хв (сповіщення): причина», інакше ''. */
+function tgpBad_(l, tz) {
+  const b = l && l.bad;
+  if (!b || !b.err || Date.now() - Number(b.t || 0) > 48 * 3600 * 1000) return '';
+  const d = ntDef_(b.id);
+  return Utilities.formatDate(new Date(b.t), tz, 'dd.MM HH:mm') + (d ? ' (' + d.name + ')' : '') + ': ' + esc_(b.err);
+}
+
+/** Самоперевірка ранкового: графік не вийшов (за останні 2 доби) → рядок, інакше ''. */
+function tgpIssue_(dp, tz) {
+  const bad = tgpBad_(tgpLast_(dp), tz);
+  return bad ? 'графік картинкою не вийшов ' + bad + '. Вимкнути: «' + NOTIFY_SHEET + '», колонка «' + NT_COLS[NT_PIC_COL - 1] + '»' : '';
+}
+
+/** Рядок «🩺 Стан таблиці». */
+function tgpStatus_(dp, tz) {
+  const l = tgpLast_(dp), where = 'вимикач: «' + NOTIFY_SHEET + '», колонка «' + NT_COLS[NT_PIC_COL - 1] + '»; перевірка: «📨 Telegram зараз → 🖼 Графіки (перевірка)»';
+  if (!l) return 'Графіки картинкою: ще не надсилались (' + where + ').';
+  const d = ntDef_(l.id), at = Utilities.formatDate(new Date(l.t), tz, 'dd.MM HH:mm') + (d ? ', ' + d.name : ''), bad = tgpBad_(l, tz);
+  return (l.n ? 'Графіки картинкою: останні ' + at + ': ' + l.n + ' шт. (' + (TGP_WAY_NAMES[l.way] || l.way) + ').' : 'Графіки картинкою: останнього разу (' + at + ') жодного.') +
+    (bad ? ' ⚠️ Не вийшло ' + bad + ' (' + where + ').' : '');
+}
+
 /* ---------- меню ---------- */
+
+/** Усі графіки, що йдуть у сповіщення, одразу в Telegram (кожен окремо); у вікні: який спосіб спрацював для кожного. */
+function telegramPicsNow() {
+  const T = '🖼 Графіки в Telegram';
+  if (!menuOk_(T)) return;
+  const ss = SpreadsheetApp.getActive();
+  if (!tgReady_()) { show_(T, ['⚠️ Telegram не підключено або модуль «📨 Telegram» вимкнено: «🚀 Підключення», кроки 2 і 5.']); return; }
+  SpreadsheetApp.flush();
+  const keys = [], lines = [];
+  NT.forEach(x => (x.pics || []).forEach(k => { if (keys.indexOf(k) < 0) keys.push(k); }));
+  const specs = dashSpecs_(chartsGroups_(ss).length, chartsHolesN_(ss), modOn_('credit'));
+  let sent = 0;
+  keys.forEach(k => {
+    const name = esc_(tgpName_(k)), r = dashPng_(ss, k, specs, true);
+    if (r.skip) { lines.push('○ ' + name + ': у вашій таблиці цього графіка немає (модуль ліміту, групи витрат чи «чорні діри»).'); return; }
+    const bad = Object.keys(r.errs || {}).map(w => TGP_WAY_NAMES[w] + ': ' + esc_(r.errs[w])).join('; ');
+    if (!r.blob) { lines.push('⚠️ ' + name + ': картинку зняти не вдалося (' + (bad || esc_(r.err)) + ').'); return; }
+    try { tgPhotos_([r]); sent++; lines.push('✓ ' + name + ': надіслано, спосіб «' + TGP_WAY_NAMES[r.way] + '»' + (bad ? ' (не вийшло: ' + bad + ')' : '') + '.'); }
+    catch (e) { lines.push('⚠️ ' + name + ': картинку знято, але Telegram не прийняв: ' + esc_(e.message)); }
+  });
+  show_(T, lines.concat(['', sent ? 'Гляньте Telegram: чи читаються підписи й чи той вигляд. Альбомом (два графіки одним повідомленням, як у ранковому): «📨 Telegram зараз → 🌅 Ранковий підсумок».'
+    : 'Жодного графіка не надіслано.', 'Які сповіщення йдуть з графіком: «' + NOTIFY_SHEET + '», колонка «' + NT_COLS[NT_PIC_COL - 1] + '».']));
+}
 
 /** Перший раз: токен від @BotFather; далі: /start у боті, і скрипт запам'ятає чат. */
 function connectTelegram() {
@@ -103,7 +249,8 @@ function ensureMorningTrigger_() {
 function telegramTestNow() {
   if (!menuOk_('📨 Підсумок зараз')) return;
   const r = sendMorning_(SpreadsheetApp.getActive(), true);
-  show_('📨 Підсумок зараз', r.ok ? ['Надіслано ✓, гляньте Telegram.', 'Тривог: ' + r.alerts + ', зауважень самоперевірки: ' + r.issues + '.']
+  show_('📨 Підсумок зараз', r.ok ? ['Надіслано ✓, гляньте Telegram.', 'Тривог: ' + r.alerts + ', зауважень самоперевірки: ' + r.issues + '.',
+    r.pics ? 'Графіків картинкою: ' + r.pics + '.' : r.picsErr ? '⚠️ Графік картинкою не вийшов: ' + esc_(r.picsErr) : '']
     : ['⚠️ Не надіслано: ' + esc_(r.error)]);
 }
 
@@ -131,7 +278,9 @@ function mbsMorningRetry() {
   if (!r.ok) throw new Error('Підсумок у Telegram не надіслано: ' + r.error);
 }
 
-function sendMorning_(ss, test) {
+function sendMorning_(ss, test) { return perfRun_('morning', () => sendMorningDo_(ss, test)); }   // версія 0.5.22: секундомір запуску
+
+function sendMorningDo_(ss, test) {
   const dp = PropertiesService.getDocumentProperties(), tz = ss.getSpreadsheetTimeZone(), bank = ss.getSheetByName(BANK_SHEET);
   const stamp = () => Utilities.formatDate(new Date(), tz, 'dd.MM HH:mm');
   const status = t => { try { if (bank) bank.getRange('B3').setValue(t); } catch (e) { /* ignore */ } };
@@ -140,6 +289,7 @@ function sendMorning_(ss, test) {
     status('готую підсумок… ' + stamp());
     SpreadsheetApp.flush();
     rep = buildMorning_(ss, { test: test });
+    perfLap_('build');
     const why = test ? '' : ntSkip_(ss, 'morning', { alerts: rep.alerts.length, yOps: rep.yOps });   // «🔔 Сповіщення»: вимкнено чи умова
     if (why) {
       status('⏭ не надсилав ' + stamp() + ': ' + why);
@@ -150,17 +300,20 @@ function sendMorning_(ss, test) {
     }
     tgSend_(rep.text);
     ntMark_(ss, 'morning', '✅ надіслано' + (test ? ' (вручну)' : ''));
+    perfLap_('tg');
   } catch (e) {
     const msg = String(e && e.message || e);
     status('⚠️ не надіслано ' + stamp() + ': ' + msg);
     return { ok: false, error: msg };
   }
   status('✅ надіслано ' + stamp() + (test ? ' (вручну)' : ''));
+  if (!test) { dp.setProperty('tg_sent_day', rep.today); dp.setProperty('tg_prev_day', rep.today); }
+  const pics = tgPics_(ss, 'morning', { mark: '✅ надіслано' + (test ? ' (вручну)' : '') });   // графіки: після позначки «сьогодні надіслано», щоб збій картинки не дав повтору тексту
   if (!test) {
-    dp.setProperty('tg_sent_day', rep.today); dp.setProperty('tg_prev_day', rep.today);
     try { extraReports_(ss); } catch (e) { /* тиждень / місяць: наступного ранку */ }
+    perfLap_('extra');
   }
-  return { ok: true, alerts: rep.alerts.length, issues: rep.issues.length, text: rep.text };
+  return { ok: true, alerts: rep.alerts.length, issues: rep.issues.length, text: rep.text, pics: pics.n, picsErr: pics.err };
 }
 
 /* ---------- зміст ---------- */
@@ -430,6 +583,7 @@ function morningSelfCheck_(m) {
     if (r) m.issues.push(r); else m.okJobs.push(j[2]);
   });
   try { calIssues_(m.ss).forEach(x => m.issues.push(x)); } catch (e) { /* ignore */ }
+  try { const x = tgpIssue_(m.dp, m.tz); if (x) m.issues.push(x); } catch (e) { /* ignore */ }
   const cs = checkState_(m.ss, m.bankBlock ? [CHECK_STALE] : []);
   if (cs.bad.length) m.issues.push('«' + CHECK_SHEET + '»: потребують уваги ' + cs.bad.length + ': ' + mList_(cs.bad.map(esc_), 5));
   else if (!cs.none) m.checkLine = '«' + CHECK_SHEET + '» ' + cs.ok + ' OK';
@@ -452,5 +606,6 @@ function tgStatusLines_(ss) {
   const up = PropertiesService.getUserProperties(), dp = PropertiesService.getDocumentProperties();
   if (!modOn_('tg')) return ['Модуль вимкнено (' + MOD_WHERE + ')' + (tgConnected_() ? ' (бот @' + esc_(up.getProperty('tg_bot') || '?') + ' лишився підключеним)' : '') + '.'];
   return [tgReady_() ? 'Бот @' + esc_(up.getProperty('tg_bot') || '?') + ' підключено ✓; ранковий підсумок: ' + (hasTrigger_(TRG.morning) ? 'щодня о ' + pad2_(TG_HOUR) + ':00' : '<b>вимкнено</b>') +
-    (dp.getProperty('tg_sent_day') ? ', останній: ' + dp.getProperty('tg_sent_day') : '') : 'Не підключено: «🚀 Підключення», крок 2.'];
+    (dp.getProperty('tg_sent_day') ? ', останній: ' + dp.getProperty('tg_sent_day') : '') : 'Не підключено: «🚀 Підключення», крок 2.']
+    .concat(tgReady_() ? [tgpStatus_(dp, ss.getSpreadsheetTimeZone())] : []);
 }

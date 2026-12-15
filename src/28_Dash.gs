@@ -148,20 +148,33 @@ function dashTable_(sh, r, c, cols, n, total) {
 
 /* ---------- графіки ---------- */
 
-/** Параметри графіка в стилі Grafana: темне тло, приглушені осі, тонкі лінії. */
+/** Параметри графіка в стилі Grafana: темне тло, приглушені осі, тонкі лінії. s.zoom (типово 1): у стільки разів більші шрифти й лінії (картинка для Telegram). */
 function dashChartOpts_(s) {
-  const txt = (color, size, bold) => { const o = { color: color, fontName: 'Arial', fontSize: size }; if (bold) o.bold = true; return o; };
+  const z = s.zoom || 1;
+  const txt = (color, size, bold) => { const o = { color: color, fontName: 'Arial', fontSize: Math.round(size * z) }; if (bold) o.bold = true; return o; };
   const axis = fmt => { const a = { textStyle: txt(DK.muted, 9), titleTextStyle: txt(DK.muted, 9), gridlines: { color: DK.line }, minorGridlines: { color: DK.tile },
     baselineColor: DK.lineHead }; if (fmt) a.format = fmt; return a; };
   const o = { title: s.title, width: s.w, height: s.h, backgroundColor: DK.tile, fontName: 'Arial', titleTextStyle: txt(DK.text, 12, true),
     legend: { position: s.legend || (s.pie ? 'right' : 'bottom'), textStyle: txt(DK.muted, 9) }, chartArea: { backgroundColor: DK.tile }, colors: s.colors };
   if (s.pie) Object.assign(o, { pieHole: 0.55, pieSliceText: 'percentage', pieSliceBorderColor: DK.tile, pieSliceTextStyle: txt('#FFFFFF', 9) });
-  else Object.assign(o, { hAxis: axis(s.bar ? F_NUM : s.dates ? 'dd.MM' : ''), vAxis: axis(s.bar ? '' : F_NUM), lineWidth: 2, interpolateNulls: false });
-  if (s.series) o.series = s.series;
+  else Object.assign(o, { hAxis: axis(s.bar ? F_NUM : s.dates ? 'dd.MM' : ''), vAxis: axis(s.bar ? '' : F_NUM), lineWidth: 2 * z, interpolateNulls: false });
+  if (s.series) o.series = z === 1 ? s.series : dashSeriesZoom_(s.series, z);
   if (s.seriesType) o.seriesType = s.seriesType;
   if (s.area) o.areaOpacity = 0.3;
   if (s.stacked) o.isStacked = true;
   return o;
+}
+
+/** Пунктир і товщина ліній окремих серій у z разів більші (копія, сам опис графіка не міняється). */
+function dashSeriesZoom_(series, z) {
+  const out = {};
+  Object.keys(series).forEach(k => {
+    const o = Object.assign({}, series[k]);
+    if (o.lineDashStyle) o.lineDashStyle = o.lineDashStyle.map(x => Math.round(x * z));
+    if (o.lineWidth) o.lineWidth = o.lineWidth * z;
+    out[k] = o;
+  });
+  return out;
 }
 
 /** Вставити графік s ({ title, type, ranges на «Даних графіків», row, col, w, h, … }) на аркуш sh. */
@@ -213,6 +226,120 @@ function dashSpecs_(nG, nH, cr) {
 /** Короткі назви графіків «charts_mob». */
 const MOB_TITLES = { b60: 'Залишок на кінець дня: 60 днів', typesNow: 'Цей місяць за типами', holes6: '«Чорні діри»: 6 місяців', holesPie: 'Цей місяць за «чорними дірами»',
   pace: 'Мої гроші: витрачено проти темпу', fc: 'Залишок: факт і прогноз', ml: 'З моїх чи з ліміту: 6 міс.', debt: 'Борг за лімітом і орієнтир' };
+
+/* ---------- графік картинкою (для Telegram, версія 0.5.22) ---------- */
+
+/** Картинка під телефон: розмір у пікселях і у скільки разів більші шрифти й лінії, ніж на «Charts». */
+const TGP_W = 1000, TGP_H = 600, TGP_ZOOM = 2;
+/** Короткі назви для картинок, яких немає серед MOB_TITLES. */
+const TGP_TITLES = { groups: 'Витрати за групами: цей місяць проти середнього' };
+/** Назва графіка на картинці, у підписі й у підказці «🔔 Сповіщень». */
+function tgpTitle_(k) { return MOB_TITLES[k] || TGP_TITLES[k] || k; }
+/** Та сама назва в лапках для текстів (назва, що вже починається з «, лишається як є). */
+function tgpName_(k) { const t = tgpTitle_(k); return t.charAt(0) === '«' ? t : '«' + t + '»'; }
+/**
+ * Способи зняти графік картинкою, від надійнішого. Перші три дають той самий вигляд: розмір і шрифти під телефон, кольори й пунктири як на «Charts».
+ * data: сервіс Charts малює з таблиці даних, яку скрипт сам читає з «Даних графіків» (порожнє й #N/A стають пропусками лінії, як на аркуші);
+ * new: графік таблиці, зібраний з тих самих діапазонів і не вставлений в аркуш; mod: наш графік з «Charts» з тими самими параметрами;
+ * sheet: графік з «Charts» як є (на аркуші він ширший і з дрібнішими підписами).
+ */
+const TGP_WAYS = ['data', 'new', 'mod', 'sheet'];
+const TGP_WAY_NAMES = { data: 'намальовано з даних під телефон', new: 'зібрано заново під телефон', mod: 'з «Charts», збільшено', sheet: 'з «Charts» як є' };
+
+/** Наш графік на аркуші name за назвою або null. */
+function dashFind_(ss, name, title) {
+  const sh = ss.getSheetByName(name);
+  if (!sh || !title) return null;
+  return sh.getCharts().find(c => { try { return String(c.getOptions().get('title') || '') === title; } catch (e) { return false; } }) || null;
+}
+
+/** Клітинки діапазонів графіка одним масивом рядків: колонки діапазонів поруч, перший рядок: заголовки серій. */
+function dashRows_(data, ranges) {
+  const parts = ranges.map(a => data.getRange(a).getValues()), n = Math.max.apply(null, parts.map(p => p.length)), rows = [];
+  for (let i = 0; i < n; i++) rows.push([].concat.apply([], parts.map(p => p[i] || p[0].map(() => ''))));
+  return rows;
+}
+
+/**
+ * Графік сервісом Charts з власної таблиці даних (опис s, параметри o). Рядки без підпису осі X відкидаються; дата на осі стає текстом
+ * «дд.мм» (без зсуву на часовий пояс); усе, що не число, у серіях стає пропуском. COMBO (площа і лінія): площі, лінія без заливки.
+ */
+function dashSvcChart_(ss, s, o) {
+  const rows = dashRows_(ss.getSheetByName(CH_SHEET), s.ranges), head = rows[0], tz = ss.getSpreadsheetTimeZone(), T = Charts.ColumnType, C = Charts.ChartType;
+  const isDate = x => Object.prototype.toString.call(x) === '[object Date]';
+  const body = rows.slice(1).filter(r => isDate(r[0]) || typeof r[0] === 'number' || (typeof r[0] === 'string' && r[0] !== '' && r[0].charAt(0) !== '#'));
+  if (!body.length) throw new Error('у «' + CH_SHEET + '» для цього графіка ще немає даних');
+  const numX = s.type === C.LINE && body.every(r => typeof r[0] === 'number');                  // «День 1…31»: числова вісь, як на аркуші
+  let dt = Charts.newDataTable().addColumn(numX ? T.NUMBER : T.STRING, String(head[0] || ''));
+  for (let c = 1; c < head.length; c++) dt = dt.addColumn(T.NUMBER, String(head[c] || ''));
+  body.forEach((r, i) => {                                                                       // клітинку без значення не ставимо: для таблиці даних це пропуск (null)
+    dt = dt.setValue(i, 0, numX ? r[0] : isDate(r[0]) ? Utilities.formatDate(r[0], tz, 'dd.MM') : String(r[0]));
+    for (let c = 1; c < head.length; c++) if (typeof r[c] === 'number' && isFinite(r[c])) dt = dt.setValue(i, c, r[c]);
+  });
+  const kind = s.type === C.LINE ? 'newLineChart' : s.type === C.COLUMN ? 'newColumnChart' : s.type === C.BAR ? 'newBarChart' : s.type === C.PIE ? 'newPieChart' : 'newAreaChart';
+  const opts = Object.assign({}, o);
+  if (s.type === C.COMBO && opts.series) {                                                         // у сервісі Charts немає COMBO: лінія = площа без заливки
+    const ser = {};
+    Object.keys(opts.series).forEach(i => { ser[i] = Object.assign({}, opts.series[i]); if (ser[i].type === 'line') { delete ser[i].type; ser[i].areaOpacity = 0; } });
+    opts.series = ser; delete opts.seriesType;
+  }
+  let b = Charts[kind]().setDataTable(dt.build()).setDimensions(TGP_W, TGP_H);
+  Object.keys(opts).forEach(key => { b = b.setOption(key, opts[key]); });
+  return b.build();
+}
+
+/** Графік k (опис s) картинкою PNG одним способом. Не вийшло: помилка. */
+function dashPngBy_(ss, k, s, way) {
+  const data = ss.getSheetByName(CH_SHEET);
+  const big = () => dashChartOpts_(Object.assign({}, s, { title: tgpTitle_(k), w: TGP_W, h: TGP_H, zoom: TGP_ZOOM, legend: s.pie ? 'bottom' : s.legend }));
+  let chart;
+  if (way === 'data') chart = dashSvcChart_(ss, s, big());
+  else if (way === 'new') {
+    const o = big();
+    let b = data.newChart().setChartType(s.type);
+    s.ranges.forEach(a => { b = b.addRange(data.getRange(a)); });
+    b = b.setNumHeaders(1).setPosition(1, 1, 0, 0);
+    Object.keys(o).forEach(key => { b = b.setOption(key, o[key]); });
+    chart = b.build();                                                   // у аркуш не вставляємо: лише картинка
+  } else {
+    const on = dashFind_(ss, DASH_SHEET, s.title) || dashFind_(ss, MOB_SHEET, MOB_TITLES[k]);
+    if (!on) throw new Error('графіка ' + tgpName_(k) + ' немає на «' + DASH_SHEET + '»');
+    if (way === 'mod') {
+      const o = big();
+      let b = on.modify();
+      Object.keys(o).forEach(key => { b = b.setOption(key, o[key]); });
+      chart = b.build();                                                 // без updateChart: графік на аркуші не міняється
+    } else chart = on;
+  }
+  const blob = chart.getAs('image/png');
+  if (!blob || blob.getBytes().length < 200) throw new Error('порожня картинка');
+  try { blob.setName(k + '.png'); } catch (e) { /* назва файла не критична */ }
+  return blob;
+}
+
+/**
+ * Графік k картинкою: { blob, way, title } | { skip: true } (такого графіка у вашій таблиці немає) | { err }. Помилку не кидає.
+ * Спосіб, що спрацював, запам'ятовується на сьогодні (властивість tgp_way «спосіб|день»): наступна картинка починає з нього,
+ * а завтра знову з найкращого. probe: усі способи заново, з помилками кожного (errs), нічого не запам'ятовуючи.
+ */
+function dashPng_(ss, k, specs, probe) {
+  try {
+    if (!ss.getSheetByName(CH_SHEET)) return { err: 'немає аркуша «' + CH_SHEET + '»' };
+    const s = (specs || dashSpecs_(chartsGroups_(ss).length, chartsHolesN_(ss), modOn_('credit')))[k];
+    if (!s || s.skip) return { skip: true };
+    const dp = PropertiesService.getDocumentProperties(), today = todayKey_(ss), saved = String(dp.getProperty('tgp_way') || '').split('|');
+    const first = !probe && saved[1] === today && TGP_WAYS.indexOf(saved[0]) >= 0 ? saved[0] : '';
+    const ways = first ? [first].concat(TGP_WAYS.filter(w => w !== first)) : TGP_WAYS.slice(), errs = {};
+    for (const way of ways) {
+      try {
+        const blob = dashPngBy_(ss, k, s, way);
+        if (!probe && way !== first) dp.setProperty('tgp_way', way + '|' + today);
+        return { blob: blob, way: way, title: tgpTitle_(k), errs: errs };
+      } catch (e) { errs[way] = String(e && e.message || e).slice(0, 160); }
+    }
+    return { err: errs[ways[0]] || 'не вдалося', errs: errs };
+  } catch (e) { return { err: String(e && e.message || e).slice(0, 160) }; }
+}
 
 /** Усі назви наших графіків (обидва варіанти модуля ліміту): за ними скрипт прибирає свої. */
 function dashTitles_() {
