@@ -284,14 +284,80 @@ function journalColors_(sh) {
   sh.setConditionalFormatRules(rules.concat(keep));
 }
 
+/* ---------- зайнята частина журналу (версія 0.5.24, фаза 3 оптимізації) ---------- */
+
+/*
+ * У журналі 3000 рядків, а зайнято зазвичай третину. Скрипт читав усі 3000 щоразу: 111 тис. клітинок за одне читання, по кілька разів за запуск.
+ * Тепер читається лише зайнята частина із запасом, а решта рядків доповнюється порожніми в пам'яті: ті, хто користується журналом, отримують
+ * рівно те саме, що й раніше (усі 3000 рядків). Скільки читати:
+ *  - підказка: скільки рядків було зайнято востаннє (за копією для захисту; у межах запуску за попереднім читанням) плюс запас J_SPAN_PAD;
+ *  - перевірка щоразу: таблиця сама підтверджує, що нижче порожньо в A…H і Y…AF (isBlank: без читання клітинок).
+ * Не порожньо (вставили рядки далеко внизу), копії для захисту ще немає чи перевірка не вдалась: читається все, як раніше.
+ * Формули порожнього рядка дають те саме в кожному рядку (залежать лише від його порожніх A…H, Y…AF), тож недочитані рядки беруть значення
+ * формул з останнього прочитаного порожнього.
+ */
+const J_SPAN_STEP = 100, J_SPAN_PAD = 60;
+let J_SPAN_ = 0;                                                         // у межах запуску: скільки рядків читати (0: ще не знаємо)
+
+/** Чиста функція: скільки рядків читати, якщо зайнято used: із запасом, кратно J_SPAN_STEP, не більше за весь журнал. */
+function journalSpanOf_(used) { return Math.min(J_LAST - J_FIRST + 1, Math.ceil((Math.max(0, used) + J_SPAN_PAD) / J_SPAN_STEP) * J_SPAN_STEP); }
+
+/** Скільки рядків журналу від J_FIRST читати, щоб нижче напевно лишились тільки порожні. → число рядків (увесь журнал, якщо певності немає) */
+function journalSpan_(ss, sh) {
+  const all = J_LAST - J_FIRST + 1;
+  let n = J_SPAN_;
+  if (!n) {
+    const sw = ss.getSheetByName(SHADOW_SHEET);
+    if (!sw) return all;
+    n = journalSpanOf_(sw.getLastRow() - J_FIRST + 1);
+  }
+  if (n >= all) return all;
+  try {
+    if (sh.getRange(J_FIRST + n, 1, all - n, J_INPUT_N).isBlank() && sh.getRange(J_FIRST + n, colNum_(JC.bankId), all - n, J_MOVE_N).isBlank()) return n;
+  } catch (e) { /* не вдалося перевірити: читаємо все */ }
+  return all;
+}
+
+/** Чиста функція: скільки рядків зайнято (номер останнього з чимось в A…H чи Y…AF). ah: [[A…H]], bk: [[Y…AF]] або null (тоді ah: рядки A…AK). */
+function journalUsedN_(ah, bk) {
+  const empty = x => x === '' || x === null || x === undefined, y = colNum_(JC.bankId) - 1;
+  for (let i = ah.length - 1; i >= 0; i--) {
+    const r = ah[i];
+    for (let c = 0; c < J_INPUT_N; c++) if (!empty(r[c])) return i + 1;
+    if (bk) { const b = bk[i] || []; for (let c = 0; c < J_MOVE_N; c++) if (!empty(b[c])) return i + 1; }
+    else for (let c = y; c < y + J_MOVE_N && c < r.length; c++) if (!empty(r[c])) return i + 1;
+  }
+  return 0;
+}
+
+/** A…H і Y…AF усіх рядків журналу (для сортування й копії захисту): читається зайнята частина, решта доповнюється порожніми. → { ah, bk } */
+function journalInputs_(ss, sh) {
+  const all = J_LAST - J_FIRST + 1, n = journalSpan_(ss, sh);
+  const ah = sh.getRange(J_FIRST, 1, n, J_INPUT_N).getValues(), bk = sh.getRange(J_FIRST, colNum_(JC.bankId), n, J_MOVE_N).getValues();
+  J_SPAN_ = journalSpanOf_(journalUsedN_(ah, bk));
+  for (let i = n; i < all; i++) { ah.push(['', '', '', '', '', '', '', '']); bk.push(['', '', '', '', '', '', '', '']); }
+  return { ah: ah, bk: bk };
+}
+
 /**
  * Журнал рядками (значення A…AE) одним читанням. key: дата 'yyyy-MM-dd'; blank: A…H порожні;
  * bank: [номер, опис, сума зі знаком, MCC, час, залишок після]; ord: черговість запису.
+ * Версія 0.5.24: з таблиці читається лише зайнята частина (journalSpan_), повертаються, як і раніше, усі рядки.
  */
 function readJournal_(ss) {
   const sh = ss.getSheetByName(JOURNAL), tz = ss.getSpreadsheetTimeZone(), kinds = accKinds_(ss), t0 = PERF_ ? Date.now() : 0;
-  const v = sh.getRange(J_FIRST, 1, J_LAST - J_FIRST + 1, Math.min(J_READ_N, sh.getMaxColumns())).getValues();   // таблиця до кроку 34: без AJ, AK
-  if (PERF_) PERF_.rj.push(Date.now() - t0);                             // версія 0.5.22: секундомір, скільки тривало саме читання
+  const all = J_LAST - J_FIRST + 1, w = Math.min(J_READ_N, sh.getMaxColumns()), n = journalSpan_(ss, sh);   // таблиця до кроку 34: без AJ, AK
+  const v = sh.getRange(J_FIRST, 1, n, w).getValues(), used = journalUsedN_(v, null);
+  J_SPAN_ = journalSpanOf_(used);
+  if (n < all) {
+    // зразок порожнього рядка для решти: прочитаний порожній із цілими формулами («Стан» 0), інакше останній прочитаний чи наступний за ними
+    const st = colNum_(JC.state) - 1;
+    let tpl = null;
+    for (let i = n - 1; i >= used && !tpl; i--) if (v[i][st] === 0) tpl = v[i];
+    if (!tpl) tpl = used < n ? v[n - 1] : sh.getRange(J_FIRST + n, 1, 1, w).getValues()[0];
+    for (let i = n; i < all; i++) v.push(tpl);
+  }
+  if (PERF_) { PERF_.rj.push(Date.now() - t0); (PERF_.rn = PERF_.rn || []).push(n); }   // секундомір: скільки тривало читання (0.5.22) і скільки рядків прочитано (0.5.24)
   const empty = x => x === '' || x === null || x === undefined;
   return v.map((r, i) => ({
     row: J_FIRST + i, key: dateKey_(r[0], tz), a: r[0], b: r[1], c: String(r[2] === null ? '' : r[2]), d: String(r[3] || ''), e: String(r[4] || ''),

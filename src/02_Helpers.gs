@@ -116,6 +116,34 @@ function link_(url, text) { return '<a href="' + esc_(url) + '" target="_blank">
 
 function jsonProp_(dp, k) { try { return JSON.parse(dp.getProperty(k) || 'null'); } catch (e) { return null; } }
 
+/** Чиста функція: короткий відбиток рядка (FNV-1a на 32 біти і довжина). Щоб не переписувати те саме: порівнюємо відбиток з минулим разом. */
+function hash32_(s) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+  return h.toString(36) + '.' + s.length.toString(36);
+}
+
+/** Чиста функція: чи те саме значення клітинки (дати за часом; порожнє з порожнім). */
+function sameCell_(a, b) {
+  if (a === b) return true;
+  const e = x => x === '' || x === null || x === undefined;
+  if (e(a) || e(b)) return e(a) && e(b);
+  if (isDate_(a) || isDate_(b)) return isDate_(a) && isDate_(b) && a.getTime() === b.getTime();
+  return false;
+}
+
+/** Чиста функція: перший і останній рядок, де нове (next) відрізняється від того, що є (cur). → [a, b] або null (нічого не змінилось: можна не писати) */
+function bandOf_(next, cur) {
+  let a = -1, b = -1;
+  for (let i = 0; i < next.length; i++) {
+    const x = next[i], w = cur[i] || [];
+    let same = true;
+    for (let c = 0; c < x.length && same; c++) same = sameCell_(x[c], w[c]);
+    if (!same) { if (a < 0) a = i; b = i; }
+  }
+  return a < 0 ? null : [a, b];
+}
+
 function hasTrigger_(fn) { return ScriptApp.getProjectTriggers().some(t => t.getHandlerFunction() === fn); }
 
 function removeTriggers_(fn) {
@@ -170,7 +198,7 @@ const PERF_STAGES = { schema: 'кроки таблиці', mods: 'модулі',
   build: 'збирання підсумку', extra: 'тиждень і місяць', rest: 'інше' };
 const PERF_QUOTA_MIN = 90;                                            // межа Google для особистого акаунта: 90 хв запусків за розкладом на добу
 
-function perfStart_(kind) { try { const t = Date.now(); PERF_ = { kind: kind, t0: t, last: t, st: {}, rj: [], work: false }; } catch (e) { PERF_ = null; } }
+function perfStart_(kind) { J_SPAN_ = 0; try { const t = Date.now(); PERF_ = { kind: kind, t0: t, last: t, st: {}, rj: [], work: false }; } catch (e) { PERF_ = null; } }   // J_SPAN_: підказка «скільки рядків журналу читати» живе лише в межах запуску
 /** Час від попереднього етапу записати на цей етап (кілька разів: додається). */
 function perfLap_(name) { if (!PERF_) return; const t = Date.now(); PERF_.st[name] = (PERF_.st[name] || 0) + (t - PERF_.last); PERF_.last = t; }
 /** Запуск щось робив (сортував, оновлював плани), а не лише перевірив, що змін немає. */
@@ -181,7 +209,7 @@ function perfEnd_() {
   if (!p) return null;
   try {
     const dp = PropertiesService.getDocumentProperties(), now = Date.now();
-    const all = perfAdd_(jsonProp_(dp, PERF_PROP), { kind: p.kind, t: now, ms: now - p.t0, st: p.st, rj: p.rj, work: p.work }, todayString_());
+    const all = perfAdd_(jsonProp_(dp, PERF_PROP), { kind: p.kind, t: now, ms: now - p.t0, st: p.st, rj: p.rj, rn: p.rn, work: p.work }, todayString_());
     dp.setProperty(PERF_PROP, JSON.stringify(all));
     return all;
   } catch (e) { return null; }
@@ -195,7 +223,8 @@ function perfRun_(kind, fn) {
 
 /**
  * Чиста функція: додати запуск до збереженого. all: { v, day, sum, n, y: {day, sum, n, max} | null, k: { вид: { last, work?, max } } } або null;
- * run: { kind, t, ms, st: {етап: мс}, rj: [мс читань журналу], work }. Новий день: сьогоднішнє стає «учора». Етапи: 8 найдовших від 50 мс.
+ * run: { kind, t, ms, st: {етап: мс}, rj: [мс читань журналу], rn: [рядків за кожне читання, версія 0.5.24], work }. Новий день: сьогоднішнє стає «учора».
+ * Етапи: 8 найдовших від 50 мс.
  */
 function perfAdd_(all, run, day) {
   const a = all && all.v === 1 && all.k ? all : { v: 1, day: day, sum: 0, n: 0, y: null, k: {} };
@@ -207,6 +236,7 @@ function perfAdd_(all, run, day) {
   const st = {};
   Object.keys(run.st || {}).filter(k => run.st[k] >= 50).sort((x, y) => run.st[y] - run.st[x]).slice(0, 8).forEach(k => { st[k] = run.st[k]; });
   const r = { t: run.t, ms: run.ms, st: st, rj: (run.rj || []).slice(0, 6) }, k = a.k[run.kind] = a.k[run.kind] || {};
+  if (run.rn && run.rn.length) r.rn = run.rn.slice(0, 6);
   k.last = r;
   if (run.work) k.work = r;
   if (!k.max || r.ms >= k.max.ms) k.max = r;
@@ -231,7 +261,10 @@ function perfLines_(all, hm) {
   });
   const many = [].concat.apply([], Object.keys(all.k).map(kind => [all.k[kind].work, all.k[kind].max, all.k[kind].last]))
     .filter(r => r && r.rj && r.rj.length >= 2).sort((x, y) => y.t - x.t)[0];
-  if (many) out.push('Читання журналу в одному запуску (' + hm(many.t) + '): ' + many.rj.map(sec).join(' · ') + '. Перше: без записів скрипта перед ним; ' +
+  // версія 0.5.24: скільки рядків журналу забирало кожне читання (зайнята частина із запасом; усі 3000: нижче зайнятих рядків щось є)
+  const all3 = J_LAST - J_FIRST + 1, rn = many && many.rn && many.rn.length ? many.rn : null;
+  const rows = rn ? ' (рядків за раз: ' + (rn.every(x => x === rn[0]) ? rn[0] : rn.join(' · ')) + ' з ' + all3 + ')' : '';
+  if (many) out.push('Читання журналу в одному запуску (' + hm(many.t) + '): ' + many.rj.map(sec).join(' · ') + rows + '. Перше: без записів скрипта перед ним; ' +
     'наступні: після записів, тож разом з перерахунком формул.');
   out.push('Разом сьогодні: ' + dur(all.sum) + ', запусків ' + all.n + (all.y ? ' · учора ' + dur(all.y.sum) + ', запусків ' + all.y.n + ', найдовший ' + dur(all.y.max) : '') +
     '. Межа Google для особистого акаунта: ' + PERF_QUOTA_MIN + ' хв запусків за розкладом на добу, 6 хв на один запуск.');

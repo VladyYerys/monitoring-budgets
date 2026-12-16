@@ -558,22 +558,37 @@ function regDict_(ss) {
   return { dict: out, groups: groups };
 }
 
-/** Стиль рядків r0…r1 (усі, якщо не задано). → true */
-function regStyleRows_(ss, r0, r1) {
+const REG_STYLE_PROP = 'reg_style';                                   // «день|відбиток»: який стиль скрипт востаннє поставив на всі рядки (версія 0.5.24)
+
+/**
+ * Стиль рядків r0…r1 (усі, якщо не задано). → true
+ * lazy (версія 0.5.24, з оновлення планів): стиль усіх рядків не переписується, якщо він той самий, що скрипт уже поставив сьогодні
+ * (раніше: чотири записи по 1100 клітинок за кожної синхронізації, двічі). Раз на добу ставиться завжди: якщо ви перефарбували рядки руками,
+ * кольори повернуться наступного дня або щойно рядок зміниться. Правка рядка (onEdit) і кроки таблиці ставлять стиль одразу, як і раніше.
+ */
+function regStyleRows_(ss, r0, r1, lazy) {
   const sh = ss.getSheetByName(REG_SHEET);
   if (!sh) return false;
   r0 = Math.max(r0 || REG_FIRST, REG_FIRST); r1 = Math.min(r1 || REG_LAST, REG_LAST);
   if (r1 < r0) return false;
   const n = r1 - r0 + 1, w = regWidth_(sh), D = regDict_(ss), st = regStyleOf_(sh.getRange(r0, 1, n, w).getValues(), D.dict, regPalette_(D.groups));
+  const full = r0 === REG_FIRST && r1 === REG_LAST, dp = full ? PropertiesService.getDocumentProperties() : null;
+  const mark = full ? todayKey_(ss) + '|' + hash32_(JSON.stringify(st)) : '', was = full ? dp.getProperty(REG_STYLE_PROP) : '';
+  if (lazy && full && was === mark) return true;
   const rg = sh.getRange(r0, 1, n, w);
   rg.setBackgrounds(st.bg); rg.setFontColors(st.fg); rg.setFontWeights(st.w); rg.setFontStyles(st.st);
+  if (full && was !== mark) dp.setProperty(REG_STYLE_PROP, mark);
   return true;
 }
 
-/** Увесь стиль: рядки, білі смуги між ними, прибрати старі правила кольорів. force: те саме (лишено для сумісності викликів). */
+/**
+ * Увесь стиль: рядки, білі смуги між ними, прибрати старі правила кольорів. force: ставити все зараз (збирання аркуша, кроки таблиці).
+ * Без force (оновлення планів, версія 0.5.24): рамки, ключ кольору й прибирання старих правил раз на добу, а стиль рядків лише коли змінився.
+ */
 function regColors_(ss, force) {
   const sh = ss.getSheetByName(REG_SHEET);
   if (!sh || !ss.getSheetByName(DICT_SHEET)) return false;
+  if (!force && String(PropertiesService.getDocumentProperties().getProperty(REG_STYLE_PROP) || '').slice(0, 10) === todayKey_(ss)) return regStyleRows_(ss, null, null, true);
   const r0 = REG_FIRST, area = sh.getRange(REG_FIRST, 1, REG_LAST - REG_FIRST + 1, regWidth_(sh));
   const old = rule => { try { const c = rule.getBooleanCondition(); return rule.getRanges().every(g => g.getRow() === r0) && c && String(c.getCriteriaValues()[0]).indexOf('$I' + r0) >= 0; } catch (e) { return false; } };
   const rules = sh.getConditionalFormatRules();
@@ -588,7 +603,7 @@ function regColors_(ss, force) {
   setF_(sh.getRange(REG_FIRST, colNum_(RH.key), P.length, 1), P);
   sh.getRange(REG_HEAD, colNum_(RH.key)).setValue('колір');
   area.setBorder(null, null, null, null, null, true, REG_GAP, SpreadsheetApp.BorderStyle ? SpreadsheetApp.BorderStyle.SOLID_MEDIUM : null);
-  return regStyleRows_(ss);
+  return regStyleRows_(ss, null, null, !force);
 }
 
 /** Шапка «Регулярних» нового вигляду? (крок 18; стара будова з підсумками в R:S теж рахується) */
@@ -894,21 +909,22 @@ function regPlansSyncDo_(ss, sh) {
   perfLap_('reg.plans');
   try { pfSync_(ss, rows, today); } catch (e) { /* «📏 План і факт»: наступного разу */ }
   perfLap_('reg.pf');
-  const n = REG_LAST - REG_FIRST + 1, raw = sh.getRange(REG_FIRST, 1, n, 3).getValues(), col = [], ext = [];
+  // версія 0.5.24: «Стан» і колонки боргів пишуться, лише коли змінились (читаємо їх разом з A…C одним читанням)
+  const n = REG_LAST - REG_FIRST + 1, pc = colNum_(RC.paid), raw = sh.getRange(REG_FIRST, 1, n, x30 ? pc + 4 : 10).getValues(), col = [], ext = [];
   for (let i = 0; i < n; i++) {
     const rule = rules.find(x => x.i === i), s = rule && w.state[i];
     col.push([rule ? regStateText_(rule, s, today, horizon, rows) : regBadText_(raw[i])]);
     ext.push(rule && rule.debt && rule.on ? regDebtCells_(rule, s) : ['', '', '', '', '']);
   }
-  sh.getRange(REG_FIRST, 10, n, 1).setValues(col);
+  if (bandOf_(col, raw.map(r => [r[9]]))) sh.getRange(REG_FIRST, 10, n, 1).setValues(col);
   if (x30) {
-    sh.getRange(REG_FIRST, colNum_(RC.paid), n, 5).setValues(ext);
+    if (bandOf_(ext, raw.map(r => r.slice(pc - 1, pc + 4)))) sh.getRange(REG_FIRST, pc, n, 5).setValues(ext);
     try { regBankNotes_(sh, rules, w.state, ss.getSpreadsheetTimeZone()); regBankClean_(sh); } catch (e) { /* примітки звірки: наступного разу */ }
     rules.forEach(x => {                                                // Б: отримувач з факту, що закрив план за категорією, у «Назву в банку»
       const s = w.state[x.i];
       if (s && s.learn && !x.bank && !x.debt) sh.getRange(REG_FIRST + x.i, colNum_(RC.bank)).setValue(s.learn);
     });
-    try { regStyleRows_(ss); regBudgetsSync_(ss, rules, today); } catch (e) { /* бюджети: наступного разу */ }
+    try { regStyleRows_(ss, null, null, true); regBudgetsSync_(ss, rules, today); } catch (e) { /* бюджети: наступного разу */ }
   }
   perfLap_('reg.state');
   // версія 35: бюджети на місяць тижневими планами, потім порада, що перенести (журнал читаємо знову лише після змін)

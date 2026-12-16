@@ -51,7 +51,7 @@ function shadowSave_(ss, ah, bk) {
   const sh = ss.getSheetByName(JOURNAL), sw = ss.getSheetByName(SHADOW_SHEET);
   if (!sh || !sw) return false;
   const n = J_LAST - J_FIRST + 1;
-  if (!ah || !bk) { ah = sh.getRange(J_FIRST, 1, n, J_INPUT_N).getValues(); bk = sh.getRange(J_FIRST, colNum_(JC.bankId), n, J_MOVE_N).getValues(); }
+  if (!ah || !bk) { const io = journalInputs_(ss, sh); ah = io.ah; bk = io.bk; }   // версія 0.5.24: лише зайнята частина журналу
   const old = sw.getRange(1, 1, J_LAST, 1).getValues(), out = [];
   let a = -1, b = -1;
   for (let i = 0; i < n; i++) {
@@ -90,7 +90,7 @@ function shadowIfStale_(ss, force) {
   const dp = PropertiesService.getDocumentProperties(), p = dp.getProperties(), t0 = Date.now(), today = todayKey_(ss);
   const mark = Math.max(Number(p.lastEdit || 0), Number(p.jdirty || 0));
   if (!force && p.shadow_day === today && Number(p.shadow_t || 0) > mark + SHADOW_GRACE_MS) return null;
-  const n = J_LAST - J_FIRST + 1, ah = sh.getRange(J_FIRST, 1, n, J_INPUT_N).getValues(), bk = sh.getRange(J_FIRST, colNum_(JC.bankId), n, J_MOVE_N).getValues();
+  const n = J_LAST - J_FIRST + 1, io = journalInputs_(ss, sh), ah = io.ah, bk = io.bk;   // версія 0.5.24: лише зайнята частина журналу
   const old = sw.getRange(J_FIRST, 1, n, 1).getValues();
   const same = ah.every((v, i) => shadowEnc_(v.concat(bk[i])) === String(old[i][0] || ''));
   dp.setProperties({ shadow_t: String(t0), shadow_day: today });

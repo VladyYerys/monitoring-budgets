@@ -158,13 +158,15 @@ function sortJournal_(ss) {
 function sortCore_(ss) {
   const sh = ss.getSheetByName(JOURNAL);
   if (!sh) return false;
-  const n = J_LAST - J_FIRST + 1, y = colNum_(JC.bankId), tz = ss.getSpreadsheetTimeZone();
-  const ah = sh.getRange(J_FIRST, 1, n, J_INPUT_N).getValues(), bk = sh.getRange(J_FIRST, y, n, J_MOVE_N).getValues();
+  const y = colNum_(JC.bankId), tz = ss.getSpreadsheetTimeZone();
+  const io = journalInputs_(ss, sh), ah = io.ah, bk = io.bk;              // версія 0.5.24: з таблиці читається лише зайнята частина журналу
   const rows = ah.map((v, i) => ({ v: v, b: bk[i].slice(0, BANK_N), s: bk[i][BANK_N], a: bk[i][BANK_N + 1], key: dateKey_(v[0], tz) }));
   const waitInc = Date.now() - Number(PropertiesService.getDocumentProperties().getProperty('lastEdit') || 0) < INCOMPLETE_WAIT_MS;
   const plan = planOrder_(rows, todayString_(), { now: Date.now(), waitIncomplete: waitInc });
   if (!plan) { shadowKeep_(ss, ah, bk); return false; }                // копія для захисту від стирання (14_Protect.gs)
   const val = x => (x === undefined || x === null ? '' : x), nv = plan.map(x => x.v), nb = plan.map(x => (x.b || emptyBank_()).concat([val(x.s), val(x.a)]));
+  // пишуться всі рядки до останнього зайнятого, як і раніше (не лише ті, що переїхали): так у вхідних колонках після сортування лишаються
+  // значення, а не набрані формули на зразок «=B40», які інакше дивилися б уже на інший рядок
   sh.getRange(J_FIRST, 1, plan.length, J_INPUT_N).setValues(nv);
   sh.getRange(J_FIRST, y, plan.length, J_MOVE_N).setValues(nb);
   shadowKeep_(ss, nv.concat(ah.slice(nv.length)), nb.concat(bk.slice(nb.length)));

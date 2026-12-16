@@ -171,6 +171,13 @@ function makeEnv(opts = {}) {
     return this;
   };
   R.getValue = function () { return this.sh.cell(this.r, this.c).v; };
+  // як у Таблицях: порожній діапазон це жодного значення й жодної формули (формула, що дає "", уже не порожня)
+  R.isBlank = function () {
+    const cells = this.sh.cells;
+    if (cells.size < this.nr * this.nc) { for (const [k, x] of cells) { const r = Math.floor(k / KEY), c = k - r * KEY; if (r >= this.r && r < this.r + this.nr && c >= this.c && c < this.c + this.nc && (x.f || (x.v !== '' && x.v !== null && x.v !== undefined))) return false; } return true; }
+    for (let i = 0; i < this.nr; i++) { const base = (this.r + i) * KEY + this.c; for (let j = 0; j < this.nc; j++) { const x = cells.get(base + j); if (x && (x.f || (x.v !== '' && x.v !== null && x.v !== undefined))) return false; } }
+    return true;
+  };
   // формат клітинок (фон, колір тексту, жирність, курсив): лише те, що пишуть масивами
   ['Backgrounds', 'FontColors', 'FontWeights', 'FontStyles'].forEach(k => {
     R['set' + k] = function (vals) { const sh = this.sh; sh.fmt = sh.fmt || {}; vals.forEach((row, i) => row.forEach((v, j) => { sh.fmt[k + ':' + sh.key(this.r + i, this.c + j)] = v; })); return this; };

@@ -23,6 +23,8 @@ const shadowRows = env => env.ss.getSheetByName(SHADOW).getRange(5, 1, 3000, 1).
 const journalEnc = env => { const c = env.ctx, j = env.ss.getSheetByName('Журнал'), a = j.getRange(5, 1, 3000, 8).getValues(), b = j.getRange(5, 25, 3000, 8).getValues();
   return a.map((v, i) => c.shadowEnc_(v.concat(b[i]))); };
 // «давно»: позначки старші за 6 хв (після активності журнал звіряється ще двічі), остання звірка сьогодні
+// журнал звірено з копією: зайняту частину прочитано (A…H і Y…AF, щонайменше 100 рядків), а що нижче порожньо, підтвердила сама таблиця (версія 0.5.24)
+const checked = m => m.sheet('Журнал').readCells >= 100 * 16 && m.probes >= 2;
 const calm = env => env.docProps.setProperties({ lastEdit: String(Date.now() - 20 * MIN), jdirty: String(Date.now() - 20 * MIN), shadow_t: String(Date.now() - 5 * MIN),
   shadow_day: day(env, 0), sort_seen: String(Date.now()), sort_day: day(env, 0) });
 
@@ -39,15 +41,15 @@ t('запуск без змін: журнал і копію не читає зо
   assert.strictEqual(m.sheet(SHADOW).readCells, 0); assert.strictEqual(m.writes, 0); assert.ok(m.readCells < 200, 'усього клітинок ' + m.readCells);
   // правка в журналі (onEdit ставить lastEdit) → порядок і звірка; через 15 хв ще раз (пільгові 6 хв), далі тиша
   dp.setProperty('lastEdit', String(Date.now() - 2 * MIN));
-  assert.ok(tick().sheet('Журнал').readCells >= 3000 * 16, 'після правки звірено');
-  assert.ok(tick().sheet('Журнал').readCells >= 3000 * 16, 'ще раз: остання звірка надто близько до правки');
+  assert.ok(checked(tick()), 'після правки звірено');
+  assert.ok(checked(tick()), 'ще раз: остання звірка надто близько до правки');
   calm(env);
   assert.strictEqual(tick().sheet('Журнал').readCells, 0);
   // пункт меню, розклад (не «тихий») чи імпорт: позначка jdirty → звірка
   const mark = () => Number(dp.getProperty('jdirty'));
   let was = mark();
   assert.strictEqual(c.menuOk_('тест'), true); assert.ok(mark() > was, 'пункт меню ставить позначку');
-  assert.ok(tick().sheet('Журнал').readCells >= 3000 * 16, 'після пункту меню звірено');
+  assert.ok(checked(tick()), 'після пункту меню звірено');
   calm(env); was = mark();
   assert.strictEqual(c.quietOk_(true), true); assert.strictEqual(mark(), was, '«тихий» запуск (кожні 15 хв, onEdit) позначки не ставить');
   assert.strictEqual(c.quietOk_(), true); assert.ok(mark() > was, 'інший розклад ставить');
@@ -55,7 +57,7 @@ t('запуск без змін: журнал і копію не читає зо
   c.schemaRun_(env.ss); assert.ok(mark() > was, 'кроки таблиці ставлять');
   // новий день: звірка раз на добу навіть без позначок
   calm(env); dp.setProperty('shadow_day', day(env, -1));
-  assert.ok(tick().sheet('Журнал').readCells >= 3000 * 16, 'новий день: звірено');
+  assert.ok(checked(tick()), 'новий день: звірено');
   assert.strictEqual(dp.getProperty('shadow_day'), day(env, 0));
   calm(env);
   assert.strictEqual(tick().sheet('Журнал').readCells, 0);
@@ -170,7 +172,7 @@ t('скасування чи заміна без onEdit (onChange: EDIT, OTHER):
     calm(env); was = mark();
     c.mbsChange({ changeType: type });
     assert.ok(mark() > was, type + ': позначка');
-    assert.ok(tick().sheet('Журнал').readCells >= 3000 * 16, type + ': звірено');
+    assert.ok(checked(tick()), type + ': звірено');
     assert.deepStrictEqual(shadowRows(env), journalEnc(env), 'копія дорівнює журналу');
   });
   assert.ok(shadowRows(env).some(x => x.indexOf('HOMEMAX') >= 0 && x.indexOf('95') >= 0), 'нова сума в копії');

@@ -135,7 +135,9 @@ function digest(env) {
     }));
     sheets[sh.getName()] = { n: v.length + f.length, v: sha(v.join('\n')), f: sha(f.join('\n')), notes: sha(nt.join('\n')) };
   });
-  const props = p => { const o = p.getProperties(); return sha(Object.keys(o).filter(k => k !== 'perf').sort().map(k => k + '=' + String(o[k]).split(V).join('{V}')).join('\n')); };
+  // без службових позначок, що на цифри не впливають: perf (секундомір), reg_style (який стиль «Регулярних» уже поставлено, версія 0.5.24)
+  const SKIP = ['perf', 'reg_style'];
+  const props = p => { const o = p.getProperties(); return sha(Object.keys(o).filter(k => SKIP.indexOf(k) < 0).sort().map(k => k + '=' + String(o[k]).split(V).join('{V}')).join('\n')); };
   return { sheets: sheets, order: sha(env.ss.getSheets().map(s => s.getName()).join('|')), props: props(env.docProps) + ':' + props(env.userProps) };
 }
 
@@ -217,7 +219,8 @@ function instrument(env) {
     if (typeof f !== 'function' || LOCAL.has(k)) return;
     rp[k] = function () {
       if (C.on && C.depth === 0) {
-        const x = C.m[k] = C.m[k] || { n: 0, cells: 0, one: 0 }, cells = this.nr * this.nc; x.n++; x.cells += cells; if (cells === 1) x.one++;
+        // isBlank питає таблицю «чи порожньо» й клітинок не читає: рахується як звернення без клітинок
+        const x = C.m[k] = C.m[k] || { n: 0, cells: 0, one: 0 }, cells = k === 'isBlank' ? 0 : this.nr * this.nc; x.n++; x.cells += cells; if (cells === 1) x.one++;
         const sh = C.s[this.sh.name] = C.s[this.sh.name] || { reads: 0, readCells: 0, readOne: 0, writes: 0, writeCells: 0 };   // те саме за аркушами
         if (READ.test(k)) { sh.reads++; sh.readCells += cells; if (cells === 1) sh.readOne++; } else { sh.writes++; sh.writeCells += cells; }
       }
@@ -231,7 +234,7 @@ function instrument(env) {
   const fetch0 = env.ctx.UrlFetchApp.fetch; env.ctx.UrlFetchApp.fetch = function () { if (C.on) C.fetch++; return fetch0.apply(this, arguments); };
   return C;
 }
-/** Виконати fn і повернути: { reads, readCells, writes, writeCells, one (записів по одній клітинці), journal (читань журналу цілком), props, fetch, ms, sheet(назва) }. */
+/** Виконати fn і повернути: { reads, readCells, writes, writeCells, one (записів по одній клітинці), journal (читань журналу), props, fetch, ms, sheet(назва), probes }. */
 function measure(C, fn) {
   C.m = {}; C.s = {}; C.props = 0; C.fetch = 0; C.rj = 0;
   const t0 = process.hrtime.bigint(); C.on = true;
@@ -241,6 +244,7 @@ function measure(C, fn) {
   return { out: out, reads: sum(READ, false, x => x.n), readCells: sum(READ, false, x => x.cells), writes: sum(READ, true, x => x.n), writeCells: sum(READ, true, x => x.cells),
     one: Object.keys(C.m).filter(k => /^set(Value|Formula|Note)$/.test(k)).reduce((s, k) => s + C.m[k].n, 0), journal: C.rj, props: C.props, fetch: C.fetch,
     sheet: name => C.s[name] || { reads: 0, readCells: 0, readOne: 0, writes: 0, writeCells: 0 },
+    probes: (C.m.isBlank || { n: 0 }).n,                                  // скільки разів таблицю питали «чи порожньо нижче» (без читання клітинок)
     ms: Math.round(Number(process.hrtime.bigint() - t0) / 1e6) };
 }
 
