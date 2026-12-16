@@ -39,6 +39,7 @@
     "src/47_Notify.gs",
     "src/48_Forecast.gs",
     "src/49_Savings.gs",
+    "src/50_Pics.gs",
     "src/90_Menu.gs"
   ]
 }

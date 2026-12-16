@@ -189,13 +189,13 @@ function extraReports_(ss) {
   if (dp.getProperty('rep_month') !== ym && ym < start.slice(0, 7)) dp.setProperty('rep_month', ym);
   if (dp.getProperty('rep_month') !== ym) {
     try { monthCloseIfDue_(ss); } catch (e) { /* звіт напише, що рядка ще немає */ }
-    if (ntOn_('month', ss)) { tgSend_(monthText_(ss, ym)); ntMark_(ss, 'month', '✅ надіслано'); tgPics_(ss, 'month', { mark: '✅ надіслано' }); out.push('місяць'); }
+    if (ntOn_('month', ss)) { tgSend_(monthText_(ss, ym)); ntMark_(ss, 'month', '✅ надіслано'); tgPics_(ss, 'month', { mark: '✅ надіслано', ym: ym }); out.push('місяць'); }
     else ntMark_(ss, 'month', '⏭ вимкнено');
     try {                                                                              // версія 39: «📏 План і факт» за минулий місяць
       const pf = ntOn_('planfact', ss) ? planFactText_(ss, ym) : null;
       if (pf === null) ntMark_(ss, 'planfact', '⏭ вимкнено');
       else if (!pf) ntMark_(ss, 'planfact', '⏭ виконаних регулярних планів не було');
-      else { tgSend_(pf); ntMark_(ss, 'planfact', '✅ надіслано'); out.push('план і факт'); }
+      else { tgSend_(pf); ntMark_(ss, 'planfact', '✅ надіслано'); tgPics_(ss, 'planfact', { mark: '✅ надіслано', ym: ym }); out.push('план і факт'); }
     } catch (e) { /* без цього звіту */ }
     dp.setProperty('rep_month', ym);
   }
@@ -223,7 +223,7 @@ function monthNow() {
   if (!/^\d{4}-\d{2}$/.test(ym)) { show_('📅 Підсумок місяця', ['⚠️ Потрібно рррр-мм, наприклад ' + prev + '.']); return; }
   try {
     historyWrite_(ss, ym); tgSend_(monthText_(ss, ym));
-    const p = ym === prev ? tgPics_(ss, 'month') : { n: 0 };          // графіки показують «зараз»: лише до підсумку щойно закритого місяця
+    const p = tgPics_(ss, 'month', { ym: ym });                       // графіки цього місяця (для давнішого місяця без запасних «зараз»)
     show_('📅 Підсумок місяця', ['Записано в «Історію місяців» і надіслано ✓.' + (p.n ? ' Графіків картинкою: ' + p.n + '.' : '')]);
   } catch (e) { show_('📅 Підсумок місяця', ['⚠️ ' + esc_(e.message)]); }
 }

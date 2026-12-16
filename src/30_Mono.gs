@@ -380,7 +380,7 @@ function periodEnd_(ss, job, err) {
   const last = { t: new Date().toISOString(), ok: !err, err: String(err || '').slice(0, 200), name: job.name, months: job.months, fromKey: job.fromKey,
     done: job.done, total: job.total, rep: job.rep };
   up.setProperty('period_last', JSON.stringify(last));
-  if (job.total > 1 && tgReady_() && ntOn_('period', ss)) { try { tgSend_(periodText_(last)); ntMark_(ss, 'period', '✅ надіслано'); tgPics_(ss, 'period', { mark: '✅ надіслано' }); } catch (e) { /* підсумок є в «Стані таблиці» */ } }
+  if (job.total > 1 && tgReady_() && ntOn_('period', ss)) { try { tgSend_(periodText_(last)); ntMark_(ss, 'period', '✅ надіслано'); tgPics_(ss, 'period', { mark: '✅ надіслано', fromKey: last.fromKey }); } catch (e) { /* підсумок є в «Стані таблиці» */ } }
   return last;
 }
 
@@ -522,8 +522,9 @@ function runImportDo_(attempt) {
       const why = ntSkip_(ss, 'import', { ops: (r.newOps || []).length + (r.partsNew || []).length + (r.partsClosed || []).length + (r.errors || []).length + (r.lost || 0) + (r.changed || 0) });
       if (why) { rec.tg = 'skip'; ntMark_(ss, 'import', '⏭ ' + at + ': ' + why); }                 // «🔔 Сповіщення»: скажімо, нових операцій немає
       else {
-        try { tgSend_(importText_(ss, r, { at: at, attempt: attempt })); rec.tg = 'ok'; ntMark_(ss, 'import', '✅ ' + at); } catch (e) { rec.tg = String(e && e.message || e).slice(0, 120); }
-        if (rec.tg === 'ok') tgPics_(ss, 'import', { mark: '✅ ' + at });                               // версія 0.5.22: графік картинкою після тексту
+        const box = {};                                                                              // журнал, прочитаний для тексту, піде й графіку
+        try { tgSend_(importText_(ss, r, { at: at, attempt: attempt }, box)); rec.tg = 'ok'; ntMark_(ss, 'import', '✅ ' + at); } catch (e) { rec.tg = String(e && e.message || e).slice(0, 120); }
+        if (rec.tg === 'ok') tgPics_(ss, 'import', { mark: '✅ ' + at, rows: box.rows });               // версія 0.5.22: графік картинкою після тексту
       }
     }
     perfLap_('tg');
@@ -890,11 +891,11 @@ function importReport_(r) {
 }
 
 /** Повідомлення в Telegram після імпорту за розкладом. */
-function importText_(ss, r, meta) {
+function importText_(ss, r, meta, box) {
   const ops = r.newOps || [], t = r.todayOps || { out: 0, inc: 0, n: 0 }, today = todayKey_(ss);
   const out = ops.filter(o => o.amt < 0).reduce((x, o) => x - o.amt, 0), inc = ops.filter(o => o.amt > 0).reduce((x, o) => x + o.amt, 0);
   let own = null, rows = [];
-  try { SpreadsheetApp.flush(); own = mainByLabel_(ss)('Доступно моїх сьогодні'); rows = readJournal_(ss).filter(o => !o.blank); } catch (e) { /* без цього */ }
+  try { SpreadsheetApp.flush(); own = mainByLabel_(ss)('Доступно моїх сьогодні'); rows = readJournal_(ss).filter(o => !o.blank); if (box) box.rows = rows; } catch (e) { /* без цього */ }
   const signed = x => (x > 0 ? '+' : '') + money0_(x), many = r.accounts.filter((a, i, x) => x.indexOf(a) === i).length > 1;
   const lines = ['🏦 <b>Банк · ' + meta.at + '</b> ✓' + (meta.attempt ? ' (з ' + (meta.attempt + 1) + '-ї спроби)' : '')];
   lines.push(ops.length ? 'Нових операцій: <b>' + ops.length + '</b>' + (out ? ' · списано <b>' + money0_(out) + '</b>' : '') +

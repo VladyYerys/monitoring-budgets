@@ -6,9 +6,8 @@
  * після імпорту з банку, тижневий (понеділок) і місячний (1-го) звіти, збої.
  * Окремий бот для кожної таблиці: так повідомлення не переплутаються.
  * Сім'я: додайте бота в сімейну групу Telegram і напишіть у групі /start: підсумок піде в групу.
- * Графіки (версія 0.5.22): після тексту ранкового, імпорту, тижня, місяця й імпорту за період іде відповідний графік картинкою,
- * окремим тихим повідомленням (tgPics_). Вимикач на кожне сповіщення: «🔔 Сповіщення», колонка «Графік». Картинка не вийшла: текст уже пішов,
- * причина в «🩺 Стан таблиці» і в самоперевірці наступного ранку.
+ * Графіки (версії 0.5.22 і 0.5.23): після тексту сповіщення йде його графік картинкою, окремим тихим повідомленням (tgPics_ у 50_Pics.gs;
+ * тут лише надсилання: tgPhotos_). Вимикач на кожне сповіщення: «🔔 Сповіщення», колонка «Графік».
  */
 
 const TG_HOUR = 5;
@@ -34,15 +33,19 @@ function tgAnswer_(res, hide) {
 }
 
 const TG_URL_MAX = 1900;                                             // UrlFetchApp: адреса запиту до 2 КБ
+const TG_CAPTION_MAX = 1000;                                         // Telegram: підпис під фото до 1024 знаків
+/** Адреса запиту до бота з параметрами в ній (порожні пропускаються). */
+function tgUrl_(token, method, params) {
+  const q = Object.keys(params || {}).filter(k => params[k] !== '' && params[k] !== null && params[k] !== undefined)
+    .map(k => encodeURIComponent(k) + '=' + encodeURIComponent(String(params[k]))).join('&');
+  return TG_API + token + '/' + method + (q ? '?' + q : '');
+}
 /**
  * Файли в Telegram (multipart/form-data): текстові параметри в адресі запиту, у тілі лише файли. Так підпис кирилицею не залежить від того,
  * як UrlFetchApp кодує текстові поля multipart. files: { ім'я поля: Blob }.
  */
 function tgUpload_(token, method, params, files) {
-  const hide = s => String(s).split(token).join('•••');
-  const q = Object.keys(params).filter(k => params[k] !== '' && params[k] !== null && params[k] !== undefined)
-    .map(k => encodeURIComponent(k) + '=' + encodeURIComponent(String(params[k]))).join('&');
-  const url = TG_API + token + '/' + method + (q ? '?' + q : '');
+  const hide = s => String(s).split(token).join('•••'), url = tgUrl_(token, method, params);
   if (url.length > TG_URL_MAX) throw new Error('задовгі параметри запиту (' + url.length + ' символів)');
   let res;
   try { res = UrlFetchApp.fetch(url, { method: 'post', payload: files, muteHttpExceptions: true }); }
@@ -66,31 +69,34 @@ function tgSend_(text) {
   return tgCall_(token, 'sendMessage', { chat_id: chat, text: text, parse_mode: 'HTML', disable_web_page_preview: true });
 }
 
-/* ---------- графіки картинками (версія 0.5.22) ---------- */
-
-const TGP_MAX = 2;                                                   // графіків на одне сповіщення
-const TGP_LATE_MS = 4 * 60 * 1000;                                   // запуск уже триває довше: без картинок (межа Google: 6 хв на запуск)
+/* ---------- картинки (які графіки, вигляд і дані: 50_Pics.gs) ---------- */
 
 /**
- * Картинки в чат без звуку. Одна: sendPhoto з підписом. Кілька: альбомом (sendMediaGroup, підпис з усіма назвами під першою);
- * альбом не вийшов: по одній. pics: [{ blob, title }]. → скільки надіслано; жодної: помилка.
+ * Картинки в чат без звуку. Одна: sendPhoto з підписом. Кілька: альбомом (sendMediaGroup, підписи всіх рядками під першою); альбом не вийшов:
+ * по одній. pics: [{ blob, title, cap (підпис з цифрами), icon }]. Підпис з цифрами не вміщається в адресу запиту: лишаються назви.
+ * → скільки надіслано; жодної: помилка.
  */
 function tgPhotos_(pics) {
   const up = PropertiesService.getUserProperties(), token = up.getProperty('tg_token'), chat = up.getProperty('tg_chat');
   if (!token || !chat) throw new Error('бот не підключено («🚀 Підключення», крок 2)');
   if (!modOn_('tg')) throw new Error('модуль «📨 Telegram» вимкнено (' + MOD_WHERE + ')');
   const base = { chat_id: chat, disable_notification: 'true' };
-  const one = p => tgUpload_(token, 'sendPhoto', Object.assign({ caption: '📈 ' + p.title }, base), { photo: p.blob });
+  const text = (p, full) => (p.icon || '📈') + ' ' + (full && p.cap ? p.cap : p.title);
+  const photo = (p, full) => Object.assign({ caption: text(p, full) }, base);
+  const album = full => Object.assign({ media: JSON.stringify(pics.map((p, i) => {
+    const m = { type: 'photo', media: 'attach://p' + i };
+    if (!i) m.caption = pics.map(x => text(x, full)).join('\n');
+    return m;
+  })) }, base);
+  const fits = (method, params) => tgUrl_(token, method, params).length <= TG_URL_MAX;
+  const full = pics.every(p => fits('sendPhoto', photo(p, true))) && (pics.length === 1 || fits('sendMediaGroup', album(true))) &&
+    pics.map(p => text(p, true)).join('\n').length <= TG_CAPTION_MAX;
+  const one = p => tgUpload_(token, 'sendPhoto', photo(p, full), { photo: p.blob });
   if (pics.length === 1) { one(pics[0]); return 1; }
   try {
     const files = {};
-    const media = pics.map((p, i) => {
-      files['p' + i] = p.blob;
-      const m = { type: 'photo', media: 'attach://p' + i };
-      if (!i) m.caption = '📈 ' + pics.map(x => x.title).join(' · ');
-      return m;
-    });
-    tgUpload_(token, 'sendMediaGroup', Object.assign({ media: JSON.stringify(media) }, base), files);
+    pics.forEach((p, i) => { files['p' + i] = p.blob; });
+    tgUpload_(token, 'sendMediaGroup', album(full), files);
     return pics.length;
   } catch (e) {
     let n = 0, last = e;
@@ -100,94 +106,7 @@ function tgPhotos_(pics) {
   }
 }
 
-/**
- * Після тексту сповіщення id: відповідні графіки картинками (NT[id].pics: перші TGP_MAX, які є в цій таблиці). Вимикач: «🔔 Сповіщення»,
- * колонка «Графік». Помилку не кидає й сповіщення не зупиняє: текст уже пішов. opt.mark: текст «Останнє» цього сповіщення, до нього
- * дописується «📈 n» чи «📈 не вийшло»; opt.force: не дивитись на вимикач (меню). → { n, err, skip, way }
- */
-function tgPics_(ss, id, opt) {
-  const out = { n: 0, err: '', skip: '', way: '' }, def = ntDef_(id);
-  if (!def || !def.pics) return out;                                   // цьому сповіщенню графік не відповідає
-  perfLap_('tg');                                                      // секундомір: до цього місця надсилався текст
-  try {
-    if (!tgReady_()) out.skip = 'Telegram не підключено';
-    else if (!(opt && opt.force) && !ntPicOn_(id, ss)) out.skip = 'вимкнено';
-    else if (PERF_ && Date.now() - PERF_.t0 > TGP_LATE_MS) out.err = 'запуск уже тривав понад ' + Math.round(TGP_LATE_MS / 60000) + ' хв: цього разу без графіків';
-    else {
-      SpreadsheetApp.flush();
-      const specs = dashSpecs_(chartsGroups_(ss).length, chartsHolesN_(ss), modOn_('credit')), got = [];
-      for (const k of def.pics) {
-        if (got.length >= TGP_MAX) break;
-        const r = dashPng_(ss, k, specs);
-        if (r.blob) got.push(r); else if (r.err && !out.err) out.err = 'графік ' + tgpName_(k) + ': ' + r.err;
-      }
-      if (got.length) { out.n = tgPhotos_(got); out.way = got[0].way; }
-    }
-  } catch (e) { out.err = String(e && e.message || e).slice(0, 200); }
-  try {
-    if (out.n || out.err) {
-      const dp = PropertiesService.getDocumentProperties(), now = Date.now(), prev = tgpLast_(dp);
-      let bad = prev && prev.bad || null;                              // останній збій живе, доки це саме сповіщення не піде з графіком
-      if (out.err) bad = { t: now, id: id, err: out.err.slice(0, 200) };
-      else if (bad && bad.id === id) bad = null;
-      dp.setProperty('tgp_last', JSON.stringify({ t: now, id: id, n: out.n, way: out.way, bad: bad }));
-      if (opt && opt.mark) ntMark_(ss, id, opt.mark + (out.n ? ' · 📈 ' + out.n : ' · 📈 не вийшло'));
-    }
-  } catch (e) { /* позначка не критична */ }
-  perfLap_('pic');
-  return out;
-}
-
-/** Останні графіки: { t, id, n, way, bad: { t, id, err } | null } або null. bad: останній збій (і частковий). */
-function tgpLast_(dp) { return jsonProp_(dp || PropertiesService.getDocumentProperties(), 'tgp_last'); }
-
-/** Текст останнього збою за останні 2 доби: «дд.мм гг:хв (сповіщення): причина», інакше ''. */
-function tgpBad_(l, tz) {
-  const b = l && l.bad;
-  if (!b || !b.err || Date.now() - Number(b.t || 0) > 48 * 3600 * 1000) return '';
-  const d = ntDef_(b.id);
-  return Utilities.formatDate(new Date(b.t), tz, 'dd.MM HH:mm') + (d ? ' (' + d.name + ')' : '') + ': ' + esc_(b.err);
-}
-
-/** Самоперевірка ранкового: графік не вийшов (за останні 2 доби) → рядок, інакше ''. */
-function tgpIssue_(dp, tz) {
-  const bad = tgpBad_(tgpLast_(dp), tz);
-  return bad ? 'графік картинкою не вийшов ' + bad + '. Вимкнути: «' + NOTIFY_SHEET + '», колонка «' + NT_COLS[NT_PIC_COL - 1] + '»' : '';
-}
-
-/** Рядок «🩺 Стан таблиці». */
-function tgpStatus_(dp, tz) {
-  const l = tgpLast_(dp), where = 'вимикач: «' + NOTIFY_SHEET + '», колонка «' + NT_COLS[NT_PIC_COL - 1] + '»; перевірка: «📨 Telegram зараз → 🖼 Графіки (перевірка)»';
-  if (!l) return 'Графіки картинкою: ще не надсилались (' + where + ').';
-  const d = ntDef_(l.id), at = Utilities.formatDate(new Date(l.t), tz, 'dd.MM HH:mm') + (d ? ', ' + d.name : ''), bad = tgpBad_(l, tz);
-  return (l.n ? 'Графіки картинкою: останні ' + at + ': ' + l.n + ' шт. (' + (TGP_WAY_NAMES[l.way] || l.way) + ').' : 'Графіки картинкою: останнього разу (' + at + ') жодного.') +
-    (bad ? ' ⚠️ Не вийшло ' + bad + ' (' + where + ').' : '');
-}
-
 /* ---------- меню ---------- */
-
-/** Усі графіки, що йдуть у сповіщення, одразу в Telegram (кожен окремо); у вікні: який спосіб спрацював для кожного. */
-function telegramPicsNow() {
-  const T = '🖼 Графіки в Telegram';
-  if (!menuOk_(T)) return;
-  const ss = SpreadsheetApp.getActive();
-  if (!tgReady_()) { show_(T, ['⚠️ Telegram не підключено або модуль «📨 Telegram» вимкнено: «🚀 Підключення», кроки 2 і 5.']); return; }
-  SpreadsheetApp.flush();
-  const keys = [], lines = [];
-  NT.forEach(x => (x.pics || []).forEach(k => { if (keys.indexOf(k) < 0) keys.push(k); }));
-  const specs = dashSpecs_(chartsGroups_(ss).length, chartsHolesN_(ss), modOn_('credit'));
-  let sent = 0;
-  keys.forEach(k => {
-    const name = esc_(tgpName_(k)), r = dashPng_(ss, k, specs, true);
-    if (r.skip) { lines.push('○ ' + name + ': у вашій таблиці цього графіка немає (модуль ліміту, групи витрат чи «чорні діри»).'); return; }
-    const bad = Object.keys(r.errs || {}).map(w => TGP_WAY_NAMES[w] + ': ' + esc_(r.errs[w])).join('; ');
-    if (!r.blob) { lines.push('⚠️ ' + name + ': картинку зняти не вдалося (' + (bad || esc_(r.err)) + ').'); return; }
-    try { tgPhotos_([r]); sent++; lines.push('✓ ' + name + ': надіслано, спосіб «' + TGP_WAY_NAMES[r.way] + '»' + (bad ? ' (не вийшло: ' + bad + ')' : '') + '.'); }
-    catch (e) { lines.push('⚠️ ' + name + ': картинку знято, але Telegram не прийняв: ' + esc_(e.message)); }
-  });
-  show_(T, lines.concat(['', sent ? 'Гляньте Telegram: чи читаються підписи й чи той вигляд. Альбомом (два графіки одним повідомленням, як у ранковому): «📨 Telegram зараз → 🌅 Ранковий підсумок».'
-    : 'Жодного графіка не надіслано.', 'Які сповіщення йдуть з графіком: «' + NOTIFY_SHEET + '», колонка «' + NT_COLS[NT_PIC_COL - 1] + '».']));
-}
 
 /** Перший раз: токен від @BotFather; далі: /start у боті, і скрипт запам'ятає чат. */
 function connectTelegram() {
@@ -308,7 +227,7 @@ function sendMorningDo_(ss, test) {
   }
   status('✅ надіслано ' + stamp() + (test ? ' (вручну)' : ''));
   if (!test) { dp.setProperty('tg_sent_day', rep.today); dp.setProperty('tg_prev_day', rep.today); }
-  const pics = tgPics_(ss, 'morning', { mark: '✅ надіслано' + (test ? ' (вручну)' : '') });   // графіки: після позначки «сьогодні надіслано», щоб збій картинки не дав повтору тексту
+  const pics = tgPics_(ss, 'morning', { mark: '✅ надіслано' + (test ? ' (вручну)' : ''), rows: rep.rows });   // графіки: після позначки «сьогодні надіслано», щоб збій картинки не дав повтору тексту
   if (!test) {
     try { extraReports_(ss); } catch (e) { /* тиждень / місяць: наступного ранку */ }
     perfLap_('extra');
@@ -336,7 +255,7 @@ function buildMorning_(ss, opts) {
   try { m.flex = planFlexFn_(regList_(ss), regDict_(ss).dict); } catch (e) { m.flex = null; }        // що можна переносити (версія 35)
   MORNING_BLOCKS.forEach(b => { if (!b[0] || ntOn_(b[0], ss)) b[1](m); });      // вимкнений блок на «🔔 Сповіщення»: його немає в підсумку
   const yOps = m.rows.filter(o => o.key === m.yday && !isPlan_(o.e) && !isDone_(o.e) && Number(o.m) !== 1).length;
-  return { text: morningText_(m), alerts: m.alerts, issues: m.issues, today: today, yOps: yOps };
+  return { text: morningText_(m), alerts: m.alerts, issues: m.issues, today: today, yOps: yOps, rows: m.rows };
 }
 
 /** Блоки ранкового підсумку: [id рядка на «🔔 Сповіщення» (порожньо: завжди), функція]. Самоперевірка рахується завжди, показ: morningText_. */

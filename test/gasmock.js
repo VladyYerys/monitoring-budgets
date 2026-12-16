@@ -207,6 +207,7 @@ function makeEnv(opts = {}) {
     this.sh.put(this.r + i, this.c + j, p === undefined ? x.v : p, f); })); return this; };
   R.setFormula = function (f) { return this.setFormulas([[f]]); };
   R.setNote = function (t) { this.sh.notes = this.sh.notes || {}; this.sh.notes[this.getA1Notation()] = t; return this; };
+  R.getNote = function () { return String(this.getNotes()[0][0] || ''); };
   R.getNotes = function () {
     const n = this.sh.notes || {}, o = Array.from({ length: this.nr }, () => new Array(this.nc).fill(''));
     Object.keys(n).forEach(a1 => {                                        // примітка зберігається за адресою клітинки

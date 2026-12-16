@@ -136,6 +136,9 @@ const STEPS = [
   { v: 50, title: '🖼 Графіки в Telegram: після тексту ранкового підсумку, імпорту з банку, тижня й місяця приходить відповідний графік картинкою ' +
     '(дані ті самі, що на «' + DASH_SHEET + '»); вимикач на кожне сповіщення: нова колонка «Графік» на «' + NOTIFY_SHEET + '»',
     auto: ss => stepPics50_(ss), done: ss => picsOk50_(ss) },
+  { v: 51, title: '🖼 Графіки в Telegram: у кожного сповіщення свої графіки про те саме, що й текст (тиждень по днях і за категоріями, місяць за категоріями, ' +
+    'сьогодні за категоріями, бюджети, план і факт), у ранковому другий графік щодня інший; новий вигляд картинок і головні цифри в підписі під ними',
+    auto: ss => stepPics51_(ss), done: ss => picsOk51_(ss) },
 ];
 /** Остання версія таблиці в цьому коді. */
 function schemaLast_() { return STEPS[STEPS.length - 1].v; }
@@ -868,11 +871,27 @@ function picsOk50_(ss) {
 function stepPics50_(ss) {
   buildNotify_(ss);
   try { if (modOn_('backup') && PropertiesService.getDocumentProperties().getProperty('prot') === 'on') applyProtection_(ss); } catch (e) { /* захист не критичний */ }
-  return ['Після тексту сповіщення тепер приходить відповідний графік картинкою, окремим тихим повідомленням. ' +
-    NT.filter(x => x.pics).map(x => x.name + ': ' + x.pics.map(tgpName_).join(', ')).join('; ') +
-    ' (де їх більше: перші ' + TGP_MAX + ', які є у вашій таблиці).',
+  return ['Після тексту сповіщення тепер приходить відповідний графік картинкою, окремим тихим повідомленням. ' + NT.filter(x => x.pics).map(x => x.name + ': ' + tgpWhat_(x.id)).join('; ') + '.',
     '«' + NOTIFY_SHEET + '»: нова колонка «' + NT_COLS[NT_PIC_COL - 1] + '», «' + MOD_NO + '» прибирає картинку з цього сповіщення. Подивитись усі графіки одразу: ' +
     'меню «📨 Telegram зараз → 🖼 Графіки (перевірка)».'];
+}
+
+/** Версія 51: «📏 План і факт» уже з вибором у колонці «Графік», підказка колонки нова (про графік дня в ранковому). */
+function picsOk51_(ss) {
+  const sh = ss.getSheetByName(NOTIFY_SHEET), c = ntConf_(ss).planfact;
+  if (!sh || !c || !picsOk50_(ss)) return false;
+  const v = String(sh.getRange(c.row, NT_PIC_COL).getValue());
+  return (v === MOD_YES || v === MOD_NO) && String(sh.getRange(NT_HEAD, NT_PIC_COL).getNote()).indexOf('щодня інший') >= 0;
+}
+
+/** Версія 51 (0.5.23): свої графіки на кожне сповіщення. На аркуші: «Графік» і для «📏 План і факт», нова підказка колонки. Ваші «так» / «ні» лишаються. */
+function stepPics51_(ss) {
+  buildNotify_(ss);
+  NT_CACHE_ = null;
+  try { if (modOn_('backup') && PropertiesService.getDocumentProperties().getProperty('prot') === 'on') applyProtection_(ss); } catch (e) { /* захист не критичний */ }
+  return ['Графіки в Telegram тепер свої в кожного сповіщення. ' + NT.filter(x => x.pics).map(x => x.name + ': ' + tgpWhat_(x.id)).join('; ') + '.',
+    'Картинки в новому вигляді: більші підписи, легенда вгорі, вісь у тисячах; головні цифри стоять у підписі під картинкою. Подивитись усі одразу: ' +
+    'меню «📨 Telegram зараз → 🖼 Графіки (перевірка)». Вимикач той самий: «' + NOTIFY_SHEET + '», колонка «' + NT_COLS[NT_PIC_COL - 1] + '».'];
 }
 
 /** Теги журналу «[Регулярний] Старе…», «[Борг] Старе…» → нова назва (map: { старе: нове }). Інші назви з тим самим початком не чіпає. → скільки рядків */
