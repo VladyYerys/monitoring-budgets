@@ -259,6 +259,7 @@ function settingsReasons_(sh) {
  *   4) велика сума: від суми з «Налаштувань» (B38) або від 15 % надходжень у «мої» за бюджетний місяць → «📦 Планова велика покупка»;
  *   5) «чорна діра» (кава, доставка, таксі, дрібні покупки) → «🛒 Імпульс / не втримався»;
  *   6) решта → «📅 Не вистачило до зарплати».
+ * Повернення (версія 0.5.26, B-44), що зменшило «з ліміту»: причина тієї покупки (reasonBack_), інакше ті самі сходинки: «чому з ліміту» сходиться.
  * Причину шукаємо в списку за словом (перейменували «Здоров'я» в «🏥 Лікування й здоров'я»: теж знайдеться); такої немає: наступна сходинка.
  * Лише факти за останні 40 днів; рядок, куди скрипт уже ставив причину, вдруге не чіпаємо (ви зітерли: так і лишиться). Ваша звичка рахує лише
  * ваші причини (не ті, що поставив скрипт і ви не змінили).
@@ -314,6 +315,15 @@ function reasonLearn_(rows, auto) {
   return out;
 }
 
+/** Чиста функція (версія 0.5.26, B-44): причина покупки, яку повернули рядком o: той самий магазин і категорія, до 60 днів раніше, з ліміту; або ''. */
+function reasonBack_(o, rows) {
+  const shopOf = x => { const s = String(x.bank && x.bank[1] || ''), m = s.match(REFUND_RE); return refundShop_(m ? s.slice(m[0].length) : s); }, shop = shopOf(o);
+  if (shop.length < 2) return '';
+  const buy = rows.filter(x => Number(x.w) > 0.005 && String(x.h || '').trim() && x.c === o.c && x.key && x.key <= o.key && x.key >= addDays_(o.key, -REFUND_DAYS) && shopOf(x) === shop)
+    .sort((a, b) => (a.key > b.key ? -1 : a.key < b.key ? 1 : 0))[0];
+  return buy ? String(buy.h).trim() : '';
+}
+
 /** Причини «з ліміту» в журнал (модуль «💳 Кредитний ліміт», «Налаштування» B37 не «ні»). → скільки поставлено */
 function reasonsSync_(ss, rows) {
   const j = ss.getSheetByName(JOURNAL), d = ss.getSheetByName(DICT_SHEET), set = ss.getSheetByName(SETTINGS_SHEET);
@@ -332,11 +342,11 @@ function reasonsSync_(ss, rows) {
   const learned = reasonLearn_(rows, auto), from = addDays_(today, -REASON_DAYS), h = colNum_(JC.reason);
   let n = 0;
   rows.forEach(o => {
-    if (o.blank || o.e !== STATUS_FACT || !(Number(o.w) > 0) || String(o.h || '').trim() || !o.key || o.key < from || o.key > today) return;
+    if (o.blank || o.e !== STATUS_FACT || !(Math.abs(Number(o.w)) > 0.005) || String(o.h || '').trim() || !o.key || o.key < from || o.key > today) return;
     const k = reasonKey_(o);
     if (!k || auto[k] !== undefined) return;
     const q = dateKey_(o.q, tz), big = fixed > 0 ? fixed : Math.round((inc[q] || 0) * REASON_BIG_SHARE);
-    const r = reasonFor_(o, { list: list, types: types, holes: holes, learned: learned, big: big });
+    const back = Number(o.w) < 0, r = (back && reasonBack_(o, rows)) || reasonFor_(back ? Object.assign({}, o, { b: Math.abs(Number(o.b) || 0) }) : o, { list: list, types: types, holes: holes, learned: learned, big: big });
     if (!r) return;
     j.getRange(o.row, h).setValue(r);
     auto[k] = r; o.h = r; n++;

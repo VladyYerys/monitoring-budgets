@@ -79,7 +79,7 @@ function factStats_(rows, from, to) {
     const v = Number(o.o) || 0;
     if (o.i === T_SPEND) { s.spent += v; addTo_(s.cats, o.c || 'без категорії', v); }
     if (o.p) { s.holeSum += v; addTo_(s.holes, o.p, v); }
-    if (Number(o.w) > 0.005) { s.limit += Number(o.w); addTo_(s.reasons, o.x || o.h || 'без причини', Number(o.w)); }
+    if (Math.abs(Number(o.w)) > 0.005) { s.limit += Number(o.w); addTo_(s.reasons, o.x || o.h || 'без причини', Number(o.w)); }   // версія 0.5.26: повернення мінусом
   });
   return s;
 }

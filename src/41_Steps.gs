@@ -139,6 +139,13 @@ const STEPS = [
   { v: 51, title: '🖼 Графіки в Telegram: у кожного сповіщення свої графіки про те саме, що й текст (тиждень по днях і за категоріями, місяць за категоріями, ' +
     'сьогодні за категоріями, бюджети, план і факт), у ранковому другий графік щодня інший; новий вигляд картинок і головні цифри в підписі під ними',
     auto: ss => stepPics51_(ss), done: ss => picsOk51_(ss) },
+  { v: 52, title: '💳 Нові покупки частинами не губляться: «Платіж X» завжди перший платіж покупки (і без «monomarket», і «X- monomarket», «X_monomarket»), ' +
+    'немає вільного рядка на «Регулярних»: місце звільняє приклад; уже записані покупки без рядка додано в борги; вставлений рядок «Регулярних» отримує свої формули',
+    auto: ss => stepParts52_(ss), done: ss => !ss.getSheetByName(JOURNAL) || !ss.getSheetByName(REG_SHEET) ||
+      PropertiesService.getDocumentProperties().getProperty('parts_v52') === '1' },
+  { v: 53, title: '↔ Свої картки, позики й «з ліміту»: гроші з вашої картки, якої немає в таблиці, йдуть у «мої»; «Розстрочка на картку»: борг, а не ваші гроші; ' +
+    'повернення спершу зменшує «з ліміту»; зняття з банки не робить «відкладено на погашення» від\'ємним',
+    auto: ss => stepMine53_(ss), done: ss => !ss.getSheetByName(JOURNAL) || (limitOk53_(ss) && PropertiesService.getDocumentProperties().getProperty('own_v53') === '1') },
 ];
 /** Остання версія таблиці в цьому коді. */
 function schemaLast_() { return STEPS[STEPS.length - 1].v; }
@@ -892,6 +899,73 @@ function stepPics51_(ss) {
   return ['Графіки в Telegram тепер свої в кожного сповіщення. ' + NT.filter(x => x.pics).map(x => x.name + ': ' + tgpWhat_(x.id)).join('; ') + '.',
     'Картинки в новому вигляді: більші підписи, легенда вгорі, вісь у тисячах; головні цифри стоять у підписі під картинкою. Подивитись усі одразу: ' +
     'меню «📨 Telegram зараз → 🖼 Графіки (перевірка)». Вимикач той самий: «' + NOTIFY_SHEET + '», колонка «' + NT_COLS[NT_PIC_COL - 1] + '».'];
+}
+
+/** Версія 53: формули «з моїх» / «з ліміту» з поверненнями; лічильник «без причини» на «Головному» лише для витрат. */
+const V_BACK_MARK = 'T{r}-MAX(T{r},MIN(0,', MAIN_NOREASON = 'З ліміту без причини (рядків)';
+function limitOk53_(ss) {
+  const m = ss.getSheetByName(MAIN_SHEET), i = m ? mainRowOf_(m, MAIN_NOREASON) : 0;
+  return journalHas_(ss, JC.fromMine, V_BACK_MARK) && journalHas_(ss, JC.limitWhy, 'N(W{r})=0') && (!i || String(m.getRange(i, 2).getFormula()).indexOf('">0"') >= 0);
+}
+/** Рядок показника на «Головному» за підписом; немає: 0. */
+function mainRowOf_(m, label) {
+  const i = m.getRange(1, 1, Math.min(Math.max(m.getLastRow(), 1), 150), 1).getValues().findIndex(r => String(r[0]) === label);
+  return i + 1;
+}
+
+/** Версія 53 (0.5.26: B-36, B-44, B-45, B-46). Ваші суми й категорії, які ви обрали самі, не змінюються. */
+function stepMine53_(ss) {
+  const out = [], dp = PropertiesService.getDocumentProperties(), sh = ss.getSheetByName(JOURNAL);
+  const one = x => dd_(x.key) + ' ' + money0_(x.abs) + ' «' + x.desc + '»', list = (a, k) => a.slice(0, k).map(one).join('; ') + (a.length > k ? '; … ще ' + (a.length - k) : '');
+  const own = ownRepair_(ss), head = [];
+  if (own.put.length) head.push('Гроші з ваших рахунків, яких немає в таблиці, тепер у «моїх» («' + CAT_FROM_OWN + '»): ' + list(own.put, 8) + ', разом ' + money0_(own.put.reduce((s, x) => s + x.abs, 0)) +
+    '. Досі «мої» їх не бачили, хоч переказ на таку картку рахувався витратою.');
+  if (own.ask.length) head.push('💡 Круглі суми лишив «між своїми», не в «моїх»: ' + list(own.ask, 6) + '. Це ваші гроші? Оберіть «' + CAT_FROM_OWN + '». Розстрочка чи позика: «' + CAT_LOAN_IN +
+    '» і рядок боргу на «' + REG_SHEET + '».');
+  if (head.length) out.push(head.join(' '));
+  if (!limitOk53_(ss)) {
+    const fs = journalFormulas_();
+    [JC.fromMine, JC.fromLimit, JC.limitWhy].forEach(c => {
+      const rows = [];
+      for (let r = J_FIRST; r <= J_LAST; r++) rows.push([rowF_(fs[c], r)]);
+      setF_(sh.getRange(J_FIRST, colNum_(c), rows.length, 1), rows);
+    });
+    const m = ss.getSheetByName(MAIN_SHEET), i = m ? mainRowOf_(m, MAIN_NOREASON) : 0, row = mainRows_().find(x => x[0] === MAIN_NOREASON);
+    if (i && row) setF_(m.getRange(i, 2), [[row[1]]]);
+    out.push('«З ліміту»: повернення за покупку й зняття з банки спершу зменшують узяте з ліміту (раніше все йшло в «з моїх», навіть коли «мої» в мінусі). ' +
+      '«З ліміту цього місяця», «' + MONTHS_SHEET + '», «Чому брав з ліміту» й звіти перерахуються самі.');
+  }
+  const back = saveRepair_(ss), loan = loanRepair_(ss);
+  if (back.length) out.push('🫙 Зняття з банки: ' + back.map(x => dd_(x.key) + ' ' + money0_(x.abs) + ' («' + x.was + '» → «' + x.now + '»)').join('; ') +
+    ': у «відкладено на погашення» було менше, ніж знято, тож воно ставало від\'ємним.');
+  if (loan.cats) out.push('💳 «' + LOAN_NAME + '»: ' + loan.cats + ' надходжень тепер «' + CAT_LOAN_IN + '» (не ваші гроші, у «мої» не йдуть).' + (loan.loans.length ? ' ' +
+    loanLines_({ loans: loan.loans }).join(' ').replace(/<\/?b>/g, '') : ''));
+  dp.setProperty('own_v53', '1');
+  try { SpreadsheetApp.flush(); reasonsSync_(ss); } catch (e) { /* причини поставить розклад */ }
+  return out.length ? out : ['Переказів зі своїх карток поза таблицею, позик і зайвих знять немає; формули «з ліміту» на місці.'];
+}
+
+/** Версія 52 (0.5.25: B-35, B-47): вставлені рядки «Регулярних», покупки частинами без рядка боргу, плани. Ваші категорії, суми й рядки не змінюються. */
+function stepParts52_(ss) {
+  const out = [], sh = ss.getSheetByName(REG_SHEET), dp = PropertiesService.getDocumentProperties();
+  dp.deleteProperty(REG_FIX_PROP);
+  const fix = regRowsFix_(ss, sh), r = partsRepair_(ss);
+  const list = (a, k) => a.slice(0, k).join(', ') + (a.length > k ? ' і ще ' + (a.length - k) : '');
+  if (r.added.length) out.push('Покупки частинами, яких не було в боргах і прогнозі: додано рядків ' + r.added.length + ' (' +
+    list(r.added.map(x => x.name + ' ' + money0_(x.monthly) + ', ' + x.day + '-го'), 14) + '), разом ' + money0_(r.added.reduce((s, x) => s + x.monthly, 0)) +
+    ' на місяць. Впишіть їм «Суму всього» (' + RC.total + ') з застосунку банку: без неї є лише найближчі плани.');
+  if (r.left.length) out.push('⚠️ ' + partsLostText_(r.left).replace(/<\/?b>/g, ''));
+  if (r.cats) out.push('Операції «Платіж МАГАЗИН» у журналі отримали категорію «' + CAT_PARTS + '»: ' + r.cats + (r.off ? ', з них скасованих (Mono повернув платіж, рядка для них не треба): ' + r.off : '') + '.');
+  if (r.days.length) out.push('День платежу й «З» за першим платежем, а не за достроковим погашенням: ' + list(r.days, 10) + '.');
+  if (r.renamed.length) out.push('Назви без «monomarket»: ' + list(r.renamed, 6) + ' (і в журналі).');
+  if (r.swapped.length) out.push('Місце на «' + REG_SHEET + '» звільнили приклади з «ні», яких ви не вмикали: ' + list(r.swapped, 12) + '.');
+  if (fix && fix.formulas) out.push('«' + REG_SHEET + '»: службові формули знову в усіх рядках (вставлений рядок їх не мав, тож не йшов у «Борги / міс» і «Лишається»).');
+  if (fix && fix.blocks) out.push('«' + REG_SHEET + '»: ліміти й «💰 Накопичення» знову на своїх місцях (вони з\'їхали через вставлений чи видалений рядок).');
+  if (fix && fix.moved.length) out.push('«' + REG_SHEET + '»: рядки, що опинились нижче ' + REG_LAST + '-го й не рахувались, перенесено в таблицю: ' + list(fix.moved, 8) + '.');
+  if (fix && fix.left.length) out.push('⚠️ «' + REG_SHEET + '»: нижче ' + REG_LAST + '-го рядка й поки не рахуються (немає місця): ' + list(fix.left, 8) + '.');
+  dp.setProperty('parts_v52', '1');
+  if (sh && ss.getSheetByName(JOURNAL)) { try { regPlansSync_(ss); } catch (e) { /* плани оновить розклад */ } }
+  return out.length ? out : ['Покупок частинами без рядка боргу немає, «' + REG_SHEET + '» на місці.'];
 }
 
 /** Теги журналу «[Регулярний] Старе…», «[Борг] Старе…» → нова назва (map: { старе: нове }). Інші назви з тим самим початком не чіпає. → скільки рядків */

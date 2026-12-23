@@ -152,6 +152,14 @@ t('Д: переказ на свою іншу картку виконує пла�
   p = run([op('d2', -4800)], [save, Object.assign({}, inc, { b: 4800, bank: ['pb:2', 'З картки Mono', 4800, 4829, '', ''] })]);
   assert.strictEqual(p.closes.length, 0, 'між своїми лише та сама сума'); assert.strictEqual(p.drafts[0].c, 'Переказ між своїми рахунками');
   assert.ok(/💡 схоже на план «Відкласти»/.test(p.drafts[0].d));
+  p = run([op('d5', -4300)], [save, Object.assign({}, inc, { b: 4300, bank: ['pb:5', 'З картки Mono', 4300, 4829, '', ''] })]);
+  assert.ok(p.drafts[0].c === 'Переказ між своїми рахунками' && p.drafts[0].d.indexOf('💡') < 0, 'інша сума (понад 10 %): просто переказ');
+  // версія 0.5.26: переказ на свою картку не витрата: план «Комуналка» з тією ж сумою чекає свого платежу; план боргу (погасити іншу картку) закривається
+  const other = (c1, name) => Object.assign({}, save, { row: 67, c: c1, d: '[Регулярний] ' + name + ': 12.2026' });
+  p = run([op('d3', -5000)], [other('Комуналка', 'Комуналка'), inc]);
+  assert.strictEqual(p.closes.length, 0); assert.strictEqual(p.drafts[0].c, 'Переказ між своїми рахунками'); assert.ok(p.drafts[0].d.indexOf('💡') < 0, p.drafts[0].d);
+  p = run([op('d4', -5000)], [other('Кредит / розстрочка', 'Інша картка'), inc]);
+  assert.strictEqual(p.closes.length, 1); assert.strictEqual(p.drafts[0].c, 'Кредит / розстрочка');
   // спершу основна картка виконала план, потім прийшла скарбничка: пара, але факт плану не перефарбовуємо
   const took = row({ row: 66, b: 5000, c: 'Заощадження', d: '[Регулярний] Відкласти: 12.2026 · Переказ на картку', e: FACT, bank: ['d1', 'Переказ на картку', -5000, 4829, '', ''] });
   p = c.planImport_({ items: [op('pb:3', 5000, { description: 'З картки Mono' })], journal: [took], logged: new Set(), rules: c.readRules_(env.ss), dateOf: () => '2026-12-16',
@@ -276,7 +284,7 @@ t('імпорт: «Назва в банку» записується в «Рег
   assert.strictEqual(JSON.stringify(c.regLearnBank_(env.ss, [{ name: 'Оренда', bank: 'ІНШИЙ' }])), '[]', 'уже є: не перезаписуємо');
 });
 
-t('Petslike-випадок: «Погашення наступного платежу X» це магазин X; старий рядок «наступного платежу X» знаходиться; крок 38 перейменовує його й теги; сплачене від «З»; ⚠️ коли сплачено куди більше', () => {
+t('назва «наступного платежу X»: «Погашення наступного платежу X» це магазин X; старий рядок «наступного платежу X» знаходиться; крок 38 перейменовує його й теги; сплачене від «З»; ⚠️ коли сплачено куди більше', () => {
   const env = setup(), c = env.ctx;
   assert.strictEqual(JSON.stringify(c.partsOf_('Погашення наступного платежу MEBLIMAX')), JSON.stringify({ kind: 'pay', shop: 'MEBLIMAX', mono: false, next: true }));
   assert.strictEqual(c.partsOf_('Погашення наступного платежу - monomarket').shop, '');

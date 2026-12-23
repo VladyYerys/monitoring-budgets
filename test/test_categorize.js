@@ -407,7 +407,7 @@ t('version 21 rules: a shop name beats MCC; Prom.ua only when MCC gives nothing 
   assert.strictEqual(cat(c, c.readRules_(env.ss), { description: 'Prom.ua', amount: -12500, mcc: 5399 }), 'Prom.ua');
 });
 
-t('version 21 through the Mono import: Prom.ua, monomarket, Нова Пошта, ATM, own cards and company salary come as «✅ факт»; a person-to-person transfer stays a red draft', () => {
+t('version 21 through the Mono import: Prom.ua, monomarket, Нова Пошта, ATM, own card that is not connected (since 0.5.26: money to «мої») and company salary come as «✅ факт»; a person-to-person transfer stays a red draft', () => {
   const env = setup(), c = env.ctx, k = day(env, -1);
   const it = (id, desc, mcc, amount, hhmm) => ({ id: id, time: sec(env, k, hhmm), description: desc, mcc: mcc, amount: amount, balance: 4000000 });
   env.state.items = [it('a1', 'Prom.ua', 5964, -12500, '09:00'), it('a2', 'monomarket', 5311, -50000, '09:10'), it('a3', 'NovaPay', 4215, -11500, '09:20'),
@@ -417,7 +417,7 @@ t('version 21 through the Mono import: Prom.ua, monomarket, Нова Пошта,
   c.importBank_(env.ss);
   const got = c.readJournal_(env.ss).filter(o => o.bank && o.bank[0]).reduce((m, o) => { m[o.bank[0]] = o.c + ' · ' + o.e; return m; }, {});
   assert.deepStrictEqual(got, { a1: 'Prom.ua · ✅ факт', a2: 'monomarket · ✅ факт', a3: 'Нова Пошта · ✅ факт', a4: 'Вивід готівки · ✅ факт',
-    a5: 'Переказ між своїми рахунками · ✅ факт', a6: 'Зарплата · ✅ факт', a7: '↔ Переказ (уточніть) · 🏦 чернетка' });
+    a5: 'Переказ з власного рахунку · ✅ факт', a6: 'Зарплата · ✅ факт', a7: '↔ Переказ (уточніть) · 🏦 чернетка' });
 });
 
 t('upgrade of a version-20 table to 21: new categories and rules in free rows, «запасне» in the list; old drafts (ATM, company salary as a red transfer, Prom.ua) get a category and «✅ факт»; refund drafts and person transfers stay', () => {

@@ -215,7 +215,7 @@ function rawRows_(items, rules, acc, timeOf, hist, save) {
     const sv = !refund && save && save.cat && !cz.rule && (!cz.cat || cz.cat === CAT_TRANSFER) ? saveOwn_(it.description, amt, save.own) : null;
     const h = !sv && (!cz.cat || cz.cat === CAT_TRANSFER) ? histGuess_(hist || {}, amt, it.description) : null;
     const where = ['description', 'comment', 'counterName'].filter(k => RAW_SALARY.test(String(it[k] || '')));
-    const pt = partsOf_(it.description), parts = !!pt || RAW_PARTS.test(String(it.description || '') + ' ' + String(it.comment || ''));
+    const pt = partsOf_(it.description, it.mcc), parts = !!pt || RAW_PARTS.test(String(it.description || '') + ' ' + String(it.comment || ''));
     return { t: timeOf(it), amt: amt, desc: String(it.description || ''), comment: String(it.comment || ''), mcc: Number(it.mcc || 0), omcc: Number(it.originalMcc || 0),
       name: String(it.counterName || ''), code: rawCode_(it.counterEdrpou), iban: rawIban_(it.counterIban), hold: !!it.hold,
       cat: sv ? save.cat + (sv.dir === 'in' ? '' : ' (мінусом)') : cz.cat || (h && h.cat) || '',
@@ -298,7 +298,7 @@ function monoRawNow() {
  */
 const PERIOD_MAX_MONTHS = 12, PERIOD_DEF_MONTHS = 3, PERIOD_SPAN = 31 * 86400, PERIOD_WAIT_MS = 65 * 1000, PERIOD_FAILS = 3;
 const PERIOD_T = '🗓 Імпорт з банку за період';
-const PERIOD_SUM = ['seen', 'drafts', 'facts', 'transfers', 'uncategorized', 'matched', 'other', 'pairs', 'plans', 'learned', 'fees', 'lost', 'refunds', 'parts'];
+const PERIOD_SUM = ['seen', 'drafts', 'facts', 'transfers', 'uncategorized', 'matched', 'other', 'pairs', 'paired', 'plans', 'learned', 'fees', 'lost', 'refunds', 'parts'];
 
 /** Чиста функція: та сама дата n місяців тому ('yyyy-MM-dd'); 31-ше в коротшому місяці → його останній день. */
 function monthsBack_(key, n) {
@@ -388,7 +388,8 @@ function periodEnd_(ss, job, err) {
 function periodSummary_(rep) {
   rep = rep || {};
   return 'нових операцій ' + (rep.drafts || 0) + (rep.facts ? ', з них одразу «✅ факт» ' + rep.facts : '') + (rep.transfers ? ', переказів ' + rep.transfers : '') +
-    (rep.uncategorized ? ', без категорії ' + rep.uncategorized : '') + (rep.refunds ? ', повернень ' + rep.refunds : '') + (rep.parts ? ', частинами ' + rep.parts : '') + '; уже були в журналі: ' + ((rep.matched || 0) + (rep.other || 0)) +
+    (rep.uncategorized ? ', без категорії ' + rep.uncategorized : '') + (rep.refunds ? ', повернень ' + rep.refunds : '') + (rep.parts ? ', частинами ' + rep.parts : '') +
+    (rep.paired ? '; старих переказів стало «між своїми»: ' + rep.paired : '') + '; уже були в журналі: ' + ((rep.matched || 0) + (rep.other || 0)) +
     '; операцій у виписках: ' + (rep.seen || 0) + (rep.lost ? '; ⚠️ не вмістилось: ' + rep.lost : '');
 }
 
@@ -582,6 +583,7 @@ function importBankDo_(ss) {
     rep.errors = errs;
     try { rep.recat = draftsRecat_(ss); } catch (e) { rep.recat = 0; }             // старі чернетки, для яких тепер є правило
     try { rep.rate = rateAuto_(ss); } catch (e) { rep.rate = null; }               // комісія за переказ з ліміту за видом картки
+    if (rep.accounts.some(a => a !== rep.accounts[0])) reportRefresh_(rep, readJournal_(ss));
     perfLap_('recat');
     rep.sorted = sortCore_(ss);
     perfLap_('sort');
@@ -602,15 +604,30 @@ function importBankDo_(ss) {
 
 function emptyReport_() {
   return { drafts: 0, lost: 0, transfers: 0, uncategorized: 0, matched: 0, other: 0, updated: 0, redated: 0, changed: 0, seen: 0, fees: 0, skipped: 0, vanished: 0,
-    pairs: 0, plans: 0, learned: 0, facts: 0, refunds: 0, parts: 0, saves: 0, deps: 0, partsNew: [], partsClosed: [], partial: 0, planDone: [], planMiss: [], payees: [],
+    pairs: 0, paired: 0, plans: 0, learned: 0, facts: 0, refunds: 0, parts: 0, saves: 0, deps: 0, partsNew: [], partsClosed: [], partsGone: [], partsKept: [], partsLost: [], partsSwap: [], partsUnsure: [], partsFill: [], loans: [], noDebt: [], ownIn: [], partial: 0, planDone: [], planMiss: [], payees: [],
     checkpoints: [], own: null, limit: null, newOps: [], todayOps: { out: 0, inc: 0, n: 0 }, notes: [], accounts: [] };
 }
 
+/**
+ * Версія 0.5.26: кілька рахунків в одному імпорті: переказ з першого був червоним, доки друга картка не дала йому пару «між своїми». Категорії нових
+ * операцій і лічильники звіту за журналом після всіх рахунків. rows: рядки журналу.
+ */
+function reportRefresh_(rep, rows) {
+  const by = {}, ops = rep.newOps || [];
+  rows.forEach(o => { if (o.bank && o.bank[0]) by[String(o.bank[0])] = o.c; });
+  if (!ops.some(o => o.id && by[o.id] !== undefined)) return rep;
+  ops.forEach(o => { if (o.id && by[o.id] !== undefined) o.cat = by[o.id]; });
+  rep.transfers = ops.filter(o => o.cat === CAT_TRANSFER).length;
+  rep.uncategorized = ops.filter(o => !o.cat).length;
+  return rep;
+}
+
 function mergeReport_(rep, r) {
-  ['drafts', 'lost', 'transfers', 'uncategorized', 'matched', 'other', 'updated', 'redated', 'changed', 'seen', 'fees', 'skipped', 'vanished', 'pairs', 'plans', 'learned', 'facts', 'refunds', 'parts', 'partial',
+  ['drafts', 'lost', 'transfers', 'uncategorized', 'matched', 'other', 'updated', 'redated', 'changed', 'seen', 'fees', 'skipped', 'vanished', 'pairs', 'paired', 'plans', 'learned', 'facts', 'refunds', 'parts', 'partial',
     'saves', 'deps']
     .forEach(k => { rep[k] = (rep[k] || 0) + (r[k] || 0); });
-  ['checkpoints', 'newOps', 'notes', 'accounts', 'partsNew', 'partsClosed', 'planDone', 'planMiss', 'payees'].forEach(k => { rep[k] = (rep[k] || []).concat(r[k] || []); });
+  ['checkpoints', 'newOps', 'notes', 'accounts', 'partsNew', 'partsClosed', 'partsGone', 'partsKept', 'partsLost', 'partsSwap', 'partsUnsure', 'partsFill', 'loans', 'noDebt', 'ownIn',
+    'planDone', 'planMiss', 'payees'].forEach(k => { rep[k] = (rep[k] || []).concat(r[k] || []); });
   ['out', 'inc', 'n'].forEach(k => { rep.todayOps[k] = round2_(rep.todayOps[k] + ((r.todayOps || {})[k] || 0)); });
   if (r.own !== null && r.own !== undefined) { rep.own = r.own; rep.limit = r.limit; }
   if (r.savings) rep.savings = r.savings;
@@ -622,18 +639,23 @@ function accReport_(acc, items, res, dateOf, today) {
   const p = res.plan, r = emptyReport_();
   Object.assign(r, { drafts: res.written + (res.taken || 0), lost: res.lost, transfers: p.stats.transfers, uncategorized: p.stats.uncategorized, matched: p.marks.length,
     other: p.stats.other, updated: p.stats.resized, redated: p.stats.redated, changed: p.stats.changed, seen: items.length, vanished: p.vanish.length, accounts: [acc.name],
-    pairs: p.stats.own || 0, plans: p.stats.plans || 0, learned: p.stats.learned || 0, facts: p.stats.facts || 0, refunds: p.stats.refunds || 0, skipped: p.stats.skipped || 0,
-    parts: p.stats.parts || 0, saves: p.stats.saves || 0, deps: p.stats.deps || 0, partsNew: (res.debts || {}).added || [], partsClosed: (res.debts || {}).closed || [],
+    pairs: p.stats.own || 0, paired: p.stats.paired || 0, plans: p.stats.plans || 0, learned: p.stats.learned || 0, facts: (p.stats.facts || 0) - (p.stats.pairFacts || 0), refunds: p.stats.refunds || 0, skipped: p.stats.skipped || 0,
+    parts: p.stats.parts || 0, saves: p.stats.saves || 0, deps: p.stats.deps || 0, partsNew: ((res.debts || {}).added || []).filter(x => !(p.loans || []).some(l => l.name === x)), partsClosed: (res.debts || {}).closed || [],
+    partsGone: (res.debts || {}).dropped || [], partsKept: (res.debts || {}).kept || [], partsLost: (res.debts || {}).lost || [], partsSwap: (res.debts || {}).swapped || [],
+    partsUnsure: (res.debts || {}).unsure || [], partsFill: (res.debts || {}).filled || [], loans: p.loans || [], noDebt: p.noDebt || [], ownIn: p.ownIn || [],
     partial: p.stats.partial || 0, planDone: p.planDone || [], planMiss: p.planMiss || [], payees: res.learned || [] });
-  if ((res.debts || {}).full) r.notes.push('на «' + REG_SHEET + '» немає вільних рядків для нової покупки частинами');
-  const op = (d, cat) => ({ key: d.key, time: String(d.bank[4] || '').slice(11, 16), amt: Number(d.bank[2]) || 0, cat: cat || '', desc: String(d.bank[1] || ''), acc: acc.name });
+  const op = (d, cat) => ({ id: String(d.bank[0] || ''), key: d.key, time: String(d.bank[4] || '').slice(11, 16), amt: Number(d.bank[2]) || 0, cat: cat || '', desc: String(d.bank[1] || ''), acc: acc.name });
   r.newOps = p.drafts.slice(0, res.written).map(d => op(d, d.c)).concat((p.takes || []).map(t => op(t, t.c)));
   items.forEach(it => { if (dateOf(it) !== today) return; const a = Number(it.amount) / 100; r.todayOps.n++;
     if (a < 0) r.todayOps.out = round2_(r.todayOps.out - a); else r.todayOps.inc = round2_(r.todayOps.inc + a); });
   return r;
 }
 
-/** Усі рахунки Mono цього користувача. Між виписками різних рахунків: 61 с (обмеження Mono). */
+/**
+ * Усі рахунки Mono цього користувача. Між виписками різних рахунків: 61 с (обмеження Mono). Версія 0.5.26: спершу всі виписки, потім розбір: переказ на
+ * свою другу картку одразу «між своїми», а не закриває схожий план, доки пари ще не видно. Виписку одного з рахунків Mono не віддав: решту записуємо,
+ * далі помилка й повтор за розкладом, як і раніше.
+ */
 function importMono_(ss) {
   const tz = ss.getSpreadsheetTimeZone(), up = PropertiesService.getUserProperties(), dp = PropertiesService.getDocumentProperties();
   const token = up.getProperty('mono_token'), saved = monoAccs_(), accs = accList_(ss), rep = emptyReport_();
@@ -643,22 +665,34 @@ function importMono_(ss) {
   const timeOf = it => Utilities.formatDate(new Date(it.time * 1000), tz, 'dd.MM.yyyy HH:mm');
   const info = monoFetch_(token, '/personal/client-info');
   try { jarsRemember_(info.jars); } catch (e) { /* банки: наступного разу */ }      // версія 0.5.21: свої банки (B-10)
+  const got = [];
+  let fail = null;
   saved.forEach((s, i) => {
+    if (fail) return;
     const found = findCard_(info.accounts, s), a = found.acc;
     if (!a) { rep.notes.push(s.name + ': рахунку більше немає в банку (перевипустили?): «🏦 Підключити Mono» ще раз'); return; }
     const k = 'mono:' + md5Short_(s.id), acc = accList_(ss).find(x => x.key === k) || accEnsure_(ss, { key: k, name: s.name, bank: 'Mono' });
     if (found.changed) { dp.deleteProperty('bank_last_to:' + k); rep.notes.push(s.name + ': картку перевипущено, веду нову'); }
     if (i > 0) Utilities.sleep(61 * 1000);
     const fromSec = found.changed ? startSec : importWindowFrom_(nowSec, startSec, Number(dp.getProperty('bank_last_to:' + k) || (i === 0 ? dp.getProperty('bank_last_to') : 0) || 0));
-    const items = fetchStatement_(token, a.id, fromSec, nowSec);
+    let items = null;
+    try { items = fetchStatement_(token, a.id, fromSec, nowSec); } catch (e) { if (!got.length) throw e; fail = e; return; }
+    got.push({ found: found, a: a, k: k, acc: acc, fromSec: fromSec, items: items });
+  });
+  got.forEach(x => {                                                       // комісія окремо: сума переказу та сама, що прийшла на другу картку
+    x.exp = expandOps_(x.items, dp.getProperty('mono_fee_included:' + x.k) || dp.getProperty('mono_fee_included'));
+    if (x.exp.learned) dp.setProperty('mono_fee_included:' + x.k, x.exp.learned);
+  });
+  const peersOf = me => got.filter(x => x !== me).reduce((all, x) => all.concat(x.exp.ops.filter(it => !it._fee && (isTransfer_(it) || ownText_(it.description)))
+    .map(it => peerRow_(it, x.acc, dateOf, timeOf))), []);
+  got.forEach(x => {
+    const found = x.found, a = x.a, k = x.k, acc = x.acc, fromSec = x.fromSec, items = x.items, exp = x.exp;
     const k0 = Utilities.formatDate(new Date(fromSec * 1000), tz, 'yyyy-MM-dd');
     const coverFrom = fromSec <= Utilities.parseDate(k0 + ' 00:00:00', tz, 'yyyy-MM-dd HH:mm:ss').getTime() / 1000 ? k0 : addDays_(k0, 1);
-    const exp = expandOps_(items, dp.getProperty('mono_fee_included:' + k) || dp.getProperty('mono_fee_included'));
-    if (exp.learned) dp.setProperty('mono_fee_included:' + k, exp.learned);
     const bs = balanceShift_(items, a, dp.getProperty('mono_balance_mode:' + k) || dp.getProperty('mono_balance_mode'));
     if (bs.learned) dp.setProperty('mono_balance_mode:' + k, bs.learned);
     limitShifts_(exp.ops, bs.shift, null);                                 // версія 0.5.21 (B-29): ліміт на час операції (AD)
-    const res = bankIngest_(ss, { acc: acc, items: exp.ops, pending: exp.skipped, dateOf: dateOf, timeOf: timeOf, balShift: bs.shift, src: 'mono',
+    const res = bankIngest_(ss, { acc: acc, items: exp.ops, pending: exp.skipped, dateOf: dateOf, timeOf: timeOf, balShift: bs.shift, src: 'mono', peers: got.length > 1 ? peersOf(x) : null,
       coverFrom: found.changed ? null : coverFrom, coverTo: found.changed ? null : today });
     const r = accReport_(acc, exp.ops, res, dateOf, today);
     r.fees = exp.fees;
@@ -671,6 +705,7 @@ function importMono_(ss) {
     dp.setProperty('bank_last_to:' + k, String(nowSec));
   });
   try { rep.savings = savingsSync_(ss, info.jars, { dep: rep.deps > 0 }); } catch (e) { rep.savings = null; }   // «💰 Накопичення»: залишки банок
+  if (fail) throw fail;
   return rep;
 }
 
@@ -845,7 +880,7 @@ function upsertCheckpoints_(ss, cps) {
 
 function importSummary_(r) {
   return 'нових операцій ' + r.drafts + (r.transfers ? ' (переказів ' + r.transfers + ')' : '') + (r.uncategorized ? ', без категорії ' + r.uncategorized : '') +
-    (r.facts ? ' · одразу «✅ факт» ' + r.facts : '') + (r.plans ? ' · закрито планів ' + r.plans : '') + (r.partial ? ' · частково ' + r.partial : '') + (r.pairs ? ' · між своїми ' + r.pairs : '') + (r.learned ? ' · за історією ' + r.learned : '') + (r.refunds ? ' · повернень ' + r.refunds : '') + (r.parts ? ' · частинами ' + r.parts : '') + (r.saves ? ' · накопичення ' + r.saves : '') + (r.recat ? ' · за правилами ' + r.recat : '') +
+    (r.facts ? ' · одразу «✅ факт» ' + r.facts : '') + (r.plans ? ' · закрито планів ' + r.plans : '') + (r.partial ? ' · частково ' + r.partial : '') + (r.pairs ? ' · між своїми ' + r.pairs : '') + (r.paired ? ' · старих переказів стало «між своїми» ' + r.paired : '') + (r.learned ? ' · за історією ' + r.learned : '') + (r.refunds ? ' · повернень ' + r.refunds : '') + (r.parts ? ' · частинами ' + r.parts : '') + (r.saves ? ' · накопичення ' + r.saves : '') + (r.recat ? ' · за правилами ' + r.recat : '') +
     ' · ваших рядків знайдено ' + r.matched + (r.other ? ' · з іншого джерела ' + r.other : '') + (r.lost ? ' · ⚠️ не вмістилось ' + r.lost : '') +
     (r.changed ? ' · ⚠️ розбіжностей сум ' + r.changed : '') + ((r.errors || []).length ? ' · ⚠️ ' + r.errors.join('; ') : '');
 }
@@ -861,7 +896,7 @@ function importReport_(r) {
   (r.planMiss || []).slice(0, 6).forEach(x => lines.push('💡 ' + esc_(x) + '.'));
   if ((r.payees || []).length) lines.push('🔁 Запам\'ятав отримувача («' + REG_SHEET + '», колонка ' + RC.bank + ' «Назва в банку»): ' + esc_(r.payees.join('; ')) +
     '. Наступні перекази йому закриватимуть план за будь-якої суми; не той: виправте чи зітріть.');
-  if (r.pairs) lines.push('Між своїми рахунками (пара сум на двох рахунках): <b>' + r.pairs + '</b>.');
+  if (r.pairs) lines.push('Між своїми рахунками (пара сум на двох рахунках): <b>' + r.pairs + '</b>' + (r.paired ? '; переказів, що вже були в журналі й тепер теж «між своїми»: <b>' + r.paired + '</b>' : '') + '.');
   if (r.learned) lines.push('Категорія за історією (≥ 3 рази й ≥ 80 % однаково): <b>' + r.learned + '</b>.');
   if (r.refunds) lines.push('↩ Повернень за покупки: <b>' + r.refunds + '</b>: мінусом у категорії покупки (витрати категорії зменшились).');
   if (r.saves) lines.push('🫙 Свої банки й депозит: <b>' + r.saves + '</b>: накопичення, не витрата (поповнення в «' + SAVE_CAT + '» чи в план накопичень поруч, ' +
@@ -873,8 +908,14 @@ function importReport_(r) {
   if (r.rate) lines.push('💳 Комісія за переказ з ліміту за видом картки: <b>' + String(Math.round(r.rate * 1000) / 10).replace('.', ',') + ' %</b> («Налаштування», B10).');
   if (r.parts) lines.push('💳 Платежів частинами й за розстрочками: <b>' + r.parts + '</b> (рахуються в «Сплачено» на «' + REG_SHEET + '», колонка ' + RC.paid + ').');
   if ((r.partsNew || []).length) lines.push('💳 Нова покупка частинами на «' + REG_SHEET + '»: <b>' + esc_(r.partsNew.join(', ')) +
-    '</b>. Впишіть суму покупки в «Суму всього» (колонка ' + RC.total + '): тоді будуть плани до останнього платежу, графік, прогрес і ліміт.');
+    '</b>. Впишіть суму покупки в «Суму всього» (колонка ' + RC.total + '): тоді будуть плани до останнього платежу, графік, прогрес і ліміт.' +
+    ((r.partsUnsure || []).length ? ' День платежу (D) узято з дати оплати, перевірте його: ' + esc_(r.partsUnsure.join(', ')) + '.' : '') +
+    ((r.partsSwap || []).length ? ' Місце звільнили приклади з «ні»: ' + esc_(r.partsSwap.join(', ')) + '.' : ''));
+  if ((r.partsLost || []).length) lines.push('⚠️ ' + partsLostText_(r.partsLost));
+  if ((r.partsGone || []).length) lines.push('↩ Mono повернув перший платіж, покупку частинами скасовано: <b>' + esc_(r.partsGone.join(', ')) + '</b> (рядок з «' + REG_SHEET + '» прибрано).');
+  if ((r.partsKept || []).length) lines.push('↩ Mono повернув перший платіж: <b>' + esc_(r.partsKept.join(', ')) + '</b>. Рядок з вашою «Сумою всього» лишився: покупку скасовано, поставте «ні» чи видаліть його.');
   if ((r.partsClosed || []).length) lines.push('✓ Повністю погашено: <b>' + esc_(r.partsClosed.join(', ')) + '</b> (на «' + REG_SHEET + '» «Закрито»).');
+  loanLines_(r).concat(ownInLines_(r, true)).forEach(x => lines.push(x));
   r.notes.forEach(n => lines.push('ℹ️ ' + esc_(n) + '.'));
   (r.errors || []).forEach(n => lines.push('⚠️ ' + esc_(n)));
   if (r.fees) lines.push('Комісій окремими рядками «' + CAT_FEE + '»: ' + r.fees + '.');
@@ -890,16 +931,50 @@ function importReport_(r) {
   return lines;
 }
 
+/** Версія 0.5.26 (B-46): позики на картку й погашення без назви, для яких боргу в таблиці немає (HTML, рядками). */
+function loanLines_(r) {
+  const fill = 'впишіть на «' + REG_SHEET + '» платіж (C), день (D) і скільки всього віддати з комісією (L): Mono → «Кредити»', out = [];
+  (r.loans || []).forEach(x => out.push('💳 «' + LOAN_NAME + '» ' + money0_(x.abs) + ' (' + dd_(x.key) + '): позика, у «мої» не йде. ' + (x.have ? 'Її рядок «' + esc_(x.name) + '» на «' + REG_SHEET + '» уже є.' :
+    'Рядок боргу <b>' + esc_(x.name) + '</b>: ' + fill + '. Доти прогноз її не бачить.')));
+  if ((r.partsFill || []).length) out.push('💳 ' + esc_(r.partsFill.join(', ')) + ': платіж (C) узято з погашення; перевірте «Суму всього» (' + RC.total + '): вона має бути з комісією.');
+  (r.noDebt || []).slice(0, 4).forEach(x => out.push(x.kind === 'final' ? 'ℹ️ «Повне погашення» ' + money0_(x.abs) + ' (' + dd_(x.key) + '): такого боргу на «' + REG_SHEET + '» не було.' :
+    '⚠️ Погашення ' + money0_(x.abs) + ' (' + dd_(x.key) + ') без назви, а такого боргу на «' + REG_SHEET + '» немає, тож прогноз його не бачить. Додайте рядок з видом «' + RK.inst +
+    '»: платіж (C), день (D), скільки ще віддати (' + RC.total + ').'));
+  return out;
+}
+
+/** Версія 0.5.26 (B-36): гроші зі своїх рахунків, яких немає в таблиці: пішли в «мої» чи чекають вашої відповіді (HTML, рядками). long: вікно, не Telegram. */
+function ownInLines_(r, long) {
+  const all = r.ownIn || [], one = x => dd_(x.key) + ' ' + money0_(x.abs) + ' «' + esc_(x.desc) + '»', mine = all.filter(x => !x.ask), out = [];
+  const list = mine.slice(0, 6).map(one).join('; ') + (mine.length > 6 ? '; … ще ' + (mine.length - 6) : '');
+  if (mine.length) out.push(long ? '↔ Зі своїх рахунків, яких немає в таблиці, у «мої»: <b>' + list + '</b> («' + CAT_FROM_OWN + '»). ' + (mine.some(x => OWN_CARD_RE.test(x.desc)) ?
+    'Підключите ту картку («🚀 Підключення», крок 1): такі перекази стануть «між своїми», а покупки з неї теж порахуються.' : '') : '↔ Зі своїх рахунків у «мої»: ' + list);
+  all.filter(x => x.ask).slice(0, 5).forEach(x => out.push('💡 «' + esc_(x.desc) + '» ' + money0_(x.abs) + ' (' + dd_(x.key) + '): ваші гроші чи позика? Поки що не в «моїх». Ваші: категорія «' + CAT_FROM_OWN +
+    '»; розстрочка чи позика: «' + CAT_LOAN_IN + '» і рядок боргу на «' + REG_SHEET + '».'));
+  return out;
+}
+
+/** Версія 0.5.25 (B-35): новим покупкам частинами не вистачило рядка на «Регулярних» (HTML). */
+function partsLostText_(names) {
+  return 'Нова покупка частинами без рядка: <b>' + esc_(names.join(', ')) + '</b>. На «' + REG_SHEET + '» зайняті всі ' + (REG_LAST - REG_FIRST + 1) +
+    ' рядків, тож у боргах і прогнозі її немає. Очистіть непотрібний рядок (скажімо, закритий борг), і таблиця додасть її сама.';
+}
+
 /** Повідомлення в Telegram після імпорту за розкладом. */
 function importText_(ss, r, meta, box) {
-  const ops = r.newOps || [], t = r.todayOps || { out: 0, inc: 0, n: 0 }, today = todayKey_(ss);
-  const out = ops.filter(o => o.amt < 0).reduce((x, o) => x - o.amt, 0), inc = ops.filter(o => o.amt > 0).reduce((x, o) => x + o.amt, 0);
+  const ops = r.newOps || [], today = todayKey_(ss);
   let own = null, rows = [];
   try { SpreadsheetApp.flush(); own = mainByLabel_(ss)('Доступно моїх сьогодні'); rows = readJournal_(ss).filter(o => !o.blank); if (box) box.rows = rows; } catch (e) { /* без цього */ }
+  // версія 0.5.26: перекази між своїми картками не «списано» й не «надійшло»
+  reportRefresh_(r, rows);
+  const move = o => o.cat === CAT_OWN_MOVE, moves = ops.filter(move).length, mv = rows.filter(o => o.key === today && o.c === CAT_OWN_MOVE && o.bank && o.bank[0]).map(o => Number(o.bank[2]) || 0);
+  const out = ops.filter(o => o.amt < 0 && !move(o)).reduce((x, o) => x - o.amt, 0), inc = ops.filter(o => o.amt > 0 && !move(o)).reduce((x, o) => x + o.amt, 0);
+  const t0 = r.todayOps || { out: 0, inc: 0, n: 0 }, sumOf = f => mv.filter(f).reduce((x, y) => x + Math.abs(y), 0);
+  const t = { out: Math.max(0, round2_(t0.out - sumOf(y => y < 0))), inc: Math.max(0, round2_(t0.inc - sumOf(y => y > 0))), n: Math.max(0, t0.n - mv.length) };
   const signed = x => (x > 0 ? '+' : '') + money0_(x), many = r.accounts.filter((a, i, x) => x.indexOf(a) === i).length > 1;
   const lines = ['🏦 <b>Банк · ' + meta.at + '</b> ✓' + (meta.attempt ? ' (з ' + (meta.attempt + 1) + '-ї спроби)' : '')];
   lines.push(ops.length ? 'Нових операцій: <b>' + ops.length + '</b>' + (out ? ' · списано <b>' + money0_(out) + '</b>' : '') +
-    (inc ? ' · надійшло <b>' + money0_(inc) + '</b>' : '') : 'Нових операцій немає.');
+    (inc ? ' · надійшло <b>' + money0_(inc) + '</b>' : '') + (moves ? ' · між своїми ' + moves : '') : 'Нових операцій немає.');
   ops.slice(0, 10).forEach(o => lines.push('• ' + (o.key && o.key !== today ? dd_(o.key) + ' ' : '') + esc_(o.time) + ' ' + esc_(o.cat || 'без категорії') +
     ' <b>' + signed(o.amt) + '</b>' + (o.desc ? ': ' + esc_(String(o.desc).slice(0, 32)) : '') + (many ? ' (' + esc_(o.acc) + ')' : '')));
   if (ops.length > 10) lines.push('• … ще ' + (ops.length - 10));
@@ -911,6 +986,7 @@ function importText_(ss, r, meta, box) {
   const drafts = rows.filter(o => o.e === STATUS_DRAFT).length;
   if (drafts) lines.push('🏦 Чернетки чекають «✅ факт»: <b>' + drafts + '</b>');
   if (r.facts) lines.push('✅ Одразу факт: ' + r.facts);
+  if (r.paired) lines.push('↔ Старих переказів стало «між своїми»: ' + r.paired);
   if (r.plans || r.partial) {
     const done = r.planDone || [];
     lines.push('✓ Закрито планів: ' + r.plans + (r.partial ? ', частково ' + r.partial : '') + (done.length ? ': ' + esc_(done.slice(0, 4).join('; ')) + (done.length > 4 ? '; …' : '') : ''));
@@ -918,8 +994,13 @@ function importText_(ss, r, meta, box) {
   (r.planMiss || []).slice(0, 3).forEach(x => lines.push('💡 ' + esc_(x)));
   if ((r.payees || []).length) lines.push('🔁 Запам\'ятав отримувача: ' + esc_(r.payees.join('; ')));
   if (r.refunds) lines.push('↩ Повернень за покупки: ' + r.refunds);
-  if ((r.partsNew || []).length) lines.push('💳 Нова покупка частинами: ' + esc_(r.partsNew.join(', ')) + ': впишіть «Суму всього» на «' + REG_SHEET + '» (' + RC.total + ').');
+  if ((r.partsNew || []).length) lines.push('💳 Нова покупка частинами: ' + esc_(r.partsNew.join(', ')) + ': впишіть «Суму всього» на «' + REG_SHEET + '» (' + RC.total + ')' +
+    ((r.partsUnsure || []).length ? ' і перевірте день платежу (D)' : '') + '.');
+  if ((r.partsLost || []).length) lines.push('⚠️ ' + partsLostText_(r.partsLost));
+  if ((r.partsGone || []).length) lines.push('↩ Покупку частинами скасовано (Mono повернув перший платіж): ' + esc_(r.partsGone.join(', ')) + '.');
+  if ((r.partsKept || []).length) lines.push('↩ Mono повернув перший платіж «' + esc_(r.partsKept.join('», «')) + '»: покупку скасовано, поставте рядку «ні».');
   if ((r.partsClosed || []).length) lines.push('✓ Повністю погашено: ' + esc_(r.partsClosed.join(', ')));
+  loanLines_(r).concat(ownInLines_(r, false)).forEach(x => lines.push(x));
   if (r.transfers) lines.push('↔ Нових переказів: ' + r.transfers + ': оберіть категорію.');
   (r.errors || []).forEach(e => lines.push('⚠️ ' + esc_(e)));
   if (r.lost) lines.push('⚠️ Не вмістилось у журнал: ' + r.lost + '.');

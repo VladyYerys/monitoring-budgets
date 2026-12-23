@@ -135,8 +135,9 @@ function digest(env) {
     }));
     sheets[sh.getName()] = { n: v.length + f.length, v: sha(v.join('\n')), f: sha(f.join('\n')), notes: sha(nt.join('\n')) };
   });
-  // без службових позначок, що на цифри не впливають: perf (секундомір), reg_style (який стиль «Регулярних» уже поставлено, версія 0.5.24)
-  const SKIP = ['perf', 'reg_style'];
+  // без службових позначок, що на цифри не впливають: perf (секундомір), reg_style (який стиль «Регулярних» уже поставлено, версія 0.5.24),
+  // reg_fix (коли звіряли будову «Регулярних»), months_year (на якому році «Місяці»), і версія таблиці зі звітом кроків: новий крок еталона не міняє
+  const SKIP = ['perf', 'reg_style', 'reg_fix', 'months_year', 'parts_v52', 'own_v53', 'schema_v', 'schema_last'];
   const props = p => { const o = p.getProperties(); return sha(Object.keys(o).filter(k => SKIP.indexOf(k) < 0).sort().map(k => k + '=' + String(o[k]).split(V).join('{V}')).join('\n')); };
   return { sheets: sheets, order: sha(env.ss.getSheets().map(s => s.getName()).join('|')), props: props(env.docProps) + ':' + props(env.userProps) };
 }

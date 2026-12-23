@@ -723,7 +723,7 @@ t('кроки таблиці 50 і 51 на старій таблиці: коло
   const p = s2.prots.find(x => /Monitoring Budgets/.test(x.getDescription()));
   assert.ok(p && p.unprot.some(a => /^H5:H\d+$/.test(a)) && p.unprot.some(a => /^D5:E\d+$/.test(a)), JSON.stringify(p && p.unprot));
   rep = JSON.parse(env.docProps.getProperty('schema_last'));
-  eq(rep.steps.map(x => x.v).filter(v => v >= 50), [50, 51]);
+  eq(rep.steps.map(x => x.v).filter(v => v === 50 || v === 51), [50, 51]);
   lines = rep.steps.find(x => x.v === 50).lines.join(' ');
   assert.ok(/відповідний графік картинкою/.test(lines) && /нова колонка «Графік»/.test(lines), lines);
   // ваше «ні» в «Графіку» переживає повторне збирання аркуша

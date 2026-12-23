@@ -127,6 +127,7 @@ function mbsTickDo_() {
   // етап не на часі: повертає null; інакше щось робив (чи впав на півдорозі): копію для захисту тоді звіряємо обов'язково
   const step = (name, fn) => { try { if (fn(ss) !== null) did(); } catch (e) { did(); } perfLap_(name); };
   step('month', monthCloseIfDue_);                                        // закриття місяця в «Історії місяців»
+  step('month', monthsYearIfDue_);                                        // новий рік на «Місяцях» (раз на рік)
   step('fop', fopIfDue_);                                                 // плани ФОП
   step('reg', regIfDue_);                                                 // регулярні плани
   step('cal', calIfDue_);                                                 // помилка в cal_err

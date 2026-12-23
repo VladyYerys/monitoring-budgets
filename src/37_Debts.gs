@@ -14,9 +14,11 @@
  * Ліміти (W…AC): рядок 5 «Mono: частинами й розстрочка» (рядки частинами й розстрочки з порожнім O входять самі), 6 «Mono: кредит готівкою»,
  *   7 «Усі мої борги» (усі залишки «я винен»), 8…14 ваші: назва в W, у рядку боргу та сама назва в O. Не більше (X), зайнято (Z), вільно (AA),
  *   стан (AB): ✓, ⚠ (зайнято 90 % і більше), ⛔ понад. Mono: «Доступно» (Y) з застосунку; не сходиться: «так» у AC запише X = Y + зайнято.
- * Новий рядок з банку: перший платіж «Платіж МАГАЗИН - monomarket» (частинами) чи перше «Погашення …» без рядка (розстрочка):
+ * Новий рядок з банку: перший платіж «Платіж МАГАЗИН» (частинами, з «monomarket» чи без) чи перше «Погашення …» без рядка (розстрочка):
  *   назва й «Назва в банку» = магазин (така назва вже є, інша покупка: «магазин (2)»), сума = платіж, день і «З» = дата, «Сума всього» порожня
  *   (впишіть, тоді плани до кінця). Платіж шукає свій рядок і за сумою (версія 0.5.21).
+ *   Вільного рядка немає (версія 0.5.25, B-35): місце звільняє нечіпаний приклад шаблону; немає й прикладів: покупка чекає (властивість parts_wait),
+ *   про неї щоранку каже Telegram, і рядок додається сам, щойно з'явиться місце. Перший платіж повернуто: рядок прибирається.
  *   «Повне погашення …»: дата в «Закрито».
  * Крок 30 переносить рядки старого аркуша «Борги» (і ліміти Mono) сюди, перейменовує коментарі журналу «[Борг] Назва…» на
  * «[Регулярний] Назва…», а аркуш перейменовує на «🗄 Борги (архів)» і ховає (дані лишаються, копію таблиці робить оновлення).
@@ -161,6 +163,8 @@ function regPays_(n) {
  * Раніше за дату плану, у його місяці: факт тієї ж категорії з назвою в коментарі. rule.bankLeft: звірка з банком (regList_).
  * Версія 0.5.21: кілька повних платежів з тегом одного місяця (частинами, розстрочка, кредит) закривають і наступні несплачені місяці (B-08);
  * «Повернення платежу» з тегом (мінусом) скасовує платіж, місяць знову не сплачено (B-25).
+ * Версія 0.5.25: ваш «☑» на місяці важливіший за приблизну суму: з фактом він сходиться на ±10 %, а більший переказ рівно на суму цього й ще одного
+ * плану ділиться між ними (решту бере другий; B-43); прострочений план закриває й пізніший платіж на ту саму суму, до DEBT_LATE днів (B-48).
  */
 function regDebtWanted_(rule, rows, facts, claimed, today, horizon, want, paid, st) {
   const name = rule.name, fee = rule.fee, pay = round2_(rule.amt + fee), amtOf = o => Number(o.o) || Number(o.b) || 0;
@@ -211,17 +215,30 @@ function regDebtWanted_(rule, rows, facts, claimed, today, horizon, want, paid, 
       const near = x => Math.abs(dayDiff_(x, date)) <= REG_CLOSE_DAYS || (!!plan && Math.abs(dayDiff_(x, plan.key)) <= REG_CLOSE_DAYS);
       const early = x => x >= from && x < end;                                  // версія 39: раніше, у місяці плану, з назвою рядка в коментарі
       const named = o => name.length >= 3 && String(o.d).toLowerCase().indexOf(name.toLowerCase()) >= 0;
-      const hit = facts.find(o => !claimed[o.row] && o.c === rule.cat && !regTaggedOther_(o.d, name) && (
-        (near(o.key) && (Math.abs(amtOf(o) - pay) <= pay * REG_TOL + 0.005 || (o.d && o.d.indexOf(name) >= 0))) ||
-        (early(o.key) && named(o))));
+      const mark = donePlan_(rows, key), own = mark ? Number(mark.b) || pay : plan ? Number(plan.b) || pay : pay;   // ваш «☑»: його сума
+      const late = o => !!plan && o.key > plan.key && dayDiff_(o.key, plan.key) <= DEBT_LATE;
+      const free = o => !claimed[o.row] && (!o.only || o.only === name) && (o.c === rule.cat || o.only === name) && !regTaggedOther_(o.d, name);
+      const off = o => Math.min(Math.abs(amtOf(o) - own), mark ? Infinity : Math.abs(amtOf(o) - pay)), exact = o => off(o) <= Math.max(1, own * PLAN_EXACT);
+      let hit = facts.find(o => free(o) && (near(o.key) || late(o)) && exact(o)), took = null;
+      if (!hit) {                                                                // один переказ на два плани: своє сюди, решта другому (B-43)
+        let pair = null;
+        hit = facts.find(o => free(o) && near(o.key) && amtOf(o) > own + 1 && !!(pair = pairPlan_(rows, name, key, amtOf(o) - own, o)));
+        if (hit) {
+          const rest = round2_(amtOf(hit) - own);
+          took = round2_(own); facts.push(Object.assign({}, hit, { row: hit.row + '#решта', b: rest, o: rest, bank: null, only: planRuleOf_(pair.d) }));
+        }
+      }
+      if (!hit) hit = facts.find(o => free(o) && ((near(o.key) && (off(o) <= own * (mark ? PLAN_TOL : REG_TOL) + 0.005 || (o.d && o.d.indexOf(name) >= 0))) ||
+        ((early(o.key) || late(o)) && named(o))));
       if (hit) {
-        claimed[hit.row] = true; sum += amtOf(hit); n++; after(hit); months[ym] = true; paid.push(key); st.paidYm = ym;
-        done.push({ key: key, plan: null, fact: round2_(amtOf(hit)), date: hit.key });
+        const a = took === null ? amtOf(hit) : took;
+        claimed[hit.row] = true; sum += a; n++; after(took === null ? hit : Object.assign({}, hit, { b: took, o: took })); months[ym] = true; paid.push(key); st.paidYm = ym;
+        done.push({ key: key, plan: null, fact: round2_(a), date: hit.key });
         continue;
       }
     }
-    const man = doneByHand_(rows, key);                                        // версія 0.5.17: ви самі поставили «☑ план виконано»: сплачено його сумою
-    if (man) { sum += Number(man.b) || 0; n++; months[ym] = true; paid.push(key); st.paidYm = ym; continue; }
+    const man = donePlan_(rows, key);                                          // версія 0.5.17: ви самі поставили «☑ план виконано»: сплачено його сумою
+    if (man) { sum += Number(man.b) || 0; n++; months[ym] = true; paid.push(key); st.paidYm = ym; if (doneParse_(man.d)) (st.hand = st.hand || []).push(key); continue; }
     if (date < today) { if (plan && plan.key >= today) future.push({ date: plan.key, key: key, b: Number(plan.b) || 0 }); continue; }
     future.push({ date: date, key: key, b: 0 });
   }
@@ -237,11 +254,14 @@ function regDebtWanted_(rule, rows, facts, claimed, today, horizon, want, paid, 
       if (rule.amt > 0) st.nPaid = Math.max(0, Math.round(st.bodyPaid / rule.amt));
     }
   }
+  // версія 0.5.25: копійки від округлення (1 000 ₴ на 3 платежі по 333,33) ідуть в останній платіж, а не ще одним місяцем на 0,01 ₴
+  const tail = Math.min(1, round2_(rule.amt * 0.02)), bodyOf = r => (r <= rule.amt + tail + 1e-9 ? r : rule.amt);
+  if (rem !== null && rem <= tail && st.nPaid > 0) rem = 0;
   st.left = rem;
   if (rem === 0) { st.count = 0; return; }
   future.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)).forEach(f => {
     if (rem !== null && rem <= 0.005) return;
-    const body = rem === null ? rule.amt : Math.min(rule.amt, rem), amount = f.b ? round2_(f.b) : round2_(body + fee);
+    const body = rem === null ? rule.amt : bodyOf(rem), amount = f.b ? round2_(f.b) : round2_(body + fee);
     want.push({ key: f.key, date: f.date, amount: amount, cat: rule.cat, who: rule.who, rule: rule.i });
     if (!st.next || f.date < st.next) { st.next = f.date; st.nextAmt = amount; }
     if (rem !== null) rem = round2_(rem - body);
@@ -252,7 +272,7 @@ function regDebtWanted_(rule, rows, facts, claimed, today, horizon, want, paid, 
       if (rule.to && ym > rule.to.slice(0, 7)) break;
       const date = regDate_(rule, ym, today);
       if (!date || months[ym]) continue;
-      const body = Math.min(rule.amt, rem);
+      const body = bodyOf(rem);
       if (!st.next) { st.next = date; st.nextAmt = round2_(body + fee); }   // версія 0.5.21 (B-17): наступний і за межею журналу
       rem = round2_(rem - body); cnt++; st.last = date; st.lastAmt = round2_(body + fee);
     }
@@ -264,6 +284,22 @@ function regDebtWanted_(rule, rows, facts, claimed, today, horizon, want, paid, 
   }
   st.count = rem === null ? null : cnt;
   st.short = rem !== null && rem > 0.005 ? rem : 0;
+}
+
+/** Чиста функція (версія 0.5.25, B-43): план key, якому ви самі поставили «☑ план виконано» (і якщо скрипт уже дописав до нього «✓ факт …»). → рядок або undefined */
+function donePlan_(rows, key) {
+  return rows.find(o => isDone_(o.e) && !!o.key && planOf_(o.d, key) && (!doneParse_(o.d) || String(o.d).indexOf(' · ' + HAND_MARK) > 0));
+}
+
+/**
+ * Чиста функція (версія 0.5.25, B-43): ще один план «Регулярних» поруч (±5 днів від дня переказу f чи дати плану key) рівно на rest (±1 ₴): переказ міг
+ * закрити обидва. Ваш «☑» будь-якої категорії або несплачений план тієї ж категорії, що в переказу; не цього рядка name. → рядок або undefined
+ */
+function pairPlan_(rows, name, key, rest, f) {
+  const me = rows.find(o => (isPlan_(o.e) || isDone_(o.e)) && o.key && planOf_(o.d, key)), day = me ? me.key : f.key;
+  const hand = o => isDone_(o.e) && (!doneParse_(o.d) || String(o.d).indexOf(' · ' + HAND_MARK) > 0);
+  return rows.find(o => o.key && (hand(o) || (isPlan_(o.e) && o.c === f.c)) && String(o.d).indexOf(REG_TAG) === 0 && !regDebtMine_(o.d, name) &&
+    Math.abs(Number(o.b) - rest) <= 1 && (Math.abs(dayDiff_(o.key, f.key)) <= PLAN_DAYS || Math.abs(dayDiff_(o.key, day)) <= PLAN_DAYS));
 }
 
 /** Чиста функція: колонки Q…U рядка боргу: [сплачено, лишилось, платежів лишилось, графік, прогрес]. */
@@ -340,12 +376,12 @@ function regBudgetsSync_(ss, rules, today) {
 
 /* ---------- усе разом: для Telegram, «Головного», радника ---------- */
 
-/** Правила й розрахунок на сьогодні (як regPlansSync_, без запису). → { rules, w, today, horizon } */
+/** Правила й розрахунок на сьогодні (як regPlansSync_, без запису). → { rules, w, today, horizon, loans: [рядки «Розстрочка на картку» ще без платежу] } */
 function regCalc_(ss, rows, today) {
   today = today || todayKey_(ss);
   rows = rows || (ss.getSheetByName(JOURNAL) ? readJournal_(ss) : []);
-  const rules = ss.getSheetByName(REG_SHEET) ? regList_(ss) : [], horizon = lastDayOf_(addDays_(lastDayOf_(today.slice(0, 7)), 1).slice(0, 7));
-  return { rules: rules, w: regWanted_(rules, rows, today, horizon), today: today, horizon: horizon };
+  const every = ss.getSheetByName(REG_SHEET) ? regListAll_(ss) : [], rules = every.filter(regReady_), horizon = lastDayOf_(addDays_(lastDayOf_(today.slice(0, 7)), 1).slice(0, 7));
+  return { rules: rules, w: regWanted_(rules, rows, today, horizon), today: today, horizon: horizon, loans: every.filter(r => regLoanBlank_(r) && r.on && !r.closed) };
 }
 
 /** Борги (увімкнені рядки з видом боргу): [{ row, name, kind, dir, total, monthly, fee, day, from, who, cat, bank, lim, closed, paid, left, count, last, next }]. */
@@ -449,7 +485,7 @@ function regLimitConfirm_(ss) {
  * null: невідомо). Решта рядків «Регулярних» лише назвою (закриті «не борг»): нова покупка не візьме зайняту назву. rows: журнал (якщо вже прочитано).
  */
 function regDebtsForBank_(ss, rows) {
-  const rules = regList_(ss);
+  const every = regListAll_(ss), rules = every.filter(regReady_);
   let st = {};
   try {
     const today = todayKey_(ss), horizon = lastDayOf_(addDays_(lastDayOf_(today.slice(0, 7)), 1).slice(0, 7));
@@ -457,37 +493,280 @@ function regDebtsForBank_(ss, rows) {
   } catch (e) { st = {}; }
   return rules.filter(r => r.debt).map(r => ({ row: REG_FIRST + r.i, name: r.name, kind: r.kind, dir: r.kind === RK.lent ? DEBT_LENT : DEBT_OWE,
     monthly: round2_(r.amt + r.fee), bank: r.bank, closed: r.closed || (r.on ? '' : 'вимкнено'), cat: r.cat, who: r.who,
-    left: st[r.i] && typeof st[r.i].left === 'number' ? st[r.i].left : null }))
-    .concat(rules.filter(r => !r.debt && r.name).map(r => ({ row: REG_FIRST + r.i, name: r.name, kind: r.kind, dir: '', closed: 'не борг', monthly: 0, left: null })));
+    left: st[r.i] && typeof st[r.i].left === 'number' ? st[r.i].left : null, total: r.total, from: r.from }))
+    // версія 0.5.26 (B-46): «Розстрочка на картку» ще без платежу (C): погашення її вже знаходить
+    .concat(every.filter(r => !regReady_(r) && regLoanBlank_(r)).map(r => ({ row: REG_FIRST + r.i, name: r.name, kind: r.kind, dir: DEBT_OWE, monthly: 0, bank: r.bank,
+      closed: r.closed || (r.on ? '' : 'вимкнено'), cat: r.cat || CAT_PARTS, who: r.who, left: r.total > 0 ? r.total : null, total: r.total, from: r.from, loan: true })))
+    .concat(partsWait_().filter(w => !every.some(r => r.name === w.name)).map(w => ({ row: null, wait: true, name: w.name, kind: w.kind, dir: DEBT_OWE, monthly: w.monthly,   // чекають місця
+      bank: w.bank, closed: '', cat: w.cat || CAT_PARTS, who: w.who || '', left: w.loan ? w.total : null, total: w.total || 0, from: w.from, loan: !!w.loan })))
+    .concat(every.filter(r => r.name && !(regReady_(r) && r.debt) && !regLoanBlank_(r))
+      .map(r => ({ row: REG_FIRST + r.i, name: r.name, kind: r.kind, dir: '', closed: 'не борг', monthly: 0, left: null })));
 }
 
-/** Після імпорту з банку: нові рядки (перший платіж частинами чи погашення без рядка) і «Закрито» з «Повне погашення». → { added, closed, full } */
-function regFromBank_(ss, plan) {
-  const sh = ss.getSheetByName(REG_SHEET), tz = ss.getSpreadsheetTimeZone(), out = { added: [], closed: [], full: false };
-  if (!sh || !regIsX_(sh) || (!plan.newDebts.length && !plan.closeDebts.length)) return out;
-  const D = k => Utilities.parseDate(k, tz, 'yyyy-MM-dd'), n = REG_LAST - REG_FIRST + 1;
-  const v = sh.getRange(REG_FIRST, 1, n, REG_IN_N).getValues(), names = v.map(r => String(r[0]).trim());
-  const free = i => !names[i] && !v[i].some(x => x !== '' && x !== null);
-  plan.newDebts.forEach(d => {
-    if (names.indexOf(d.name) >= 0) return;
-    let i = -1;
-    for (let k = 0; k < n && i < 0; k++) if (free(k)) i = k;
-    if (i < 0) { out.full = true; return; }
-    const row = [d.name, d.cat || CAT_PARTS, d.monthly, Number(d.from.slice(8, 10)), REG_PER[0], D(d.from), '', d.who || '', MOD_YES, '',
-      d.kind, '', d.kind === RK.parts ? 0 : '', d.bank || '', '', ''];
-    sh.getRange(REG_FIRST + i, 1, 1, REG_IN_N).setValues([row]);
-    names[i] = d.name; v[i] = row; out.added.push(d.name);
+/** Чиста функція (версія 0.5.26, B-46): рядок «Розстрочка на картку», у якому ще немає платежу (C). r: рядок regListAll_ */
+function regLoanBlank_(r) { return !!r.name && r.kind === RK.inst && !(r.amt > 0) && (LOAN_RE.test(r.bank) || LOAN_RE.test(r.name)); }
+
+/* ---------- місце для нових покупок (версія 0.5.25, B-35) ---------- */
+
+const PARTS_WAIT_PROP = 'parts_wait';
+/** Нові покупки частинами, яким не вистачило рядка на «Регулярних»: [{ name, bank, monthly, day, from, kind, cat, who }]. */
+function partsWait_() { const x = jsonProp_(PropertiesService.getDocumentProperties(), PARTS_WAIT_PROP); return Array.isArray(x) ? x : []; }
+function partsWaitSet_(list) {
+  const dp = PropertiesService.getDocumentProperties();
+  if (list.length) dp.setProperty(PARTS_WAIT_PROP, JSON.stringify(list.slice(0, 60))); else if (dp.getProperty(PARTS_WAIT_PROP)) dp.deleteProperty(PARTS_WAIT_PROP);
+}
+
+/**
+ * Чиста функція: куди можна поставити новий рядок: порожні рядки, далі нечіпані приклади шаблону (з «ні», знизу; спершу ті, де й сума ще з прикладу).
+ * v: рядки A…P, notes: примітки A. → [{ i, ex: назва прикладу, що поступиться, або '' }]
+ */
+function regRoom_(v, notes) {
+  const free = [], same = [], other = [];
+  v.forEach((r, i) => {
+    if (!r.some(x => x !== '' && x !== null)) { free.push({ i: i, ex: '' }); return; }
+    if (regRank_(r, notes[i]) !== 2) return;
+    const name = String(r[0]).trim(), d = REG_EXAMPLES.find(x => x[0] === name);
+    (d && Number(r[2]) === d[2] ? same : other).unshift({ i: i, ex: name });
   });
+  return free.concat(same, other);
+}
+
+/** Рядки «Регулярних» A…P, примітки A і вільне місце. → { v, notes, room } */
+function regRoomRead_(sh) {
+  const n = REG_LAST - REG_FIRST + 1, v = sh.getRange(REG_FIRST, 1, n, REG_IN_N).getValues(), notes = sh.getRange(REG_FIRST, 1, n, 1).getNotes().map(x => x[0]);
+  return { v: v, notes: notes, room: regRoom_(v, notes) };
+}
+function regRoomN_(ss) { const sh = ss.getSheetByName(REG_SHEET); return sh && regIsX_(sh) ? regRoomRead_(sh).room.length : 0; }
+
+/** Очистити рядок i «Регулярних» (A…V і примітка A). */
+function regRowClear_(sh, i) {
+  sh.getRange(REG_FIRST + i, 1, 1, regWidth_(sh)).clearContent();
+  sh.getRange(REG_FIRST + i, 1).setNote('');
+}
+
+/** Нові рядки боргу на вільні місця (чи замість прикладів). debts: [{ name, bank, monthly, day, from, kind, cat, who, loan?, total? }]. → { added: [назви], swapped: [приклади], left: [не вмістились] } */
+function regDebtRowsAdd_(ss, sh, debts) {
+  const out = { added: [], swapped: [], left: [] };
+  if (!debts.length) return out;
+  const tz = ss.getSpreadsheetTimeZone(), rd = regRoomRead_(sh), names = rd.v.map(r => String(r[0]).trim());
+  const need = debts.filter(d => names.indexOf(d.name) < 0).length, room = rd.room.slice(0, need).sort((a, b) => a.i - b.i);   // згори вниз, у порядку покупок
+  debts.forEach(d => {
+    if (names.indexOf(d.name) >= 0) return;
+    const at = room.shift();
+    if (!at) { out.left.push(d); return; }
+    if (at.ex) { regRowClear_(sh, at.i); out.swapped.push(at.ex); }
+    sh.getRange(REG_FIRST + at.i, 1, 1, REG_IN_N).setValues([[d.name, d.cat || CAT_PARTS, d.monthly || '', d.day || Number(d.from.slice(8, 10)), REG_PER[0],
+      Utilities.parseDate(d.from, tz, 'yyyy-MM-dd'), '', d.who || '', MOD_YES, '', d.kind, d.loan && d.total > 0 ? d.total : '', d.kind === RK.parts ? 0 : '', d.bank || '', '', '']]);
+    names[at.i] = d.name; out.added.push(d.name);
+  });
+  return out;
+}
+
+/** Покупки, що чекали місця: на «Регулярні», щойно є куди (з синхронізації планів). → [назви] */
+function regWaitSync_(ss, sh) {
+  const wait = partsWait_();
+  if (!wait.length || !regIsX_(sh)) return [];
+  const r = regDebtRowsAdd_(ss, sh, wait);
+  partsWaitSet_(r.left);
+  if (r.added.length) try { bankLogAdd_(ss, wait.filter(d => r.added.indexOf(d.name) >= 0).map(d => ['', d.from, d.monthly, d.bank || d.name, '', '', '', '',
+    '💳 на «' + REG_SHEET + '» з\'явилось місце: додано рядок «' + d.name + '»', '', ''])); } catch (e) { /* журнал «Банк»: не критично */ }
+  return r.added;
+}
+
+/**
+ * Після імпорту з банку: нові рядки (перший платіж частинами чи погашення без рядка), «Закрито» з «Повне погашення», скасовані покупки (версія
+ * 0.5.25: повернуто перший платіж; рядок без «Суми всього» прибирається, з нею лишається вам). Немає місця: покупка чекає (partsWait_).
+ * Версія 0.5.26 (B-46): fillDebts: платіж (C) позики, якого ще не було, з першого погашення.
+ * → { added, closed, dropped, kept, lost: [назви без місця], swapped: [приклади, що поступились], unsure: [назви, де день узято з дати оплати], filled, full }
+ */
+function regFromBank_(ss, plan) {
+  const sh = ss.getSheetByName(REG_SHEET), out = { added: [], closed: [], dropped: [], kept: [], lost: [], swapped: [], unsure: [], filled: [], full: false }, drops = plan.dropDebts || [], fills = plan.fillDebts || [];
+  out.kept = (plan.keptDebts || []).slice();
+  if (!sh || !regIsX_(sh) || (!plan.newDebts.length && !plan.closeDebts.length && !drops.length && !fills.length)) return out;
+  const tz = ss.getSpreadsheetTimeZone(), n = REG_LAST - REG_FIRST + 1;
+  let wait = partsWait_();
+  const waits = x => wait.some(w => w.name === x.name), gone = drops.filter(waits), paid = plan.closeDebts.filter(waits);   // чекала місця, а вже скасована чи погашена
+  if (gone.length || paid.length) {
+    wait = wait.filter(w => !gone.concat(paid).some(x => x.name === w.name)); partsWaitSet_(wait);
+    out.dropped = gone.map(x => x.name); out.closed = paid.map(x => x.name);
+  }
+  const v = sh.getRange(REG_FIRST, 1, n, REG_IN_N).getValues(), names = v.map(r => String(r[0]).trim());
+  drops.forEach(d => {
+    const i = names.indexOf(d.name);
+    if (i < 0 || REG_DEBT_KINDS.indexOf(regKind_(v[i][10])) < 0) return;
+    if (String(v[i][11] === null ? '' : v[i][11]).trim() !== '') { out.kept.push(d.name); return; }
+    regRowClear_(sh, i); names[i] = ''; out.dropped.push(d.name);
+  });
+  const fresh = plan.newDebts.filter(d => names.indexOf(d.name) < 0), r = regDebtRowsAdd_(ss, sh, fresh);
+  out.added = r.added; out.swapped = r.swapped; out.lost = r.left.map(d => d.name); out.full = r.left.length > 0;
+  out.unsure = fresh.filter(d => r.added.indexOf(d.name) >= 0 && !d.sure).map(d => d.name);   // рядок з погашення, не з першого платежу: день узято з дати оплати
+  if (r.left.length) partsWaitSet_(wait.concat(r.left.filter(d => !wait.some(w => w.name === d.name))
+    .map(d => ({ name: d.name, bank: d.bank, monthly: d.monthly, day: d.day, from: d.from, kind: d.kind, cat: d.cat, who: d.who, loan: !!d.loan, total: d.total || 0 }))));
+  const now = fresh.length || drops.length ? sh.getRange(REG_FIRST, 1, n, 1).getValues().map(x => String(x[0]).trim()) : names;
   plan.closeDebts.forEach(c => {
     let i = c.row ? c.row - REG_FIRST : -1;
-    if (i < 0 || i >= n || names[i] !== c.name) i = names.indexOf(c.name);
+    if (i < 0 || i >= n || now[i] !== c.name) i = now.indexOf(c.name);
     if (i < 0) return;
     const cell = sh.getRange(REG_FIRST + i, colNum_(RC.closed));
     if (cell.getValue() !== '' && cell.getValue() !== null) return;
-    cell.setValue(D(c.key));
+    cell.setValue(Utilities.parseDate(c.key, tz, 'yyyy-MM-dd'));
     out.closed.push(c.name);
   });
-  if (out.added.length || out.closed.length) { try { regPlansSync_(ss); } catch (e) { /* плани оновить розклад */ } }
+  fills.forEach(f => {                                                    // платіж позики з першого погашення; ваш уже вписаний не міняємо
+    const i = now.indexOf(f.name), w = partsWait_();
+    if (i < 0) { if (w.some(x => x.name === f.name)) partsWaitSet_(w.map(x => (x.name === f.name ? Object.assign({}, x, { monthly: f.monthly }) : x))); return; }
+    const cell = sh.getRange(REG_FIRST + i, 3);
+    if (!(Number(cell.getValue()) > 0)) cell.setValue(f.monthly);
+    out.filled.push(f.name);
+  });
+  if (out.added.length || out.closed.length || out.dropped.length || out.filled.length) { try { regPlansSync_(ss); } catch (e) { /* плани оновить розклад */ } }
+  return out;
+}
+
+/* ---------- покупки частинами, які вже в журналі без рядка (крок 52, версія 0.5.25, B-35) ---------- */
+
+/** Рядок журналу: операція банку за покупкою частинами? → null | { pt (partsOf_), abs } */
+function partsRowOf_(o, rules) {
+  if (!o || o.blank || !o.bank || !o.bank[0] || !o.key || isPlan_(o.e) || isDone_(o.e) || !(Number(o.bank[2]) < 0) || partsRuleOff_(rules, o.bank[1])) return null;
+  const pt = partsOf_(o.bank[1], o.bank[3]);
+  return pt ? { pt: pt, abs: round2_(-Number(o.bank[2])) } : null;
+}
+
+/**
+ * Чиста функція: що дописати за операціями від дня from. rows: журнал; debts: рядки боргу (regDebtsForBank_; late: рядок створено з дострокового
+ * погашення); names: усі назви «Регулярних»; rules: «Правила»; today.
+ *  - «Платіж X» (перший платіж), який Mono вже повернув: покупку скасовано, лише категорія;
+ *  - «Платіж X» без рядка боргу: новий рядок (день і «З» з нього) і тег на операції; дві однакові покупки: два рядки («X», «X (2)»);
+ *  - операція з тегом рядка, якого немає (на «Регулярних» не було місця): рядок з тією самою назвою;
+ *  - вже погашені («Повне погашення» пізніше): лише категорія.
+ * Категорію, яку ви обрали самі, не міняє. → { fresh: [новий борг], put: [{ row, c, d }], firsts: { назва боргу: перший платіж }, off: скільки скасованих }
+ */
+function partsRepairPlan_(rows, debts, names, rules, from, today) {
+  const out = { fresh: [], put: [], firsts: {}, off: 0 }, has = x => names.indexOf(x) >= 0 || out.fresh.some(d => d.name === x);
+  const tagOf = o => planRuleOf_(o.d), tagTxt = (name, key) => REG_TAG + name + ': ' + key.slice(5, 7) + '.' + key.slice(0, 4), loose = o => looseCat_(o.c) || o.c === CAT_MONO;
+  const clean = d => String(d).split(' · ').filter(x => !(x.indexOf('💡 ') === 0 && x.indexOf('оберіть категорію') > 0)).join(' · ');
+  const ops = rows.map(o => ({ o: o, x: partsRowOf_(o, rules) })).filter(z => z.x && z.o.key >= from)
+    .sort((a, b) => (a.o.key < b.o.key ? -1 : a.o.key > b.o.key ? 1 : bankMinutes_(a.o.bank[4]) - bankMinutes_(b.o.bank[4]) || a.o.row - b.o.row));
+  const taken = {}, finals = ops.filter(z => z.x.pt.kind === 'final'), usedF = {}, moved = {};
+  rows.forEach(o => {                                                      // «Повернення платежу X»: який платіж скасовано
+    const pb = o.bank && o.bank[0] && o.key >= from && Number(o.bank[2]) > 0 ? partsBackOf_(o.bank[1]) : null, pay = pb && partsPaidRow_(rows, pb.shop, Number(o.bank[2]), o.key, taken);
+    if (pay) taken[pay.row] = 1;
+  });
+  const closed = (name, shop, abs, key) => finals.some(z => {              // «Повне погашення» цієї покупки: за тегом чи магазином (ціле число платежів)
+    if (usedF[z.o.row] || z.o.key < key) return false;
+    const k = z.x.abs / abs, ok = tagOf(z.o) ? tagOf(z.o) === name : partsShop_(z.x.pt.shop) === partsShop_(shop) && Math.abs(k - Math.round(k)) * abs <= 1;
+    if (ok) usedF[z.o.row] = 1;
+    return ok;
+  });
+  const debt = (name, z, kind) => ({ row: null, name: name, bank: z.x.pt.shop, dir: DEBT_OWE, monthly: z.x.abs, left: null, day: Number(z.o.key.slice(8, 10)), from: z.o.key, kind: kind,
+    cat: CAT_PARTS, closed: '', who: z.o.g || '' });
+  const orphans = ops.filter(z => z.x.pt.kind === 'pay' && tagOf(z.o) && !has(tagOf(z.o)));   // погашення з тегом, а рядка немає
+  const put = (o, name) => {
+    const p = { row: o.row, c: loose(o) ? CAT_PARTS : o.c, d: (name ? tagTxt(name, o.key) + ' · ' : '') + clean(o.d) };
+    p.o = Object.assign({}, o, { c: p.c, d: p.d });
+    out.put.push(p);
+  };
+  ops.filter(z => z.x.pt.kind === 'first').forEach(z => {
+    const o = z.o, pt = z.x.pt, abs = z.x.abs, tag = tagOf(o);
+    if (taken[o.row]) { if (loose(o) && !tag) { put(o, ''); out.off++; } return; }
+    if (tag) {
+      if (!has(tag) && !closed(tag, pt.shop, abs, o.key)) out.fresh.push(debt(tag, z, DEBT_PARTS));
+      if (!out.firsts[tag]) out.firsts[tag] = o;
+      return;
+    }
+    const all = debts.concat(out.fresh), known = partsPick_(partsCands_(all, pt, abs), pt, abs, o.key, rows.concat(out.put.map(p => p.o).filter(Boolean)), {}, []);
+    if (known) {
+      if (!out.firsts[known.name]) out.firsts[known.name] = o;
+      if (loose(o) || known.late || !known.row) put(o, known.name);        // категорія вже «Кредит / розстрочка» і рядок ваш: і так рахується
+      return;
+    }
+    const twin = orphans.find(q => !has(tagOf(q.o)) && q.o.key >= o.key && Math.abs(q.x.abs - abs) <= 0.005 && partsShop_(q.x.pt.shop) === partsShop_(pt.shop));
+    const name = twin ? tagOf(twin.o) : partsName_(pt.shop.slice(0, 60).replace(/[*?:]/g, '').trim(), all.concat(names.concat(orphans.map(q => tagOf(q.o))).map(x => ({ name: x }))));   // назва з тегу погашення іншої суми зайнята
+    if (closed(name, pt.shop, abs, o.key)) { if (loose(o)) put(o, ''); return; }
+    out.fresh.push(debt(name, z, DEBT_PARTS));
+    put(o, name);
+    // дві однакові покупки того самого магазину, а погашення досі йшли в одну: кожне друге сюди, у наступні місяці
+    const base = all.find(d => !d.closed && Math.abs((Number(d.monthly) || 0) - abs) <= 0.005 && partsShop_(d.bank || d.name) === partsShop_(pt.shop));
+    let ym = o.key.slice(0, 7);
+    if (base) ops.filter(q => q.x.pt.kind === 'pay' && !moved[q.o.row] && q.o.key >= o.key && tagOf(q.o) === base.name && Math.abs(q.x.abs - abs) <= 0.005).forEach((q, i) => {
+      if (i % 2 === 0) return;
+      ym = addDays_(lastDayOf_(ym), 1).slice(0, 7); moved[q.o.row] = 1;
+      out.put.push({ row: q.o.row, c: q.o.c, d: tagTxt(name, ym) + String(q.o.d).slice(String(q.o.d).split(' · ')[0].length) });
+    });
+  });
+  const last = {};
+  orphans.forEach(z => { const t = tagOf(z.o); if (!last[t] || z.o.key > last[t]) last[t] = z.o.key; });
+  orphans.forEach(z => {                                                   // першого платежу в журналі немає: рядок з погашення (якщо останнє не давніше 40 днів)
+    const name = tagOf(z.o);
+    if (has(name) || dayDiff_(today, last[name]) > 40 || closed(name, z.x.pt.shop, z.x.abs, z.o.key)) return;
+    out.fresh.push(debt(name, z, z.x.pt.mono ? DEBT_PARTS : DEBT_INST));
+  });
+  return out;
+}
+
+/**
+ * Крок 52: покупки частинами, які імпорт записав, але не додав у борги (немає місця, «Платіж X» без «monomarket», «X- monomarket», «X_monomarket»).
+ * 1) рядки «X- monomarket» і «X_monomarket» стають «X» (і теги журналу, і звірка з банком); 2) partsRepairPlan_: категорія, тег, нові рядки;
+ * 3) рядок, який імпорт створив з дострокового погашення (день і «З» за ним): день і «З» з першого платежу. Плани потім.
+ * → { renamed: [текст], added: [{ name, monthly, day }], left: [назви], swapped, off, days: [текст], cats: скільки операцій отримали категорію }
+ */
+function partsRepair_(ss) {
+  const j = ss.getSheetByName(JOURNAL), reg = ss.getSheetByName(REG_SHEET), out = { renamed: [], added: [], left: [], swapped: [], off: 0, days: [], cats: 0 };
+  if (!j || !reg || !regIsX_(reg)) return out;
+  const n = REG_LAST - REG_FIRST + 1, tz = ss.getSpreadsheetTimeZone(), read = () => reg.getRange(REG_FIRST, 1, n, REG_IN_N).getValues();
+  let v = read();
+  const isDebt = r => REG_DEBT_KINDS.indexOf(regKind_(r[10])) >= 0, names = v.map(r => String(r[0]).trim()), map = {}, dp = PropertiesService.getDocumentProperties();
+  v.forEach((r, i) => {
+    if (!isDebt(r) || !(PARTS_MONO_RE.test(names[i]) || PARTS_MONO_RE.test(String(r[13]).trim()))) return;
+    const old = names[i], base = partsBody_(old).body, nw = !base || base === old ? old : partsName_(base, names.map(x => ({ name: x })));
+    reg.getRange(REG_FIRST + i, colNum_(RC.bank)).setValue(partsBody_(r[13]).body);
+    if (nw === old) return;
+    reg.getRange(REG_FIRST + i, 1).setValue(nw);
+    names[i] = nw; map[old] = nw; out.renamed.push('«' + old + '» → «' + nw + '»');
+  });
+  const from = addDays_(todayKey_(ss), -PARTS_OLD);
+  readJournal_(ss).forEach(o => {                                          // теги «X- monomarket» без рядка (місця не було): теж «X»
+    const t = o.key >= from && o.bank && o.bank[0] ? planRuleOf_(o.d) : '';
+    if (t && !map[t] && names.indexOf(t) < 0 && PARTS_MONO_RE.test(t)) map[t] = partsName_(partsBody_(t).body, names.concat(Object.keys(map).map(k => map[k])).map(x => ({ name: x })));
+  });
+  if (Object.keys(map).length) {
+    regRenameTags_(j, map);
+    const all = regBankAll_(dp), was = Object.keys(map).filter(k => all[k]);
+    was.forEach(k => { all[map[k]] = all[k]; delete all[k]; });
+    if (was.length) dp.setProperty(REG_BANK_KEY, JSON.stringify(all));
+  }
+  const rows = readJournal_(ss), auto = autoFact_(ss), today = todayKey_(ss), rules = readRules_(ss);
+  v = read();
+  // рядок, який імпорт створив з дострокового погашення: «З» це день платежу боргу «Погашення …», і «День» той самий
+  const late = {};
+  v.forEach((r, i) => {
+    const from = dateKey_(r[5], tz) || '';
+    if (!isDebt(r) || !from || Number(r[3]) !== Number(from.slice(8, 10))) return;
+    if (rows.some(o => { const x = o.key === from ? partsRowOf_(o, rules) : null; return x && x.pt.kind === 'pay' && regDebtMine_(o.d, names[i]); })) late[names[i]] = { i: i, from: from };
+  });
+  const debts = regDebtsForBank_(ss, rows).map(d => Object.assign(d, { late: !!late[d.name] }));
+  const p = partsRepairPlan_(rows, debts, names.filter(Boolean), rules, from, today);
+  const byRow = {};
+  rows.forEach(o => { byRow[o.row] = o; });
+  p.put.forEach(x => {
+    const o = byRow[x.row], e = auto && o.e === STATUS_DRAFT && String(o.d).indexOf('⏳') < 0 && !looseCat_(x.c) ? STATUS_FACT : o.e;
+    j.getRange(x.row, 3, 1, 3).setValues([[x.c, x.d, e]]);
+    if (x.c !== o.c) out.cats++;
+  });
+  out.off = p.off;
+  Object.keys(late).forEach(name => {
+    const f = p.firsts[name], x = late[name];
+    if (!f || f.key >= x.from) return;
+    const day = Number(f.key.slice(8, 10));
+    reg.getRange(REG_FIRST + x.i, 4).setValue(day);
+    reg.getRange(REG_FIRST + x.i, 6).setValue(Utilities.parseDate(f.key, tz, 'yyyy-MM-dd'));
+    if (regKind_(v[x.i][10]) === RK.inst && !(Number(v[x.i][12]) > 0)) reg.getRange(REG_FIRST + x.i, 11).setValue(RK.parts);
+    out.days.push('«' + name + '» ' + day + '-го' + (day !== Number(x.from.slice(8, 10)) ? ' (було ' + Number(x.from.slice(8, 10)) + '-го)' : ''));
+  });
+  const r = regDebtRowsAdd_(ss, reg, p.fresh);
+  out.swapped = r.swapped; out.left = r.left.map(d => d.name);
+  out.added = p.fresh.filter(d => r.added.indexOf(d.name) >= 0).map(d => ({ name: d.name, monthly: d.monthly, day: d.day }));
+  if (r.left.length) partsWaitSet_(partsWait_().concat(r.left.map(d => ({ name: d.name, bank: d.bank, monthly: d.monthly, day: d.day, from: d.from, kind: d.kind, cat: d.cat, who: d.who }))));
   return out;
 }
 
@@ -506,6 +785,11 @@ function regDebtsMorning_(m) {
       if (d === 1 || d === 0) m.alerts.push('🤝 <b>' + esc_(o.d.slice(o.d.indexOf('] ') + 2)) + '</b>: ' + money0_(o.b) + ' (' + esc_(o.c) + '), ' + (d === 0 ? 'сьогодні' : 'завтра') + '.');
     });
   }
+  if (calc.loans.length) m.alerts.push('💳 ' + calc.loans.map(r => '<b>' + esc_(r.name) + '</b>' + (r.total > 0 ? ' (' + money0_(r.total) + ')' : '')).join(', ') +
+    ': впишіть на «' + REG_SHEET + '» платіж (C), день (D) і скільки всього віддати з комісією (L): Mono → «Кредити». Доти прогноз цього боргу не бачить.');   // версія 0.5.26 (B-46)
+  const wait = partsWait_();                                              // версія 0.5.25 (B-35): покупки, яким не вистачило рядка
+  if (wait.length) m.alerts.push('💳 На «' + REG_SHEET + '» немає вільного рядка для покупок частинами: ' + wait.map(w => '<b>' + esc_(w.name) + '</b> (' + (w.monthly > 0 ? money0_(w.monthly) + ' на місяць' : 'позика ' + money0_(w.total)) + ')').join(', ') +
+    '. Поки що їх немає в боргах і прогнозі. Очистіть непотрібний рядок (скажімо, закритий борг), і таблиця додасть їх сама.');
   regLimits_(m.ss, calc).forEach(l => {
     if (l.over) m.alerts.push('⛔ Ліміт «' + esc_(l.name) + '»: зайнято ' + money0_(l.used) + ' з ' + money0_(l.max) + ', понад на <b>' + money0_(l.used - l.max) + '</b>.');
     else if (l.near) m.lines.push('⚠ Ліміт «' + esc_(l.name) + '»: вільно лише ' + money0_(l.free) + ' з ' + money0_(l.max) + '.');

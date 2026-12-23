@@ -179,7 +179,7 @@ function regColumns_(ss, sh) {
     '» (сума C на місяць для категорії B: іде в «' + DICT_SHEET + '», F; планів у журналі не ставить, шапка показує цей тиждень).'],
    [RC.total, REG_TOTAL_NOTE],
    [RC.fee, 'Комісія чи відсотки за кожен платіж, ₴ (розстрочка, кредит: з застосунку банку). План = сума (C) + комісія. Частинами: 0 (пише скрипт).'],
-   [RC.bank, 'Магазин з опису Mono («Платіж TECHNOMIX - monomarket» → TECHNOMIX): за ним імпорт з банку знаходить рядок. ' +
+   [RC.bank, 'Магазин з опису Mono («Платіж TECHNOMIX - monomarket» чи «Платіж TECHNOMIX» → TECHNOMIX): за ним імпорт з банку знаходить рядок. ' +
     'Нова покупка частинами з Mono додає рядок сама з першого платежу.'],
    [RC.lim, 'Назва ліміту з таблиці праворуч (колонка W). Порожньо: частинами й розстрочка входять у «' + REG_LIM_PARTS + '», решта нікуди. ' +
     '«' + REG_LIM_ALL + '» рахує всі борги сам. Інше слово (наприклад «ні»): нікуди.'],
@@ -464,6 +464,86 @@ function regHeader_(ss) {
   return true;
 }
 
+/* ---------- вставлені рядки (версія 0.5.25, B-47) ---------- */
+
+/*
+ * Скрипт читає рядки REG_FIRST…REG_LAST, службові формули стоять у кожному з них, а праворуч на своїх місцях ліміти (W5…AC14) і «💰 Накопичення»
+ * (W16…AC31). Ви вставили рядок: у новому формул немає (його не видно в «Борги / міс» і «Лишається»), останній рядок опинився під таблицею,
+ * а ліміти й накопичення з'їхали (видалили рядок: навпаки). Перед синхронізацією планів, після правки «Регулярних» і раз на добу:
+ *   1) рядки впритул під таблицею (назва й сума) переходять на вільне місце чи замість прикладу; нечіпаний приклад прибирається; місця немає: каже J;
+ *   2) ліміти й накопичення повертаються на свої місця з вашими числами;
+ *   3) бракує службової формули чи підсумки шапки зсунулись: шапка й службові колонки пишуться заново.
+ */
+const REG_FIX_PROP = 'reg_fix', REG_BELOW = 30;
+
+/** → null (не час) або { moved: [назви], left: [назви], blocks, formulas } */
+function regRowsFix_(ss, sh) {
+  sh = sh || ss.getSheetByName(REG_SHEET);
+  if (!sh || !regIsX_(sh)) return null;
+  const dp = PropertiesService.getDocumentProperties(), mark = todayKey_(ss) + '|' + (dp.getProperty('reg_edit') || '');
+  if (dp.getProperty(REG_FIX_PROP) === mark) return null;
+  dp.setProperty(REG_FIX_PROP, mark);
+  const out = { moved: [], left: [], blocks: false, formulas: false };
+  regBelowFix_(sh, out);
+  out.blocks = regBlocksFix_(sh);
+  const c0 = colNum_(RH.per), days = colNum_(RH.days) - c0;
+  if (sh.getMaxColumns() < colNum_(RH.last)) return out;
+  const f = sh.getRange(REG_FIRST, c0, REG_LAST - REG_FIRST + 1, days + 1).getFormulas(), lab = regHeaderVals_();
+  const labs = sh.getRange(1, colNum_(RH.lab), lab[lab.length - 1][0], 1).getValues();
+  if (f.some((r, i) => r.some((x, k) => !x && (k !== days || i < RH_DAYS))) || lab.some(x => String(labs[x[0] - 1][0]) !== x[1])) {
+    const below = Math.min(REG_BELOW, sh.getMaxRows() - REG_LAST);
+    if (below > 0) sh.getRange(REG_LAST + 1, c0, below, days + 1).clearContent();
+    regHeader_(ss); regColors_(ss, true);                                  // колір рядка (RH.key) теж
+    out.formulas = true;
+  }
+  return out;
+}
+
+const REG_LOW_MARK = '⚠️ не рахується: таблиця читає рядки ';
+/** 1) Рядки впритул під REG_LAST (і ті, про які «Стан» уже каже, що вони не рахуються). Після порожнього рядка чи нотатки: ваше (архів), не чіпаємо. */
+function regBelowFix_(sh, out) {
+  const n = Math.min(REG_BELOW, sh.getMaxRows() - REG_LAST), w = regWidth_(sh);
+  if (n < 1) return;
+  const low = sh.getRange(REG_LAST + 1, 1, n, w).getValues();
+  if (!low.some(r => String(r[0]).trim() && (Number(r[2]) > 0 || String(r[10]).trim()))) return;
+  const notes = sh.getRange(REG_LAST + 1, 1, n, 1).getNotes().map(x => x[0]), room = regRoomRead_(sh).room;
+  let next = true;
+  low.forEach((r, k) => {
+    const name = String(r[0]).trim(), at = REG_LAST + 1 + k;
+    if (!name || !(Number(r[2]) > 0 || String(r[10]).trim())) { next = false; return; }   // порожній рядок чи ваша нотатка під таблицею
+    if (!next && String(r[9]).indexOf(REG_LOW_MARK) !== 0) return;
+    const wipe = () => { sh.getRange(at, 1, 1, w).clearContent(); sh.getRange(at, 1).setNote(''); };
+    if (regRank_(r.slice(0, REG_IN_N), notes[k]) === 2) { const e = room.length && !room[0].ex ? room.shift() : null; if (e) put(e); wipe(); return; }
+    const to = room.shift();
+    if (!to) { out.left.push(name); sh.getRange(at, 10).setValue(REG_LOW_MARK + REG_FIRST + '–' + REG_LAST + '; звільніть там рядок, і цей перейде сам'); return; }
+    put(to); wipe(); out.moved.push(name);
+    function put(t) { sh.getRange(REG_FIRST + t.i, 1, 1, w).setValues([r]); sh.getRange(REG_FIRST + t.i, 1).setNote(notes[k] || ''); }
+  });
+}
+
+/** 2) Ліміти (W5…AC14) і «💰 Накопичення» (W16…AC31) на своїх місцях? Ні: зібрати з вашими числами заново. → чи було що робити */
+function regBlocksFix_(sh) {
+  const c0 = colNum_(RL.name), w = REG_LIM_COLS.length, top = REG_LIM_FIRST, n = Math.min(sh.getMaxRows(), SAV_TOTAL + REG_BELOW) - top + 1;
+  if (n < SAV_TOTAL - top + 1) return false;
+  const v = sh.getRange(top, c0, n, w).getValues(), at = (x, from) => v.findIndex((r, i) => i >= from && String(r[0]).trim() === x);
+  const h = at(SAV_COLS[0], 0), t = h < 0 ? -1 : at('Разом', h + 1);
+  if (h < 0 || t < 0 || (h === SAV_HEAD - top && t === SAV_TOTAL - top)) return false;       // на місці (чи накопичень ще немає)
+  const f = sh.getRange(top, c0, n, w).getFormulas(), idx = c => colNum_(c) - c0;
+  const lim = v.slice(0, h).filter((r, i) => f[i][idx(RL.state)]), sav = v.slice(h + 1, t).filter((r, i) => f[h + 1 + i][idx(RS.state)]);
+  // перші три ліміти на своїх місцях за назвою (видалили їхній рядок: назва знову, числа порожні)
+  const first = REG_LIM_START.map(x => lim.find(r => String(r[0]).trim() === x) || [x, '', '', '', '', '', '']);
+  const rest = lim.filter(r => REG_LIM_START.indexOf(String(r[0]).trim()) < 0), pad = (a, k) => a.slice(0, k).concat(Array.from({ length: Math.max(0, k - a.length) }, () => ['', '', '', '', '', '', '']));
+  const L = first.concat(pad(rest, REG_LIM_LAST - REG_LIM_FIRST + 1 - first.length)), S = pad(sav, SAV_LAST - SAV_FIRST + 1);
+  const area = sh.getRange(top, c0, t + 1, w);
+  area.clearContent(); area.clearDataValidations(); area.setBackground(null).setFontWeight('normal');
+  sh.getRange(REG_LIM_FIRST, c0, L.length, 3).setValues(L.map(r => r.slice(0, 3)));
+  sh.getRange(REG_LIM_FIRST, colNum_(RL.ok), L.length, 1).setValues(L.map(r => [r[idx(RL.ok)]]));
+  sh.getRange(SAV_FIRST, c0, S.length, 4).setValues(S.map(r => r.slice(0, 4)));
+  sh.getRange(SAV_FIRST, colNum_(RS.upd), S.length, 1).setValues(S.map(r => [r[idx(RS.upd)]]));
+  regLimitsBuild_(sh); savingsBuild_(sh);
+  return true;
+}
+
 /* ---------- порядок рядків і кольори (версія 20) ---------- */
 
 const REG_TOP = [CAT_SELF, CAT_INVEST];
@@ -629,7 +709,11 @@ function regOwn_(ss) { return regList_(ss).filter(r => r.on || !r.ex); }
 function regKind_(v) { const k = String(v || '').trim(); return REG_KINDS.indexOf(k) >= 0 ? k : RK.pay; }
 
 /** Правила з аркуша: [{ i, name, cat, amt, day, per, from, to, who, on, ex, hint, kind, total, fee, bank, lim, closed, debt, budget, flexSet, bankLeft }]. */
-function regList_(ss) {
+function regList_(ss) { return regListAll_(ss).filter(regReady_); }
+/** Чиста функція: рядок готовий стати правилом: назва, категорія, сума. */
+function regReady_(x) { return !!x.name && !!x.cat && x.amt > 0; }
+/** Те саме з неповними рядками (версія 0.5.26: «Розстрочка на картку», де платежу ще немає). */
+function regListAll_(ss) {
   const sh = ss.getSheetByName(REG_SHEET), tz = ss.getSpreadsheetTimeZone();
   if (!sh) return [];
   const x30 = regIsX_(sh), n = REG_LAST - REG_FIRST + 1;
@@ -653,7 +737,7 @@ function regList_(ss) {
       bankLeft: bk && typeof bk.v === 'number' && Number(bk.at) > 0 ?
         { v: bk.v, at: Number(bk.at), was: typeof bk.was === 'number' ? bk.was : null, day: Utilities.formatDate(new Date(Number(bk.at)), tz, 'yyyy-MM-dd') } : null,
     };
-  }).filter(x => x.name && x.cat && x.amt > 0);
+  });
 }
 
 /** Чиста функція: дата платежу правила в місяці ym або '' (не той місяць за періодичністю, поза «з» / «до»). */
@@ -712,14 +796,16 @@ function regRowPayee_(o) {
  * сплачено, правило видалено чи вимкнено, борг закрито). Від місяця з датою «сьогодні − 5 днів» до horizon (борги: від «З»).
  * Борги рахує regDebtWanted_ (37_Debts.gs) першими: їхні факти з тегом не дістануться іншим правилам.
  * Місяць сплачено (версія 0.5.15): факт з тегом плану; факт тієї ж категорії ±5 днів (±25 % суми, назва в коментарі; надходження: будь-яка сума);
- * чи раніше, у періоді від зарплати до дати плану (AJ плану, ±25 %); чи відомому отримувачу («Назва в банку»). Частини («… · частина · …»)
+ * чи раніше, у періоді від зарплати до дати плану (AJ плану, ±25 %); чи відомому отримувачу («Назва в банку»); з версії 0.5.25 (B-48) і до PLAN_LATE
+ * днів пізніше, якщо план прострочено (сума ±10 %): спершу закривається старіший місяць. Частини («… · частина · …»)
  * додаються: від 90 % плану сплачено, менше: план на залишок. Збіг за категорією з банку, а «Назви в банку» ще немає: state.learn (отримувач).
  * types: { категорія: тип } (надходження з «Довідника»). Версія 39: «раніше» це місяць плану (planEarly_); назва правила в коментарі факту тієї ж
  * категорії теж закриває план місяця; done: які плани виконано і яким фактом (для «☑ план виконано» в журналі й «📏 План і факт»).
- * → { want: [{ key, date, amount, cat, who, rule }], paid: [key], state: { rule.i: { next, paidYm, over, learn, … } }, done: [{ key, rule, plan, fact, date }] }
+ * → { want: [{ key, date, amount, cat, who, rule }], paid: [key], state: { rule.i: { next, paidYm, over, learn, … } }, done: [{ key, rule, plan, fact, date }],
+ *   hand: [key] (версія 0.5.25: ваш «☑», до якого раніше дописано «✓ факт …», а такого факту вже немає) }
  */
 function regWanted_(rules, rows, today, horizon, types) {
-  const want = [], paid = [], state = {}, claimed = {}, done = [], byName = {};
+  const want = [], paid = [], state = {}, claimed = {}, done = [], byName = {}, hand = [];
   rules.forEach(r => { if (!byName[r.name]) byName[r.name] = r; });
   // версія 0.5.20: тег правила (не боргу) на факті іншої категорії більше не діє: ви змінили категорію операції, що закрила план
   const staleTag = o => { const r = byName[planRuleOf_(o.d)]; return !!r && !r.debt && !!r.cat && o.c !== r.cat; };
@@ -727,7 +813,11 @@ function regWanted_(rules, rows, today, horizon, types) {
   rules.filter(r => r.debt).concat(rules.filter(r => !r.debt)).forEach(rule => {
     const st = state[rule.i] = { next: '', paidYm: '', over: '' };
     if (!rule.on || rule.budget) return;
-    if (rule.debt) { regDebtWanted_(rule, rows, facts, claimed, today, horizon, want, paid, st); (st.done || []).forEach(x => done.push(Object.assign({ rule: rule.i }, x))); return; }
+    if (rule.debt) {
+      regDebtWanted_(rule, rows, facts, claimed, today, horizon, want, paid, st);
+      (st.done || []).forEach(x => done.push(Object.assign({ rule: rule.i }, x))); (st.hand || []).forEach(x => hand.push(x));
+      return;
+    }
     const inc = (types || {})[rule.cat] === T_IN;                                 // В: зарплата своєї категорії ±5 днів: будь-яка сума
     let ym = addDays_(today, -REG_CLOSE_DAYS).slice(0, 7);
     rows.forEach(o => {                                                         // старі невиконані плани цього правила теж перевіряємо (місяць з коментаря)
@@ -744,6 +834,9 @@ function regWanted_(rules, rows, today, horizon, types) {
       const near = x => Math.abs(dayDiff_(x, date)) <= REG_CLOSE_DAYS || (!!plan && Math.abs(dayDiff_(x, plan.key)) <= REG_CLOSE_DAYS);
       const end = plan ? plan.key : date, from = planEarly_(end, plan ? plan.ajKey : '');
       const early = x => !inc && x >= from && x < end && dayDiff_(x, end) >= -45;    // А (версія 39): раніше, у місяці плану чи від зарплати; надходження лише ±5 днів
+      const nextDate = regDate_(rule, addDays_(lastDayOf_(ym), 1).slice(0, 7), today);   // версія 0.5.25 (B-48): запізнилась (план прострочено), але не біля дати наступного
+      const late = o => !inc && !!plan && dayDiff_(o.key, plan.key) > REG_CLOSE_DAYS && dayDiff_(o.key, plan.key) <= PLAN_LATE &&
+        !(nextDate && dayDiff_(nextDate, o.key) <= REG_CLOSE_DAYS) && Math.abs(Number(o.b) - Number(plan.b)) <= Number(plan.b) * PLAN_TOL + 0.005;
       const hasName = o => rule.name.length >= 3 && String(o.d).toLowerCase().indexOf(rule.name.toLowerCase()) >= 0;   // назва правила в коментарі
       const nearOther = o => rules.some(x => x !== rule && x.on && !x.budget && x.cat === rule.cat && (() => {   // це ±5 днів платіж іншого правила тієї ж категорії
         const d2 = regDate_(x, o.key.slice(0, 7), today);
@@ -753,11 +846,12 @@ function regWanted_(rules, rows, today, horizon, types) {
       const amtOk = o => Math.abs(Number(o.b) - rule.amt) <= rule.amt * REG_TOL + 0.005;
       const payee = o => !!rule.bank && !!(o.bank && o.bank[0]) && (payeeSame_(rule.bank, String(o.bank[1] || '')) || payeeIn_(rule.bank, o.d));
       const not = o => notPlanOf_(o.d, key);                                        // версія 0.5.20: ви сказали, що ця операція не для цього плану
+      const otherYm = o => { const y = regTagYm_(o.d, rule.name); return !!y && y !== ym; };   // версія 0.5.25 (B-48): тег іншого місяця: операція вже закрила його
       let hit = facts.find(o => !claimed[o.row] && !not(o) && !staleTag(o) && (o.d === key || (o.d.indexOf(key + ' · ') === 0 && !part(o))));   // « · …»: план закрила операція з банку
       let byCat = false;
       if (!hit) {
-        hit = facts.find(o => !claimed[o.row] && !not(o) && o.c === rule.cat && (!regTaggedOther_(o.d, rule.name) || staleTag(o)) && !anyPart(o) && (
-          (near(o.key) && (amtOk(o) || (o.d && o.d.indexOf(rule.name) >= 0) || (inc && !nearOther(o)))) || (early(o.key) && amtOk(o) && !nearOther(o)) || (early(o.key) && hasName(o)) ||
+        hit = facts.find(o => !claimed[o.row] && !not(o) && !otherYm(o) && (!o.only || o.only === rule.name) && (o.c === rule.cat || o.only === rule.name) && (!regTaggedOther_(o.d, rule.name) || staleTag(o)) && !anyPart(o) && (
+          (near(o.key) && (amtOk(o) || (o.d && o.d.indexOf(rule.name) >= 0) || (inc && !nearOther(o)))) || (early(o.key) && amtOk(o) && !nearOther(o)) || (early(o.key) && hasName(o)) || (late(o) && !nearOther(o)) ||
           ((near(o.key) || early(o.key)) && payee(o) && Number(o.b) >= rule.amt * (1 - REG_TOL) - 0.005)));
         byCat = !!hit;
       }
@@ -799,7 +893,7 @@ function regWanted_(rules, rows, today, horizon, types) {
     if (!r || !r.on || r.budget || (r.debt && (!!r.closed || state[r.i].left === 0)) || (!r.debt && r.from && o.key < r.from)) { paid.push(o.d); return; }   // правило видалено, вимкнено, борг закрито, план раніше за «З»: старий план теж геть
     if (!state[r.i].over || o.key < state[r.i].over) state[r.i].over = o.key;
   });
-  return { want: want, paid: paid, state: state, done: done };
+  return { want: want, paid: paid, state: state, done: done, hand: hand };
 }
 
 /** Чиста функція: текст «Стану» (J) для правила. */
@@ -823,6 +917,8 @@ function regStateText_(rule, s, today, horizon, rows) {
 function regBadText_(r) {
   if (!String(r[0]).trim()) return '';
   if (String(r[0]).trim() === GRACE_RULE && !(Number(r[2]) > 0)) return '✓ боргу на грейсі немає: комісії не буде (суму ставить скрипт)';
+  if (!(Number(r[2]) > 0) && regKind_(r[10]) === RK.inst && (LOAN_RE.test(String(r[13] || '')) || LOAN_RE.test(String(r[0]))))
+    return '⚠️ впишіть платіж (C), день (D) і скільки всього віддати з комісією (L): Mono → «Кредити»';
   if (!(Number(r[2]) > 0)) return '⚠️ впишіть суму (C)';
   if (!String(r[1]).trim()) return '⚠️ оберіть категорію (B)';
   return '';
@@ -894,6 +990,8 @@ function regPlansSync_(ss) {
 function regPlansSyncDo_(ss, sh) {
   const st = { added: 0, updated: 0, removed: 0 };
   const x30 = regIsX_(sh);
+  try { regRowsFix_(ss, sh); } catch (e) { /* вставлений рядок: наступного разу */ }
+  try { regWaitSync_(ss, sh); } catch (e) { /* покупки частинами, що чекають місця: наступного разу */ }
   try { regOrder_(ss); regDefaults_(ss); regColors_(ss); } catch (e) { /* порядок і кольори наведе наступне оновлення */ }
   let grace = '';
   try { grace = graceRuleSync_(ss); } catch (e) { /* комісія за грейс: наступного разу */ }
@@ -973,6 +1071,12 @@ function regDoneSync_(ss, rows, w) {
     sh.getRange(r.row, 4, 1, 2).setValues([[note, STATUS_DONE]]);
     if (String(r.bank && r.bank[1] || '').indexOf(PLAN_HINT) === 0) sh.getRange(r.row, z).setValue('');
     r.e = STATUS_DONE; r.d = note; r.b = b; r.m = J_DONE_M; n++;
+  });
+  (w.hand || []).forEach(key => {                                         // версія 0.5.25 (B-43): ваш «☑» без факту, який до нього дописували: лишається ваш «☑»
+    const c = rows.find(o => isDone_(o.e) && of(o, key) && !!doneParse_(o.d) && o.d.indexOf(' · ' + HAND_MARK) > 0);
+    if (!c) return;
+    const tail = planTail_(c.d, key); c.d = key + (tail ? ' · ' + tail : '');
+    sh.getRange(c.row, 4).setValue(c.d); n++;
   });
   w.want.forEach(x => {                                                   // план знову потрібен, а стоїть «виконаним»: назад у план
     if (rows.some(o => isPlan_(o.e) && of(o, x.key))) return;

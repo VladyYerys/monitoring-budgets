@@ -191,9 +191,10 @@ function journalFormulas_() {
       ':$A$' + J_LAST + ',"<"&A{r})-SUMIFS($T$' + J_FIRST + ':$T$' + J_LAST + ',$AJ$' + J_FIRST + ':$AJ$' + J_LAST + ',AJ{r},$A$' + J_FIRST + ':$A$' + J_LAST +
       ',"<"&A{r})+SUMIFS($S{r}:$S$' + J_LAST + ',$AJ{r}:$AJ$' + J_LAST + ',AJ{r},$A{r}:$A$' + J_LAST + ',A{r})-SUMIFS($T{r}:$T$' + J_LAST + ',$AJ{r}:$AJ$' + J_LAST +
       ',AJ{r},$A{r}:$A$' + J_LAST + ',A{r}))',
-    V: '=IF(N(T{r})=0,0,MIN(T{r},MAX(0,N(U{r})+T{r})))',
-    W: '=N(T{r})-N(V{r})',
-    X: '=IF(N(W{r})>0,IF(H{r}="","без причини",H{r}),"")',
+    // версія 0.5.26 (B-44): повернення (T від'ємне) спершу зменшує «з ліміту»: рівно на стільки, на скільки «мої» до нього були в мінусі
+    V: '=IF(N(T{r})=0,0,IF(T{r}>0,MIN(T{r},MAX(0,N(U{r})+T{r})),T{r}-MAX(T{r},MIN(0,N(U{r})+T{r}))))',
+    W: '=ROUND(N(T{r})-N(V{r}),2)',
+    X: '=IF(N(W{r})=0,"",IF(H{r}="","без причини",H{r}))',
     // період «моїх» (версія 34): дата зарплати, з якої він почався; дата, коли тут «мої» йдуть з плюса в мінус (для шапки й Telegram)
     AJ: '=IF(OR(A{r}="",B{r}=""),"",' + periodKeyF_('A{r}', 'Q{r}', 'IF(M{r}=1,' + PAY_ANY + ',' + PAY_ACTUAL + ')') + ')',   // план: і плани зарплат; факт: лише справжні
     AK: '=IF(ISNUMBER(J{r}),IF(AND(J{r}<0,J{r}-IF(M{r}=1,N(AI{r}),N(S{r})-N(T{r}))>=0),A{r},""),"")',

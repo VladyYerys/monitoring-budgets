@@ -3,7 +3,7 @@
 /*
  * Замість «полотна» з кожним днем (у особистій моделі ~1 900 колонок і десятки тисяч формул) тут 12 місяців:
  * факт рахується одразу з журналу за датою (SUMIFS по місяцю), ≈ 3 000 формул на весь рік.
- * Рік вибирається списком у B2; новий рік додавати не треба.
+ * Рік вибирається списком у B2; новий рік додавати не треба: 1 січня аркуш переходить на нього сам (monthsYearIfDue_, версія 0.5.25).
  * Різниця = факт − план. Рядки «мої гроші», «картка», «чому з ліміту», «непомітні» рахуються лише в колонках «Факт».
  * Рядок 5 прихований: перше число кожного місяця (на нього посилаються формули).
  */
@@ -192,6 +192,22 @@ function monthsYearCells_(r, withPlan) {
   return [withPlan ? '=IF($A' + r + '="","",SUMIF(' + hdr + ',"План",' + rowR + '))' : '',
     '=IF($A' + r + '="","",SUMIF(' + hdr + ',"Факт",' + rowR + '))',
     withPlan ? '=IF($A' + r + '="","",' + F + r + '-' + P + r + ')' : ''];
+}
+
+const M_YEAR_PROP = 'months_year';
+/**
+ * Версія 0.5.25 (B-54): настав новий рік: «Місяці» (B2) переходять на нього раз; давніший рік можна вибрати в списку будь-коли, назад скрипт його не
+ * поверне. Властивості ще немає (щойно оновили код): перемикає лише з минулого року, якщо січень уже був без цього; інший рік: ваш вибір. → рік або null
+ */
+function monthsYearIfDue_(ss) {
+  const dp = PropertiesService.getDocumentProperties(), y = todayKey_(ss).slice(0, 4), was = dp.getProperty(M_YEAR_PROP);
+  if (was === y) return null;
+  const sh = ss.getSheetByName(MONTHS_SHEET);
+  if (!sh) return null;
+  const cur = Number(sh.getRange(M_YEAR).getValue()) || 0, go = cur < Number(y) && (!!was || cur === Number(y) - 1);
+  if (go) sh.getRange(M_YEAR).setValue(Number(y));
+  dp.setProperty(M_YEAR_PROP, y);
+  return go ? Number(y) : null;
 }
 
 /** Номер рядка підсумку за підписом (для «Історії місяців» і звітів). */

@@ -69,7 +69,7 @@ t('B-02: слова з коментаря банку: з двох однаков
   const c = env.ctx;
   assert.strictEqual(c.planWordHits_('Мамі на ліки', c.planWords_('ліки мамі')), 2);
   assert.strictEqual(c.planWordHits_('Квартира', c.planWords_('за квартиру')), 1, 'інше закінчення');
-  assert.strictEqual(c.planWordHits_('Оплата частинами матрац', c.planWords_('За матрац оплата частинами')), 1, 'загальні слова не рахуються');
+  assert.strictEqual(c.planWordHits_('Оплата частинами крісло', c.planWords_('За крісло оплата частинами')), 1, 'загальні слова не рахуються');
 });
 
 /* ---------- B-03: сірий рядок, повернутий у план ---------- */

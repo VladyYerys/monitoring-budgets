@@ -46,7 +46,7 @@ function mainRows_() {
     ['Витрати цього місяця: план', '=SUMIFS(' + D_RANGE('F') + ',' + D_RANGE('B') + ',"' + T_SPEND + '")', money, 'сума планів категорій у «Довіднику»'],
     ['Непомітні цього місяця', '=SUMIFS(' + J_RANGE(JC.fact) + ',' + J_RANGE(JC.holeEff) + ',"?*",' + inMonth + ')', money, '«чорні діри»'],
     ['З ліміту цього місяця', '=SUMIFS(' + J_RANGE(JC.fromLimit) + ',' + inMonth + ')', money, 'витрачено понад мої гроші'],
-    ['З ліміту без причини (рядків)', '=COUNTIFS(' + J_RANGE(JC.limitWhy) + ',"без причини",' + J_RANGE(JC.state) + ',0,' + inMonth + ')', '0',
+    ['З ліміту без причини (рядків)', '=COUNTIFS(' + J_RANGE(JC.limitWhy) + ',"без причини",' + J_RANGE(JC.fromLimit) + ',">0",' + J_RANGE(JC.state) + ',0,' + inMonth + ')', '0',
       'факти цього місяця (чернеткам причина сама не ставиться); вкажіть причину в колонці H'],
     ['Відкладено на погашення (бюджетний місяць)', '=SUMIFS(' + J_RANGE(JC.fact) + ',' + J_RANGE(JC.mineKind) + ',"' + MINE_SET_ASIDE + '",' + J_RANGE(JC.bmonth) + ',' + m0 + ')', money, ''],
     ['Орієнтир погашення на місяць', '=N(' + SET_REF('goal') + ')', money, '«Налаштування»'],
