@@ -24,6 +24,7 @@ function onEdit(e) {
     }
     if (e.range.getLastRow() >= REG_FIRST && (c0 <= REG_IN_N || c0 === colNum_(REG_FLEX.col) || (c0 >= colNum_(RL.name) && c0 <= colNum_(RL.ok)))) {
       PropertiesService.getDocumentProperties().setProperty('reg_edit', String(Date.now()));
+      try { loanEstEdit_(e.range); } catch (x) { /* позначку «≈» прибере й підтверджене погашення */ }   // версія 0.5.27 (B-62): ви вписали свій платіж чи суму
       try { regStyleRows_(sh.getParent(), e.range.getRow(), e.range.getLastRow()); } catch (x) { /* стиль поставить оновлення планів */ }   // «так»/«ні», категорія: колір одразу
     }
     return;
@@ -53,8 +54,8 @@ function onEdit(e) {
   if (n === 1 && c0 <= 3 && c1 >= 3) {
     const cat = String(vals[0][2] || '');
     if (cat && cat !== CAT_TRANSFER) {
-      const bank = sh.getRange(top, colNum_(JC.bankId), 1, 2).getValues()[0];
-      if (bank[0] && bank[1]) learnRule_(ss, String(bank[1]), cat, today);
+      const bank = sh.getRange(top, colNum_(JC.bankId), 1, 4).getValues()[0];
+      if (bank[0] && bank[1]) learnRule_(ss, String(bank[1]), cat, today, bank[3], bank[2]);
     }
   }
 }
@@ -190,6 +191,9 @@ function planOrder_(rows, today, opt) {
   let fresh = false;
   used.forEach(o => {
     o.k = o.x.key || today;
+    // версія 0.5.28 (B-38): план з минулою датою рахується сьогоднішнім днем і стоїть угорі, одразу під рядками для вводу (дата в рядку та сама)
+    o.late = o.k < today && (o.x.v[4] === STATUS_REG || o.x.v[4] === STATUS_PLAN) && !empty(o.x.v[1]) ? 1 : 0;
+    if (o.late) { o.was = o.k; o.k = today; }
     if (empty(o.x.s) || isNaN(Number(o.x.s))) { o.x.s = opt.now + o.i; fresh = true; }
   });
   const byKey = (a, b) => (a.k < b.k ? -1 : a.k > b.k ? 1 : 0);
@@ -198,7 +202,8 @@ function planOrder_(rows, today, opt) {
   const rank = o => { const id = String(o.x.b && o.x.b[0] || ''); return id.slice(-4) === '#fee' ? 2 : id.slice(-TWIN_ID.length) === TWIN_ID ? 1 : 0; };
   const seq = (a, b) => (Number(a.x.s) - Number(b.x.s)) || (rank(a) - rank(b));
   const future = used.filter(o => o.k > today).sort((a, b) => byKey(a, b) || seq(a, b) || (a.i - b.i));
-  const past = used.filter(o => o.k <= today).sort((a, b) => byKey(b, a) || seq(b, a) || (a.i - b.i));
+  const past = used.filter(o => o.k <= today).sort((a, b) => byKey(b, a) || (b.late - a.late) || (a.late && b.late ? (a.was < b.was ? -1 : a.was > b.was ? 1 : 0) : 0) ||
+    seq(b, a) || (a.i - b.i));
   const gap = Math.min(1 + INPUT_ROWS, rows.length - used.length);
   const none = () => ({ v: ['', '', '', '', '', '', '', ''], b: null, s: '', a: '' });
   const order = future.map(o => o.x);

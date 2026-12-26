@@ -76,6 +76,12 @@ const RULES_V21 = [[RULE_SPARE, 'prom.ua, prom ua, promua, пром.юа, про
   [RULE_SPARE, 'товариство з обмеженою відповідальністю, товариство з додатковою відповідальністю, тов ", тов «, приватне підприємство',
     'будь-де', 'надходження', 'Зарплата']];
 
+/**
+ * Версія 54 (0.5.27, B-64): Mono пише підписки Google і Apple просто «Google», «Apple» (MCC 4816, 7372, 5818), а стартове правило знало лише
+ * «google one» і «apple.com». Слова «запасні»: правило з MCC (ресторан «Pineapple», магазин техніки) йде раніше. MCC 5818: цифрові товари й підписки.
+ */
+const RULES_V54 = [[RULE_SPARE, 'google, apple', 'опис банку', 'списання', 'Підписки'], ['так', '5818', 'MCC', 'списання', 'Підписки']];
+
 const RULES_START = RULES_TAX.concat(RULES_V23, RULES_V13_TEXT.slice(0, 2), RULES_V21, [
   ['так', 'атб, сільпо, novus, фора, ашан, auchan, metro, varus, близенько, eko market, космос', 'опис банку', 'списання', 'Продукти'],
   ['так', 'glovo, bolt food, rocket', 'опис банку', 'списання', 'Доставка їжі'],
@@ -95,7 +101,7 @@ const RULES_START = RULES_TAX.concat(RULES_V23, RULES_V13_TEXT.slice(0, 2), RULE
   ['так', '4814, 4899', 'MCC', 'списання', 'Інтернет і зв\'язок'],
   ['так', '5651, 5661, 5691, 5699', 'MCC', 'списання', 'Одяг і взуття'],
   ['так', '5732, 5734, 5045', 'MCC', 'списання', 'Техніка'],
-], RULES_V13_TEXT.slice(2), RULES_V13_MCC);
+], RULES_V13_TEXT.slice(2), RULES_V13_MCC, RULES_V54);
 
 function buildRules_(ss) {
   const sh = ensureSize_(sheetOf_(ss, RULES_SHEET), RULES_LAST, 7), d = ss.getSheetByName(DICT_SHEET);
@@ -164,6 +170,14 @@ function whoMatch_(terms, op) {
 function matchRule_(rules, op, amount, commentOnly, pass) {
   // спершу слова й отримувач, потім MCC (версія 0.5.8): «Kinoteatr…» з MCC продуктового магазину все одно «Розваги»; потім запасні
   const on = rules.filter(r => r.active === 'так'), spare = commentOnly ? [] : rules.filter(r => r.active === RULE_SPARE);   // запасні: лише для банку
+  // версія 0.5.29 (B-57): «Видача готівки <магазин>» це готівка на касі, а не покупка: правило, що називає «видачу готівки», важить більше за правило з назвою
+  // магазину, хоч би де воно стояло (у таблиць, оновлених зі старих версій, магазини стоять вище). Серед таких правил: перше згори, тож ваше власне виграє.
+  if (!commentOnly && pass !== 'spare' && CASH_OUT_RE.test(String(op.desc || ''))) {
+    const hay = norm_(op.desc);
+    const c = on.find(r => (r.where === 'опис банку' || r.where === 'будь-де') && !(amount < 0 && r.dir === 'надходження') && !(amount > 0 && r.dir === 'списання') &&
+      r.terms.some(t => CASH_TERM_RE.test(t) && hay.indexOf(norm_(t)) >= 0));
+    if (c) return c;
+  }
   const ordered = pass === 'spare' ? spare : on.filter(r => r.where !== 'MCC').concat(on.filter(r => r.where === 'MCC'), pass === 'main' ? [] : spare);
   for (const r of ordered) {
     if (commentOnly && r.where !== 'коментар' && r.where !== 'будь-де') continue;
@@ -189,6 +203,9 @@ function matchRule_(rules, op, amount, commentOnly, pass) {
   return null;
 }
 
+/** Опис операції починається з видачі готівки (банкомат чи каса магазину); слово правила про видачу готівки. */
+const CASH_OUT_RE = /^\s*(?:видача|зняття)\s+готівки|^\s*cash\s+withdrawal/i, CASH_TERM_RE = /(?:видача|зняття)\s+готівки|cash\s+withdrawal/i;
+
 /** Чиста функція: число code окремим числом у тексті (не частина довшого). */
 function codeIn_(text, code) { return new RegExp('(^|\\D)' + code + '(\\D|$)').test(String(text || '')); }
 
@@ -208,12 +225,22 @@ function suggestRule_(rules, desc, category) {
   return { text: key, category: category };
 }
 
-function learnRule_(ss, desc, category, today) {
+/**
+ * mcc, amt (версія 0.5.27, B-63): переказ людині, якій ви вже платили за план «Регулярних» чи за іншу категорію: правила не пропонуємо (підтвердили б
+ * його, і всі перекази їй ішли б в одну категорію).
+ */
+function learnRule_(ss, desc, category, today, mcc, amt) {
   const sh = ss.getSheetByName(RULES_SHEET);
   if (!sh) return;
   const values = sh.getRange(RULES_FIRST, 1, RULES_LAST - RULES_FIRST + 1, 7).getValues();
   const s = suggestRule_(parseRules_(values), desc, category);
   if (!s) return;
+  // версія 0.5.29 (B-49): опис без отримувача («Переказ на картку») це різні люди, а «між своїми» таблиця бачить сама за парою сум: таких правил не пропонуємо
+  if (!payeeKey_(s.text) || category === CAT_OWN_MOVE) return;
+  if (TRANSFER_MCC.indexOf(Number(mcc)) >= 0 && payeeKey_(desc)) {
+    const u = payeeUses_(readJournal_(ss), '', desc, Number(amt) > 0 ? 1 : -1);
+    if (Object.keys(u.names).length || Object.keys(u.cats).some(c => c !== category)) return;
+  }
   const k = norm_(s.text);
   for (let i = 0; i < values.length; i++) {
     if (norm_(values[i][1]) !== k) continue;
@@ -223,6 +250,24 @@ function learnRule_(ss, desc, category, today) {
   const free = values.findIndex(v => v.every(c => c === '' || c === null));
   if (free < 0) return;
   sh.getRange(RULES_FIRST + free, 1, 1, 7).setValues([[NEW_RULE, s.text, 'опис банку', 'усі', category, '', 'запропоновано ' + today]]);
+}
+
+/**
+ * Версія 0.5.29 (B-49): запропоновані правила «✨ нове, підтвердіть», яких тепер не пропонували б: опис без отримувача («Переказ на картку → …») і будь-який
+ * опис → «Переказ між своїми рахунками». Підтвердили б таке, і перекази різним людям ішли б в одну категорію. Ваші активні правила не чіпаємо. → [тексти]
+ */
+function rulesVagueClean_(ss) {
+  const sh = ss.getSheetByName(RULES_SHEET), out = [];
+  if (!sh) return out;
+  const v = sh.getRange(RULES_FIRST, 1, RULES_LAST - RULES_FIRST + 1, 7).getValues();
+  v.forEach((r, i) => {
+    const text = String(r[1] || '').trim(), cat = String(r[4] || '').trim();
+    if (String(r[0]).trim() !== NEW_RULE || !text || String(r[2] || 'опис банку').trim() !== 'опис банку') return;
+    if (payeeKey_(text) && cat !== CAT_OWN_MOVE) return;
+    sh.getRange(RULES_FIRST + i, 1, 1, 7).setValues([['', '', '', '', '', '', '']]);
+    out.push(text + ' → ' + cat);
+  });
+  return out;
 }
 
 /** Оновлення наявних «Правил» (версія 13): нові стартові правила у вільні рядки (ваші правила йдуть раніше й виграють), «отримувач» у списку «Де шукати». */
@@ -250,6 +295,9 @@ function rulesUpgrade21_(ss) { return rulesAdd_(ss, RULES_V21); }
 
 /** Оновлення «Правил» (версія 23): податки ФОП за кодом бюджету. → [категорії] */
 function rulesUpgrade23_(ss) { return rulesAdd_(ss, RULES_V23); }
+
+/** Оновлення «Правил» (версія 54): «Google», «Apple» і MCC 5818 → «Підписки». → [категорії] */
+function rulesUpgrade54_(ss) { return rulesAdd_(ss, RULES_V54); }
 
 /** Нові стартові правила у вільні рядки, якщо таких ще немає (за першим словом чи кодом). → [категорії] */
 function rulesAdd_(ss, list) {

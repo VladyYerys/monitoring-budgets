@@ -94,7 +94,8 @@ t('debit card: the account without a credit limit is chosen; scheduled import re
   assert.strictEqual(JSON.parse(env.userProps.getProperty('mono_accs'))[0].id, 'd1');
   c.enableDailyImport();
   const imp = env.triggers.filter(t => t.getHandlerFunction() === 'mbsImport');
-  assert.strictEqual(imp.length, 3); assert.ok(imp.every(t => t.spec.minute === 45));
+  assert.strictEqual(imp.length, 4); assert.ok(imp.every(t => t.spec.minute === 45));                // з 0.5.28 ще й о 08:45
+  assert.strictEqual(JSON.stringify(imp.map(t => t.spec.hour)), '[8,12,18,23]');
   const bot = '123456:' + 'Z'.repeat(35);
   env.userProps.setProperties({ tg_token: bot, tg_chat: '42' });
   env.state.accounts = 'broken';

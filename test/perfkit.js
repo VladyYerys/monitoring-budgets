@@ -117,6 +117,17 @@ function recalc(env) {
   out.forEach((x, i) => { const r = 5 + i; j.put(r, 9, x.I, x.f[0]); j.put(r, 13, x.M, x.f[4]); j.put(r, 14, x.N, x.f[5]); j.put(r, 15, x.O, x.f[6]); });
 }
 
+/**
+ * «Жива» таблиця: формульні колонки журналу (I, M, N, O) рахуються заново перед кожним читанням журналу, як у справжній таблиці одразу після
+ * запису чи сортування. Без цього код, що в одному запуску сортує журнал і тут же синхронізує плани, бачив би «Факт» (O) рядка, який стояв на
+ * цьому місці до сортування. Для сценаріїв, де це важить (кроки оновлення); решті тестів вистачає recalc() між діями.
+ */
+function live(env) {
+  env.ctx.__recalcNow = () => recalc(env);
+  vm.runInContext('(() => { const f = readJournal_; readJournal_ = function () { __recalcNow(); return f.apply(this, arguments); }; })()', env.ctx);
+  return env;
+}
+
 /* ---------- відбиток ---------- */
 
 const sha = s => crypto.createHash('sha1').update(s).digest('hex').slice(0, 16);
@@ -137,7 +148,7 @@ function digest(env) {
   });
   // без службових позначок, що на цифри не впливають: perf (секундомір), reg_style (який стиль «Регулярних» уже поставлено, версія 0.5.24),
   // reg_fix (коли звіряли будову «Регулярних»), months_year (на якому році «Місяці»), і версія таблиці зі звітом кроків: новий крок еталона не міняє
-  const SKIP = ['perf', 'reg_style', 'reg_fix', 'months_year', 'parts_v52', 'own_v53', 'schema_v', 'schema_last'];
+  const SKIP = ['perf', 'reg_style', 'reg_fix', 'months_year', 'parts_v52', 'own_v53', 'compat_v54', 'schema_v', 'schema_last'];
   const props = p => { const o = p.getProperties(); return sha(Object.keys(o).filter(k => SKIP.indexOf(k) < 0).sort().map(k => k + '=' + String(o[k]).split(V).join('{V}')).join('\n')); };
   return { sheets: sheets, order: sha(env.ss.getSheets().map(s => s.getName()).join('|')), props: props(env.docProps) + ':' + props(env.userProps) };
 }
@@ -249,4 +260,4 @@ function measure(C, fn) {
     ms: Math.round(Number(process.hrtime.bigint() - t0) / 1e6) };
 }
 
-module.exports = { TZ, T0, bigEnv, recalc, digest, dump, SCENARIO, instrument, measure, freeze, sha };
+module.exports = { TZ, T0, bigEnv, recalc, live, digest, dump, SCENARIO, instrument, measure, freeze, sha };

@@ -84,4 +84,28 @@ t('Telegram: limit alert once per threshold (80 → 90 → 100 %), tax reminder 
   assert.ok(c.buildMorning_(env.ss, {}).alerts.some(a => /⛔/.test(a) && /100 %/.test(a)));
 });
 
+t('B-68 (0.5.29): рахунок ФОП підключено, а групи немає: нагадування вранці одразу й далі раз на тиждень, рядок у «Стані таблиці»; група є чи модуль вимкнено: тиша', () => {
+  const env = setup(), c = env.ctx, D = k => env.Utilities.parseDate(k, 'Europe/Kiev', 'yyyy-MM-dd'), today = c.todayKey_(env.ss);
+  const ask = () => c.buildMorning_(env.ss, {}).alerts.filter(a => /ФОП без групи/.test(a));
+  assert.strictEqual(ask().length, 0, 'рахунку ФОП немає: тиша');
+  c.accEnsure_(env.ss, { key: 'mono:fop1', name: 'Mono ФОП *0002', bank: 'Mono', kind: 'рахунок ФОП' });
+  const a = ask();
+  assert.strictEqual(a.length, 1);
+  assert.ok(/Рахунок ФОП підключено, а групу не вказано: податки \(ЄП, військовий збір, ЄСВ\) і їхні строки не плануються\. Вкажіть групу: «🚀 Підключення», крок 1, або аркуш «ФОП», колонка «Група»\.$/.test(a[0]), a[0]);
+  assert.strictEqual(ask().length, 0, 'того ж дня вдруге: ні');
+  env.docProps.setProperty('fop_ask', c.addDays_(today, -6)); assert.strictEqual(ask().length, 0, 'за 6 днів: ще ні');
+  env.docProps.setProperty('fop_ask', c.addDays_(today, -7)); assert.strictEqual(ask().length, 1, 'за тиждень: знову');
+  // платіж єдиного податку, більший за місячний максимум 2 групи: підказка про 3 групу; рядок у «Стані»
+  env.ss.getSheetByName('Журнал').getRange('A5:E5').setValues([[D(c.addDays_(today, -30)), 6400, 'Єдиний податок', 'ЄП за квартал', '✅ факт']]);
+  assert.ok(/схоже на 3 групу\.$/.test(c.fopNeedGroup_(env.ss, c.readJournal_(env.ss)).text));
+  assert.ok(/^⚠️ Рахунок ФОП підключено, а групу не вказано/.test(c.fopAskLine_(env.ss)));
+  // групу вказано (панель «Підключення»): нагадувань немає
+  env.ss.getSheetByName('ФОП').getRange('A14:E14').setValues([['Я', 3, '', 'так', 'так']]);
+  env.docProps.deleteProperty('fop_ask');
+  assert.strictEqual(ask().length, 0); assert.strictEqual(c.fopAskLine_(env.ss), '');
+  // модуль «ФОП» вимкнено: теж тиша
+  env.ss.getSheetByName('ФОП').getRange('A14:E14').clearContent(); c.modSet_(env.ss, 'fop', false);
+  assert.strictEqual(ask().length, 0); assert.strictEqual(c.fopNeedGroup_(env.ss, []), null);
+});
+
 console.log(n + ' tests passed');

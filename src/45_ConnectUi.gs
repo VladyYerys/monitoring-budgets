@@ -45,7 +45,7 @@ details{margin:8px 0}summary{cursor:pointer;color:#5f6368}
 <p class="t">Картка й дохід</p>
 <div class="row">Картка: <select id="card" onchange="setCard()"><option value="1">кредитна з лімітом</option><option value="0">дебетова</option></select></div>
 <p class="hint" id="bdayst"></p>
-<label class="row"><input type="checkbox" id="sched" onchange="setSched()"> Імпорт з банку щодня (12:45, 18:45, 23:45)</label>
+<label class="row"><input type="checkbox" id="sched" onchange="setSched()"> Імпорт з банку щодня (${IMPORT_SLOTS})</label>
 <button class="pri" onclick="go(2)">Далі</button></div></div>
 
 <div class="step" id="s2"><div class="sh" onclick="toggle(2)"><span class="n">2</span>Сповіщення в Telegram<span class="st" id="st2"></span></div><div class="sb">

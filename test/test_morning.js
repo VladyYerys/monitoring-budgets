@@ -106,11 +106,15 @@ t('B-13: шапка G1:H1 і плитка «мої до кінця місяця�
   const key = mainF(env, 'Місяць «моїх»: ключ'), tot = mainF(env, 'Місяць «моїх»: на кінець за планом');
   assert.strictEqual(key.f, '=EOMONTH(TODAY(),-1)+1');
   const w = "'Журнал'!$A$5:$A$3004,\">=\"&B" + key.row + ",'Журнал'!$A$5:$A$3004,\"<=\"&EOMONTH(B" + key.row + ',0)';
-  assert.strictEqual(tot.f, "=SUMIFS('Журнал'!$S$5:$S$3004," + w + ")-SUMIFS('Журнал'!$T$5:$T$3004," + w + ")+SUMIFS('Журнал'!$AI$5:$AI$3004," + w + ')');
+  // версія 0.5.28 (B-38): плани без нижньої межі дати: з минулою датою з попередніх місяців вони теж «сьогодні»
+  assert.strictEqual(tot.f, "=SUMIFS('Журнал'!$S$5:$S$3004," + w + ")-SUMIFS('Журнал'!$T$5:$T$3004," + w + ")+SUMIFS('Журнал'!$AI$5:$AI$3004,'Журнал'!$A$5:$A$3004,\"<=\"&EOMONTH(B" + key.row + ',0))');
   const ch = env.ss.getSheetByName('Дані графіків'), keys = K(c, 'CH_KEYS'), f = name => ch.getRange(keys.indexOf(name) + 2, 2).getFormula(), m0 = '$B$' + (keys.indexOf('m0') + 2);
-  ['mineMonth', 'spentMine', 'planOut'].forEach(x => {
+  ['mineMonth', 'spentMine'].forEach(x => {
     assert.ok(f(x).indexOf("'Журнал'!$A$5:$A$3004,\">=\"&" + m0) > 0 && f(x).indexOf("'Журнал'!$Q$5:$Q$3004") < 0, x + ': ' + f(x));
   });
+  // версія 0.5.28 (B-38): плани без нижньої межі дати (з минулою датою з попередніх місяців теж «сьогодні»): до кінця цього місяця
+  assert.ok(f('planOut').indexOf('">="&') < 0 && f('planOut').indexOf("'Журнал'!$A$5:$A$3004,\"<\"&EDATE(" + m0 + ',1)') > 0 && f('planOut').indexOf("'Журнал'!$Q$5:$Q$3004") < 0, 'planOut: ' + f('planOut'));
+  assert.ok(/SUMIFS\('Журнал'!\$AI\$5:\$AI\$3004,'Журнал'!\$R\$5:\$R\$3004,"надходження",'Журнал'!\$A\$5:\$A\$3004,"<"&EDATE\(/.test(f('mineMonth')), 'mineMonth: ' + f('mineMonth'));
   assert.ok(/SUMIFS\('Журнал'!\$AI\$5:\$AI\$3004,/.test(f('planOut')), 'план: як «мої» в шапці (AI)');
   assert.strictEqual(f('mineEnd'), '=' + '$B$' + (keys.indexOf('mineMonth') + 2) + '-$B$' + (keys.indexOf('spentMine') + 2) + '-$B$' + (keys.indexOf('planOut') + 2));
 });
@@ -166,7 +170,7 @@ t('B-34: назва плану замість категорії; «старші
   ck.put(5 + i, 2, 1, ck.cell(5 + i, 2).f); ck.put(5 + i, 4, 'ПЕРЕВІРИТИ', ck.cell(5 + i, 4).f);
   const r = c.buildMorning_(env.ss, {});
   assert.ok(r.text.indexOf('🗓 Сьогодні/завтра за планом: ' + c.dd_(t0) + ' Хмарне сховище 300 ₴') >= 0, r.text);
-  assert.ok(r.alerts.some(x => x.indexOf('План настав, підтвердіть: 1</b>: ' + c.dd_(k(-1)) + ' Онлайн-курс 120 ₴.') > 0), r.alerts.join('\n'));
+  assert.ok(r.alerts.some(x => x.indexOf('Плани з минулою датою: 1</b> на 120 ₴ (рахуються сьогоднішнім днем): ' + c.dd_(k(-1)) + ' Онлайн-курс 120 ₴.') > 0), r.alerts.join('\n'));   // 0.5.28 (B-38)
   assert.ok(r.alerts.some(x => /Чернетки з банку старші за 2 дні: 1/.test(x)));
   assert.ok(!r.issues.some(x => /старші за 2 дні/.test(x)), r.issues.join('\n'));
   // тиждень: повернення окремо, червоні чернетки («↔ уточніть») теж «ще в чернетках»

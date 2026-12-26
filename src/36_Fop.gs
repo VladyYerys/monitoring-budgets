@@ -252,11 +252,35 @@ function fopIfDue_(ss) {
   try { return fopPlansSync_(ss); } finally { lock.releaseLock(); }
 }
 
+/**
+ * Версія 0.5.29 (B-68): рахунок ФОП на «Рахунках» є, модуль «ФОП» увімкнено, а на аркуші «ФОП» жодного ФОП з групою: податки не плануються й нагадувань
+ * про строки немає. → null | { text (HTML, для «Стану» й ранку) }. Групу не вгадуємо й не вписуємо: її знаєте лише ви; за платежами ЄП, більшими за
+ * місячний максимум 2 групи, підказуємо «схоже на 3 групу».
+ */
+const FOP_ASK_DAYS = 7;                                   // нагадування вранці: одразу й далі раз на стільки днів
+function fopNeedGroup_(ss, rows) {
+  if (!modOn_('fop') || !ss.getSheetByName(ACC_SHEET) || fopList_(ss).length || !accList_(ss).some(a => a.kind === K_FOP)) return null;
+  let third = false;
+  try {
+    const today = todayKey_(ss), rates = fopRates_(ss, Number(today.slice(0, 4))), from = addDays_(today, -400);
+    third = !!rates && (rows || []).some(o => o.c === 'Єдиний податок' && !isPlan_(o.e) && !isDone_(o.e) && o.key >= from && Number(o.b) > rates.ep2 * 1.05);
+  } catch (e) { /* без підказки про групу */ }
+  return { text: 'Рахунок ФОП підключено, а групу не вказано: податки (ЄП, військовий збір, ЄСВ) і їхні строки не плануються. Вкажіть групу: «🚀 Підключення», крок 1, ' +
+    'або аркуш «' + FOP_SHEET + '», колонка «Група».' + (third ? ' За вашими платежами єдиного податку схоже на 3 групу.' : '') };
+}
+
 /** Для ранкового підсумку: ліміт доходу (тривога, коли поріг зріс: 80 → 90 → 100 %) і податки за 5 днів, за день і в день строку. */
 function fopMorning_(m) {
   if (!modOn_('fop')) return;
   const fops = fopList_(m.ss);
-  if (!fops.length) return;
+  if (!fops.length) {                                     // версія 0.5.29 (B-68): групи ще немає: нагадуємо одразу й далі раз на тиждень
+    const need = fopNeedGroup_(m.ss, m.rows), last = m.dp.getProperty('fop_ask') || '';
+    if (need && (!last || dayDiff_(m.today, last) >= FOP_ASK_DAYS || dayDiff_(m.today, last) < 0)) {
+      m.alerts.push('🧾 <b>ФОП без групи</b>: ' + need.text);
+      if (!m.opts.test) m.dp.setProperty('fop_ask', m.today);
+    }
+    return;
+  }
   const rates = fopRates_(m.ss, Number(m.today.slice(0, 4)));
   if (!rates) return;
   const single = fops.length <= 1, y = m.today.slice(0, 4);

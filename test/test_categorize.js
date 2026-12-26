@@ -214,7 +214,8 @@ t('auto «✅ факт»: a known category closes at once; red transfer, empty c
   // «в обробці» завершилось: наступний імпорт ставить факт і прибирає позначку
   env.state.items[1] = Object.assign({}, env.state.items[1], { hold: false });
   const r2 = c.importBank_(env.ss);
-  assert.strictEqual(r2.facts, 1);
+  assert.deepStrictEqual([r2.facts, r2.promoted], [0, 1], 'нових фактів немає: фактом стала чернетка, що вже була');
+  assert.ok(/нових операцій 0 · чернеток стало «✅ факт» 1/.test(c.importSummary_(r2)), c.importSummary_(r2));
   assert.strictEqual(by('a2').e, '✅ факт'); assert.ok(!/⏳/.test(by('a2').d), by('a2').d);
   assert.strictEqual(by('a3').e, '🏦 чернетка', 'червоний не чіпається');
   // «ні»: усе як раніше, чернетками

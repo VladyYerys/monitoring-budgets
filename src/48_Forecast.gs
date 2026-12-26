@@ -47,7 +47,7 @@ function periodMoves_(rows, today, flex, tz) {
     const k = dateKey_(o.aj, tz);
     if (!/^\d{4}-\d\d-\d\d$/.test(k)) return;
     tot[k] = (tot[k] || 0) + (Number(o.s) || 0) - (Number(o.t) || 0) + (Number(o.ai) || 0);
-    if (Number(o.m) === 1 && o.key >= today) plans.push({ o: o, k: k });
+    if (Number(o.m) === 1 && o.key) plans.push({ o: o, k: k });   // версія 0.5.28 (B-38): і плани з минулою датою (вони в нинішньому періоді)
   });
   const keys = Object.keys(tot).sort(), out = { moves: [], periods: [] };
   keys.forEach((k, i) => {

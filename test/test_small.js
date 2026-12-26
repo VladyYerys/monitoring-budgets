@@ -244,7 +244,7 @@ t('крок 49 на старій таблиці: «Прогноз» (K) з «✎
   const step = K(c, 'STEPS').find(x => x.v === 49);
   assert.ok(step, 'крок 49 є'); assert.ok(K(c, 'schemaLast_()') >= 49);
   const f = K(c, 'journalFormulas_()')[K(c, 'JC.forecast')];                                    // K до 0.5.21: «💡» лише для «схоже, вже сплачено»
-  const f0 = f.replace('IF(M{r}=1,IF(LEFT(Z{r},5)="схоже","💡 "&Z{r},IF(LEFT(Z{r},1)="✎",Z{r},"")),"")', 'IF(AND(M{r}=1,LEFT(Z{r},5)="схоже"),"💡 "&Z{r},"")');
+  const f0 = f.replace('IF(M{r}=1,IF(LEFT(Z{r},5)="схоже","💡 "&Z{r},IF(OR(LEFT(Z{r},1)="✎",LEFT(Z{r},1)="◔"),Z{r},"")),"")', 'IF(AND(M{r}=1,LEFT(Z{r},5)="схоже"),"💡 "&Z{r},"")');
   assert.ok(f0 !== f, 'стара формула K');
   j.getRange('K5').setFormula(c.rowF_(f0, 5)); j.getRange('K3004').setFormula(c.rowF_(f0, 3004));
   ss.getSheetByName('charts_mob').getRange(19 + K(c, 'CH_HOLES'), 7).setFormula('=="Усі"');

@@ -261,7 +261,7 @@ function buildMorning_(ss, opts) {
 /** Блоки ранкового підсумку: [id рядка на «🔔 Сповіщення» (порожньо: завжди), функція]. Самоперевірка рахується завжди, показ: morningText_. */
 const MORNING_BLOCKS = [['', morningSummary_], ['m.family', morningFamily_], ['m.mine', morningMineAlerts_], ['m.limitIn', morningLimitIn_], ['m.grace', morningGrace_], ['m.soon', morningSoon_],
   ['m.budgets', morningBudgets_], ['m.due', morningDue_], ['m.bank', morningBank_], ['m.income', morningIncome_], ['m.forecast', morningForecast_],
-  ['m.debts', m => regDebtsMorning_(m)], ['m.fop', m => fopMorning_(m)], ['', morningSelfCheck_], ['m.version', m => morningVersion_(m)]];
+  ['m.debts', m => regDebtsMorning_(m)], ['', m => regArchiveMorning_(m)], ['m.fop', m => fopMorning_(m)], ['', morningSelfCheck_], ['m.version', m => morningVersion_(m)]];
 
 /** Сім'я: учора по учасниках (витрати, факти). */
 function morningFamily_(m) {
@@ -334,7 +334,9 @@ function morningBudgets_(m) {
 
 function morningDue_(m) {
   const due = m.rows.filter(o => isPlan_(o.e) && !isBudPlan_(o) && o.key < m.today);
-  if (due.length) m.alerts.push('🗓 <b>План настав, підтвердіть: ' + due.length + '</b>: ' + mList_(due.map(mLabel_), 5) + '.');
+  // версія 0.5.28 (B-38): такі плани рахуються сьогоднішнім днем (у «моїх» періоду й у прогнозі), доки ви не вирішите
+  if (due.length) m.alerts.push('⏰ <b>Плани з минулою датою: ' + due.length + '</b> на ' + money0_(due.reduce((s, o) => s + (Number(o.b) || 0), 0)) + ' (рахуються сьогоднішнім днем): ' +
+    mList_(due.map(mLabel_), 5) + '. Сплатили: «' + STATUS_DONE + '»; ще ні: змініть дату; не треба: видаліть рядок.');
 }
 
 function morningBank_(m) {
@@ -432,7 +434,7 @@ function nowGap_(days, today, margin) {
  * flex (версія 35, необов'язково): замість цього лише плани, які можна переносити (позначка «↔ Можна переносити» на «Регулярних»; борг людині теж).
  */
 function gapMoves_(rows, today, lowKey, need, flex) {
-  const plans = rows.filter(o => Number(o.m) === 1 && o.key >= today), by = (a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
+  const plans = rows.filter(o => Number(o.m) === 1 && !!o.key), by = (a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);   // версія 0.5.28: і плани з минулою датою (вони «сьогодні»)
   const next = plans.filter(o => o.key > lowKey && o.r === MINE_IN && Number(o.b) > 0).sort(by)[0] || null;
   const cands = plans.filter(o => o.key <= lowKey && Number(o.ai) < 0 && o.r !== MINE_SET_ASIDE &&
     (flex ? flex(o) : [T_DEBT, T_TAX].indexOf(o.i) < 0 && TYPES_IN.indexOf(o.i) < 0)).sort((a, b) => Number(b.b) - Number(a.b) || by(a, b));
@@ -464,7 +466,9 @@ function gapTip_(g, need, advisor) {
  * flex (необов'язково): що з гнучких планів перенести на наступну зарплату (48_Forecast.gs). → текст або null
  */
 function planLimitAlert_(rows, today, credit, flex, tz) {
-  const plans = rows.filter(o => Number(o.m) === 1 && o.key >= today && o.key <= addDays_(today, 31)).sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : a.row - b.row));
+  // версія 0.5.28 (B-38): плани з минулою датою рахуються сьогоднішнім днем: теж можуть бути тим платежем, на якому «мої» скінчаться
+  const plans = rows.filter(o => Number(o.m) === 1 && !!o.key && o.key <= addDays_(today, 31)).sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : a.row - b.row))
+    .map(o => (o.key < today ? Object.assign({}, o, { key: today }) : o));
   const first = plans.find(o => typeof o.j === 'number' && o.j < 0 && Number(o.ai) < 0 && o.j - Number(o.ai) >= 0);
   if (!first) return null;
   const kOf = v => (tz ? dateKey_(v, tz) : typeof v === 'string' ? v : ''), pk = kOf(first.aj), per = /^\d{4}-\d\d-\d\d$/.test(pk);

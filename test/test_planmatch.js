@@ -105,16 +105,21 @@ t('Г: менша сума відомому отримувачу: частина
   assert.strictEqual(p.shrinks.length, 0, 'план виконано: зменшувати вже нічого (сума плану лишається 10 000 для «📏 План і факт»)');
   // два плани: оренда 10 000 (25.12) і комуналка 1 500 (20.12) одним переказом 11 500
   const util = row({ row: 61, key: '2026-12-20', b: 1500, c: 'Комуналка', d: '[Регулярний] Комуналка: 12.2026', e: REG, ajKey: '2026-12-15' });
+  // 0.5.27 (B-66): без відомого отримувача й слів з коментаря пара лише тоді, коли обидва плани в межах ±5 днів від переказу
   p = run([op('g4', -11500, { key: '2026-12-18' })], [rent(), util]);
+  assert.strictEqual(p.closes.length, 0, 'оренда за 7 днів: випадковий збіг сум не пара'); assert.ok(p.drafts[0].d.indexOf('разом з') < 0, p.drafts[0].d);
+  p = run([op('g4', -11500, { key: '2026-12-18', comment: 'оренда і комуналка' })], [rent(), util]);
+  assert.strictEqual(p.closes.length, 2, 'плани названо в коментарі: пара й за 7 днів');
+  p = run([op('g4', -11500, { key: '2026-12-20' })], [rent(), util]);
   assert.strictEqual(p.closes.length, 2); assert.strictEqual(p.stats.plans, 2);
   assert.strictEqual(JSON.stringify(p.drafts.map(x => [x.c, x.b, x.bank[0], x.bank[2]])), JSON.stringify([['Комуналка', 1500, 'g4', -11500], ['Оренда житла', 10000, 'g4#2', 0]]));
   assert.strictEqual(JSON.stringify(p.closes.map(x => x.row)), '[61,60]');
   assert.ok(/ · разом з «Оренда» · /.test(p.drafts[0].d) && / · разом з «Комуналка» · /.test(p.drafts[1].d));
   assert.strictEqual(p.planDone[0], '«Комуналка» 20.12 і «Оренда» 25.12 одним переказом 11 500 ₴');
   // ця сама операція знову: без «⚠️ сума в банку», другий рядок не зникає як «скасований»
-  const j = [row({ row: 71, key: '2026-12-18', b: 1500, c: 'Комуналка', d: p.drafts[0].d, e: DRAFT, bank: ['g4', 'Переказ на картку', -11500, 4829, '', ''] }),
-    row({ row: 72, key: '2026-12-18', b: 10000, c: 'Оренда житла', d: p.drafts[1].d, e: DRAFT, bank: ['g4#2', 'Переказ на картку', 0, 4829, '', ''] })];
-  p = run([op('g4', -11500, { key: '2026-12-18' })], j, { coverFrom: '2026-12-17', coverTo: '2026-12-19' });
+  const j = [row({ row: 71, key: '2026-12-20', b: 1500, c: 'Комуналка', d: p.drafts[0].d, e: DRAFT, bank: ['g4', 'Переказ на картку', -11500, 4829, '', ''] }),
+    row({ row: 72, key: '2026-12-20', b: 10000, c: 'Оренда житла', d: p.drafts[1].d, e: DRAFT, bank: ['g4#2', 'Переказ на картку', 0, 4829, '', ''] })];
+  p = run([op('g4', -11500, { key: '2026-12-20' })], j, { coverFrom: '2026-12-19', coverTo: '2026-12-21' });
   assert.strictEqual(p.stats.changed + p.updates.length + p.vanish.length + p.drafts.length, 0, JSON.stringify([p.stats.changed, p.updates, p.vanish]));
   assert.ok(!c.histMap_(j.map(x => Object.assign({}, x, { e: FACT })))['+переказ на картку'], 'другий рядок (0) не в історії');
 });
@@ -229,7 +234,7 @@ t('синхронізація «Регулярних»: факт раніше, �
 t('Е: «💡 схоже, вже сплачено» в «Прогнозі» плану (службова Z), зникає, коли переказу дали іншу категорію; звіт імпорту й Telegram', () => {
   const env = setup(), c = env.ctx, j = env.ss.getSheetByName('Журнал'), today = day(env, 0);
   const k = j.getRange('K5').getFormula();
-  assert.ok(/LEFT\(Z5,5\)="схоже","💡 "&Z5,IF\(LEFT\(Z5,1\)="✎",Z5,""\)\),""\)\)\)$/.test(k), k.slice(-120));   // версія 0.5.21 (B-16): і «✎ ваша сума …»
+  assert.ok(/LEFT\(Z5,5\)="схоже","💡 "&Z5,IF\(OR\(LEFT\(Z5,1\)="✎",LEFT\(Z5,1\)="◔"\),Z5,""\)\),""\)\)\)$/.test(k), k.slice(-120));   // 0.5.21 (B-16): «✎ ваша сума …»; 0.5.28 (B-38): «◔ сплачено … з …»
   const reg = env.ss.getSheetByName('Регулярні'), r0 = 5 + reg.getRange('A5:A60').getValues().findIndex(r => !r[0]);
   const pd = day(env, 9);
   reg.getRange(r0, 1, 1, 5).setValues([['Оренда', 'Оренда житла', 10000, Number(pd.slice(8)), 'щомісяця']]);
@@ -248,9 +253,9 @@ t('Е: «💡 схоже, вже сплачено» в «Прогнозі» пл
   c.regPlansSync_(env.ss);
   // версія 0.5.21 (B-31): у «Прогнозі» плану раніше ніж за 5 днів до дати лише та сама сума (±1 %) чи відомий отримувач
   assert.strictEqual(plan().bank[1], '', 'за 9 днів до плану й на 10 % менше: без підказки на плані');
-  // план за 3 дні (±25 %): підказка
+  // план за 3 дні, сума в межах ±10 % (версія 0.5.29, B-49; було ±25 %): підказка
   const r1 = 5 + reg.getRange('A5:A60').getValues().findIndex(r => !r[0]), kd = day(env, 3);
-  reg.getRange(r1, 1, 1, 5).setValues([['Комуналка', 'Комуналка', 8000, Number(kd.slice(8)), 'щомісяця']]);
+  reg.getRange(r1, 1, 1, 5).setValues([['Комуналка', 'Комуналка', 8500, Number(kd.slice(8)), 'щомісяця']]);
   c.regPlansSync_(env.ss);
   const near = () => c.readJournal_(env.ss).find(o => o.e === REG && o.d.indexOf('[Регулярний] Комуналка:') === 0 && o.key === kd);
   assert.ok(/^схоже, вже сплачено: \d\d\.\d\d 9 000 ₴ «Переказ на картку»: оберіть там категорію «Комуналка», і план закриється$/.test(near().bank[1]), near().bank[1]);
@@ -319,7 +324,7 @@ t('назва «наступного платежу X»: «Погашення н
 
 t('крок 38 на старій таблиці: «Прогноз» без підказки → з підказкою; заголовок N; крок зроблено', () => {
   const env = setup(), c = env.ctx, j = env.ss.getSheetByName('Журнал'), reg = env.ss.getSheetByName('Регулярні');
-  const strip = f => f.replace(/,IF\(M(\d+)=1,IF\(LEFT\(Z\1,5\)="схоже","💡 "&Z\1,IF\(LEFT\(Z\1,1\)="✎",Z\1,""\)\),""\)\)\)$/, '))');   // з 0.5.21 і «✎»
+  const strip = f => f.replace(/,IF\(M(\d+)=1,IF\(LEFT\(Z\1,5\)="схоже","💡 "&Z\1,IF\(OR\(LEFT\(Z\1,1\)="✎",LEFT\(Z\1,1\)="◔"\),Z\1,""\)\),""\)\)\)$/, '))');   // з 0.5.21 і «✎», з 0.5.28 і «◔»
   [5, 3004].forEach(r => j.getRange('K' + r).setFormula(strip(j.getRange('K' + r).getFormula())));
   assert.ok(!/LEFT\(Z5/.test(j.getRange('K5').getFormula()));
   reg.getRange(4, 14).setValue('Назва в банку (з опису Mono)');

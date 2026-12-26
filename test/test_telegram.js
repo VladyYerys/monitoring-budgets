@@ -63,7 +63,7 @@ t('morning: numbers from «Головне», yesterday from the journal, alerts 
   assert.ok(r.alerts.some(a => /«Мої» закінчились/.test(a)));
   assert.strictEqual(r.alerts.some(a => /З ліміту без причини: 1/.test(a)), today.slice(8) !== '01', 'лише факти цього місяця (0.5.21): 1-го вчорашній уже в минулому');
   assert.ok(r.alerts.some(a => /Червоні рядки/.test(a)));
-  assert.ok(r.alerts.some(a => /План настав, підтвердіть: 1/.test(a)));
+  assert.ok(r.alerts.some(a => /⏰ <b>Плани з минулою датою: 1<\/b> на [\d ]+ ₴ \(рахуються сьогоднішнім днем\)/.test(a) && /«☑ план виконано»/.test(a)), r.alerts.join('\n'));   // 0.5.28 (B-38)
   assert.ok(r.alerts.some(a => /Якщо тратити як зараз/.test(a) && /менше межі 5 000 ₴ \(найменше \d\d\.\d\d: 2 000 ₴\)/.test(a)), r.alerts.join('\n'));
   assert.ok(/Самоперевірка/.test(r.text));
   env.ss.getSheetByName('Налаштування').getRange('B4').setValue(new Date(Date.UTC(2025, 0, 1, 10)));   // старт обліку раніше: є тиждень і місяць для звітів

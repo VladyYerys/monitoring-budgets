@@ -16,8 +16,11 @@ const V = (env, a) => J(env).getRange(a).getValue();
 
 t('new table: three header rows A…J with labels and formulas from «Головне», link to the input row, merged bar cells, coloured header row', () => {
   const env = setup(), j = J(env);
-  assert.strictEqual(V(env, 'A1'), '💚 Мої зараз'); assert.strictEqual(V(env, 'A2'), '💳 На картці'); assert.strictEqual(V(env, 'A3'), '✍️ Писати у рядок');
-  assert.ok(/MATCH\("Доступно моїх сьогодні"/.test(F(env, 'B1')) && /MATCH\("На картці зараз"/.test(F(env, 'B2')));
+  assert.strictEqual(V(env, 'A1'), '💚 Мої зараз'); assert.strictEqual(V(env, 'A3'), '✍️ Писати у рядок');
+  // версія 0.5.28 (B-40): «💳 У Mono гг:хх» (час останнього імпорту з «Банк», B2; не сьогодні: дата; банку немає: «З лімітом») і цифра як у застосунку банку
+  assert.strictEqual(F(env, 'A2'), '=IFERROR(IF(N(\'Банк\'!$B$2)>0,"💳 У "&IF(IFERROR(INDEX(\'Рахунки\'!$B$5:$B$34,MATCH("основна картка",\'Рахунки\'!$D$5:$D$34,0))&"","")="Mono","Mono","банку")&" "&' +
+    'IF(INT(\'Банк\'!$B$2)=TODAY(),TEXT(\'Банк\'!$B$2,"hh:mm"),TEXT(\'Банк\'!$B$2,"dd.mm")),"💳 З лімітом"),"💳 На картці")');
+  assert.ok(/MATCH\("Доступно моїх сьогодні"/.test(F(env, 'B1')) && /MATCH\("Доступно з лімітом"/.test(F(env, 'B2')) && !/На картці зараз/.test(F(env, 'B2')), F(env, 'B2'));
   assert.ok(F(env, 'B3').indexOf('HYPERLINK("#gid=' + j.getSheetId() + '&range=A"&') > 0, F(env, 'B3'));
   assert.ok(/MATCH\(TRUE,INDEX\(\$A\$5:\$A\$3004="",0\),0\)\+4/.test(F(env, 'B3')) && /N\(INDEX\(\$A:\$A,/.test(F(env, 'B3')), 'перший порожній рядок, після жовтої лінії');
   [1, 2, 3].forEach(k => {
@@ -32,7 +35,8 @@ t('new table: three header rows A…J with labels and formulas from «Голов
   assert.ok(/MATCH\("Місяць «моїх»: на кінець за планом"/.test(F(env, 'H1')) && /Місяць «моїх»: вільно на день/.test(F(env, 'G1')), 'вільно: «мої» місяця після планів');
   assert.ok(/Вхід у ліміт: дата/.test(F(env, 'K1')) && /Розрив за планом: з/.test(F(env, 'K2')) && /Порада: що перенести/.test(F(env, 'K3')) && /Попередній період/.test(F(env, 'K3')));
   assert.ok(/'Дні'!\$M\$6/.test(F(env, 'H2')) && /на картці/.test(F(env, 'G2')) && /Найнижча точка за планом/.test(F(env, 'H3')) && /Мін\. на картці/.test(F(env, 'G3')));
-  assert.ok(/Грейс: строк/.test(F(env, 'I1')) && /Грейс: внести до строку/.test(F(env, 'J1')) && /Грейс: комісія, якщо все переказами/.test(F(env, 'J2')));
+  assert.ok(/Грейс: строк/.test(F(env, 'I1')) && /Грейс: внести до строку/.test(F(env, 'J1')));
+  assert.strictEqual(V(env, 'I2'), 'Борг за лімітом'); assert.ok(/MATCH\("Борг за лімітом зараз"/.test(F(env, 'J2')), 'з 0.5.28 борг замість комісії за грейс: ' + F(env, 'J2'));
   assert.ok(/Чернеток чекають підтвердження/.test(F(env, 'J3')));
   for (const a of ['A1', 'B1', 'C1', 'D1', 'F1', 'G1', 'H1', 'I1', 'J1', 'B3', 'K1', 'K2', 'K3']) assert.ok((F(env, a) || '').indexOf('{') < 0, 'без масивів у формулах: ' + a);
   assert.ok(j.notes && /жовтої лінії/.test(j.notes.A3), 'підказка в примітці');

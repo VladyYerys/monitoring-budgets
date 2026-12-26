@@ -105,4 +105,50 @@ t('B-54: 1 січня «Місяці» самі переходять на нов
   env.docProps.deleteProperty('months_year'); m.getRange('B2').setValue(2024); assert.strictEqual(c.monthsYearIfDue_(env.ss), null); assert.strictEqual(year(), 2024);
 });
 
+t('B-70 (0.5.29): на «Регулярних» мало місця: борги, закриті понад 30 днів тому, переїжджають у «🗄 Закриті борги», рядки звільняються; закритий недавно чи з платежем після закриття лишається; місця досить: нічого', () => {
+  const env = setup(), c = env.ctx, sh = reg(env), today = c.todayKey_(env.ss), ago = d => D(env, c.addDays_(today, -d));
+  const debt = (name, closed) => [name, PARTS, 700, 12, 'щомісяця', ago(200), '', '', 'так', '', 'частинами', 4200, '', '', '', closed];
+  const fill = k => { const v = [];
+    for (let i = 0; i < 50; i++) v.push(i < k ? ['Платіж тест ' + (i + 1), 'Підписки', 110 + i, 1 + (i % 27), 'щомісяця', '', '', '', 'ні', '', '', '', '', '', '', ''] : ['', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '']);
+    v[0] = debt('Навушники', ago(45)); v[1] = debt('Кавоварка', ago(10)); v[2] = debt('Смарт-годівниця', ago(60)); v[3] = debt('Крісло тест', '');
+    sh.getRange('A5:P54').setValues(v); };
+  const names = () => sh.getRange('A5:A54').getValues().map(x => String(x[0])).filter(Boolean);
+  // у таблиці, оновленій зі старої версії, є схований аркуш «🗄 Борги (архів)» (старі «Борги» до версії 30): це інший аркуш, його не чіпаємо
+  const legacy = env.ss.insertSheet('🗄 Борги (архів)'); legacy.getRange('A1:B2').setValues([['старе пояснення', ''], ['Назва (кому або хто)', 'Напрям']]);
+  // місця досить (5 вільних рядків): закриті борги лишаються
+  fill(45);
+  eq(c.regArchive_(env.ss, today), []);
+  assert.strictEqual(env.ss.getSheetByName('🗄 Закриті борги'), null);
+  // вільних рядків два: «Навушники» (закрито 45 днів тому) в архів; «Кавоварка» закрита 10 днів тому, у «Смарт-годівниці» повернення платежу 5 днів тому: лишаються
+  fill(48);
+  env.docProps.setProperty('reg_bank', JSON.stringify({ 'Навушники': { v: 0, at: 1 }, 'Крісло тест': { v: 2100, at: 1 } }));
+  env.docProps.setProperty('loan_ids', JSON.stringify({ 'Навушники': 'op1', 'Крісло тест': 'op2' }));
+  const j = env.ss.getSheetByName('Журнал'), at = c.readJournal_(env.ss).find(o => o.blank).row;
+  j.getRange(at, 1, 2, 5).setValues([[ago(5), -700, PARTS, '[Регулярний] Смарт-годівниця: 01.2027 · Повернення платежу', '✅ факт'], [ago(80), 700, PARTS, '[Регулярний] Навушники: 12.2026 · Платіж TECHNOMIX', '✅ факт']]);
+  kit.recalc(env);
+  eq(c.regArchive_(env.ss, today), ['Навушники']);
+  const a = env.ss.getSheetByName('🗄 Закриті борги'), row = a.getRange('A4:R4').getValues()[0];
+  eq([a.getRange('A3:C3').getValues()[0], c.dateKey_(row[0], TZ), row[1], row[3], row[11], row[12], c.dateKey_(row[16], TZ)],
+    [['Перенесено', 'Назва', 'Категорія'], today, 'Навушники', 700, 'частинами', 4200, c.addDays_(today, -45)]);
+  assert.ok(names().indexOf('Навушники') < 0 && names().indexOf('Кавоварка') >= 0 && names().indexOf('Смарт-годівниця') >= 0 && names().indexOf('Крісло тест') >= 0);
+  assert.strictEqual(c.regRoomN_(env.ss), 3, 'звільнився рядок');
+  eq([Object.keys(JSON.parse(env.docProps.getProperty('reg_bank'))), Object.keys(JSON.parse(env.docProps.getProperty('loan_ids')))], [['Крісло тест'], ['Крісло тест']], 'службові записи архівованого боргу прибрано');
+  assert.ok(c.readJournal_(env.ss).some(o => /Навушники: 12\.2026/.test(o.d)), 'платежі в журналі на місці');
+  eq(c.regArchNames_(), ['Навушники'], 'назва лишається зайнятою: нова покупка в тому ж магазині буде «Навушники (2)»');
+  eq(c.regArchive_(env.ss, today), [], 'місця вже досить');
+  // ранок: один раз
+  const al = () => c.buildMorning_(env.ss, {}).alerts.filter(x => /🗄/.test(x));
+  assert.ok(/переїхали на аркуш «🗄 Закриті борги»: <b>Навушники<\/b>\. Їхні платежі в журналі на місці\./.test(al()[0]), al()[0]);
+  assert.strictEqual(al().length, 0);
+  // ще один закритий давно борг пізніше: дописується наступним рядком архіву
+  sh.getRange('A52:A53').setValues([['Платіж тест 98'], ['Платіж тест 99']]); sh.getRange('B52:C53').setValues([['Підписки', 90], ['Підписки', 91]]);
+  sh.getRange('A6:P6').setValues([debt('Кавоварка', ago(30))]);
+  eq(c.regArchive_(env.ss, today), [], 'рівно 30 днів: ще зарано («понад 30»)');
+  sh.getRange('A6:P6').setValues([debt('Кавоварка', ago(31))]);
+  eq(c.regArchive_(env.ss, today), ['Кавоварка']);
+  eq(c.regArchNames_(), ['Навушники', 'Кавоварка']);
+  eq(a.getRange('B4:B5').getValues().map(x => x[0]), ['Навушники', 'Кавоварка']);
+  eq(legacy.getRange('A1:B3').getValues(), [['старе пояснення', ''], ['Назва (кому або хто)', 'Напрям'], ['', '']], 'старий архів як був');
+});
+
 console.log(n + ' tests passed');

@@ -61,7 +61,7 @@ t('step 1, Mono: token checked without saving; picked accounts saved (main card 
   const mods = JSON.parse(env.docProps.getProperty('mods'));
   assert.strictEqual(mods.credit, true); assert.strictEqual(mods.fop, true);
   assert.ok(env.ss.getSheetByName('ФОП') && env.ss.getSheetByName('ФОП').isSheetHidden(), 'модуль ФОП застосовано; аркуш схований разом з рештою');
-  assert.ok(env.triggers.filter(x => x.getHandlerFunction() === 'mbsImport').length === 3, 'імпорт за розкладом');
+  assert.ok(env.triggers.filter(x => x.getHandlerFunction() === 'mbsImport').length === 4, 'імпорт за розкладом (з 0.5.28 ще й зранку)');
   const s = c.cnState();
   assert.ok(s.bank.fopAcc && s.bank.schedule && s.bank.mono.length === 2);
   assert.ok(JSON.stringify(s).indexOf(TOKEN) < 0 && cells(env).indexOf(TOKEN) < 0, 'токен ні в клітинках, ні в панелі');

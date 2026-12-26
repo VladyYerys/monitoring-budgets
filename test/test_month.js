@@ -19,7 +19,8 @@ t('«Головне»: місяць «моїх» (ключ: з 0.5.21 кален
   const key = at('Місяць «моїх»: ключ'), tot = at('Місяць «моїх»: на кінець за планом'), perDay = at('Місяць «моїх»: вільно на день');
   assert.strictEqual(key.f, '=EOMONTH(TODAY(),-1)+1');
   const w = "'Журнал'!$A$5:$A$3004,\">=\"&B" + key.row + ",'Журнал'!$A$5:$A$3004,\"<=\"&EOMONTH(B" + key.row + ',0)';
-  assert.strictEqual(tot.f, "=SUMIFS('Журнал'!$S$5:$S$3004," + w + ")-SUMIFS('Журнал'!$T$5:$T$3004," + w + ")+SUMIFS('Журнал'!$AI$5:$AI$3004," + w + ')');
+  // версія 0.5.28 (B-38): плани без нижньої межі дати: з минулою датою з попередніх місяців вони теж «сьогодні»
+  assert.strictEqual(tot.f, "=SUMIFS('Журнал'!$S$5:$S$3004," + w + ")-SUMIFS('Журнал'!$T$5:$T$3004," + w + ")+SUMIFS('Журнал'!$AI$5:$AI$3004,'Журнал'!$A$5:$A$3004,\"<=\"&EOMONTH(B" + key.row + ',0))');
   assert.strictEqual(perDay.f, '=IF(N(B' + tot.row + ')<=0,0,B' + tot.row + '/MAX(1,EOMONTH(B' + key.row + ',0)-TODAY()+1))');
   assert.ok(rows.findIndex(r => r[0] === 'Період «моїх»: ключ') < key.row - 1, 'рядки місяця в кінці: інші на своїх місцях');
   const g1 = j.getRange('G1').getFormula(), h1 = j.getRange('H1').getFormula();

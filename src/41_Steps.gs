@@ -146,6 +146,18 @@ const STEPS = [
   { v: 53, title: '↔ Свої картки, позики й «з ліміту»: гроші з вашої картки, якої немає в таблиці, йдуть у «мої»; «Розстрочка на картку»: борг, а не ваші гроші; ' +
     'повернення спершу зменшує «з ліміту»; зняття з банки не робить «відкладено на погашення» від\'ємним',
     auto: ss => stepMine53_(ss), done: ss => !ss.getSheetByName(JOURNAL) || (limitOk53_(ss) && PropertiesService.getDocumentProperties().getProperty('own_v53') === '1') },
+  { v: 54, title: '🤝 Хто який план закриває: людина, якій платите за кількома планами, не стає «Назвою в банку» одного з них; покупка карткою не закриває борг людині; ' +
+    'борг банку закривають лише його операції; «Кредит готівкою на N днів»: борг з одним планом на день строку, відсотки окремо; «Розстрочка на картку»: платіж і сума ' +
+    'з комісією за вашими минулими позиками; «Google» і «Apple»: «Підписки»',
+    auto: ss => stepCompat54_(ss), done: ss => !ss.getSheetByName(JOURNAL) || PropertiesService.getDocumentProperties().getProperty('compat_v54') === '1' },
+  { v: 55, title: '⏰ План з минулою датою рахується сьогоднішнім днем (у «моїх» нинішнього періоду й у прогнозі) і стоїть угорі журналу; кілька платежів однієї ' +
+    'категорії зменшують її план; «якщо тратити як зараз» без оплат за планами; шапка: «💳 У Mono гг:хх» як у застосунку банку й «Борг за лімітом»; ' +
+    'імпорт з банку ще й зранку',
+    auto: ss => stepToday55_(ss), done: ss => !ss.getSheetByName(JOURNAL) || todayOk55_(ss) },
+  { v: 56, title: '💡 Підказки «схоже на план» лише там, де мають зміст (сума ±10 %, свій отримувач); «Видача готівки» в магазині це готівка, а не покупка; ' +
+    '«в обробці» більше не зависає: імпорт питає банк від найстарішої такої операції; відомий отримувач дає категорію; закриті борги йдуть в архів, ' +
+    'коли на «' + REG_SHEET + '» мало місця',
+    auto: ss => stepHints56_(ss), done: ss => !ss.getSheetByName(JOURNAL) || PropertiesService.getDocumentProperties().getProperty('hints_v56') === '1' },
 ];
 /** Остання версія таблиці в цьому коді. */
 function schemaLast_() { return STEPS[STEPS.length - 1].v; }
@@ -945,6 +957,297 @@ function stepMine53_(ss) {
   return out.length ? out : ['Переказів зі своїх карток поза таблицею, позик і зайвих знять немає; формули «з ліміту» на місці.'];
 }
 
+/* ---------- версія 54 (0.5.27: B-61…B-67) ---------- */
+
+/**
+ * «Кредит готівкою на N днів» у таблиці, де його операції розібрано до 0.5.27. Журнал: червоні надходження стають «Отримано в борг / кредит», червоні
+ * списання відсотків: «Комісії й відсотки банку» (категорію, яку ви обрали самі, не чіпає). «Регулярні»: рядок, який імпорт зробив з «Погашення Кредит
+ * готівкою…» як щомісячну розстрочку: якщо позика зараз відкрита (надходження без повного повернення), він стає її рядком (вид «кредит», «З» день позики,
+ * сума, відсотки за ставкою минулої позики, ліміт «Mono: кредит готівкою»); якщо все повернуто: «Закрито» днем останнього погашення. Рядка немає, а
+ * позика відкрита й не давніша за PARTS_OLD днів: новий рядок. → { ins, ints, opened: [{ name, abs, key, due, fee, was }], closed: [{ name, key }], lost: [назви] }
+ */
+function cashRepair_(ss) {
+  const j = ss.getSheetByName(JOURNAL), reg = ss.getSheetByName(REG_SHEET), res = { ins: 0, ints: 0, opened: [], closed: [], lost: [] };
+  if (!j || catTypes_(ss)[CAT_LOAN_IN] !== T_IN) return res;
+  const auto = autoFact_(ss), today = todayKey_(ss), tz = ss.getSpreadsheetTimeZone(), rows = readJournal_(ss), prods = {};
+  rows.forEach(r => {
+    if (r.blank || !r.bank || !r.bank[0] || !r.key || isPlan_(r.e) || isDone_(r.e)) return;
+    const ch = cashOf_(r.bank[1], Number(r.bank[2]));
+    if (!ch) return;
+    prods[cashKey_(ch.name)] = ch.name;
+    if (!looseCat_(r.c) || (ch.kind !== 'in' && ch.kind !== 'interest')) return;
+    const cat = ch.kind === 'in' ? CAT_LOAN_IN : CAT_FEE;
+    j.getRange(r.row, colNum_(JC.cat)).setValue(cat);
+    if (auto && r.e === STATUS_DRAFT && String(r.d).indexOf('⏳') < 0) j.getRange(r.row, colNum_(JC.status)).setValue(STATUS_FACT);
+    r.c = cat;
+    if (ch.kind === 'in') res.ins++; else res.ints++;
+  });
+  if (!reg || !regIsX_(reg) || !Object.keys(prods).length) return res;
+  const n = REG_LAST - REG_FIRST + 1, v = reg.getRange(REG_FIRST, 1, n, REG_IN_N).getValues(), D = k => Utilities.parseDate(k, tz, 'yyyy-MM-dd'), fresh = [];
+  const empty = x => x === '' || x === null || x === undefined;
+  Object.keys(prods).forEach(k => {
+    const name = prods[k], days = cashDays_(name);
+    let bal = 0, open = '', sum = 0, zero = '';
+    cashOps_(rows, name).forEach(z => {                                    // рахунок позики: взято мінус повернуто; нуль: позику закрито
+      if (z.ch.kind === 'in') { if (bal <= 1) { open = z.o.key; sum = 0; bal = 0; } bal = round2_(bal + z.abs); sum = round2_(sum + z.abs); }
+      else if (z.ch.kind !== 'interest') { bal = Math.max(0, round2_(bal - z.abs)); if (bal <= 1) { bal = 0; open = ''; zero = z.o.key; } }
+    });
+    const mine = v.map((r, i) => i).filter(i => String(v[i][0]).trim() && REG_DEBT_KINDS.indexOf(regKind_(v[i][10])) >= 0 &&
+      (cashKey_(v[i][13]) === k || (!String(v[i][13]).trim() && cashKey_(v[i][0]) === k)));
+    const live = mine.filter(i => empty(v[i][15])), good = i => regKind_(v[i][10]) === RK.credit && Number(v[i][11]) > 0;   // рядок уже як треба: ваш чи новий
+    if (bal > 1 && open) {
+      if (live.some(good)) return;
+      const rate = cashRate_(rows, name), fee = rate ? round2_(sum * rate * days) : 0, due = addDays_(open, days), i = live[0];
+      if (i !== undefined) {                                                // хибний щомісячний рядок стає рядком відкритої позики
+        const was = Number(v[i][2]) || 0, row = REG_FIRST + i;
+        reg.getRange(row, 3, 1, 4).setValues([[sum, Number(due.slice(8, 10)), REG_PER[0], D(open)]]);
+        reg.getRange(row, 9).setValue(MOD_YES);
+        reg.getRange(row, colNum_(RC.kind), 1, 5).setValues([[RK.credit, sum, fee > 0 ? fee : '', String(v[i][13]).trim() || name, String(v[i][14]).trim() || REG_LIM_CASH]]);
+        res.opened.push({ name: String(v[i][0]).trim(), abs: sum, key: open, due: due, fee: fee, was: was });
+        live.slice(1).forEach(q => { if (!good(q) && zero) { reg.getRange(REG_FIRST + q, colNum_(RC.closed)).setValue(D(zero)); res.closed.push({ name: String(v[q][0]).trim(), key: zero }); } });
+      } else if (dayDiff_(today, open) <= PARTS_OLD) {
+        const nm = partsName_(name.slice(0, 60), v.map(r => ({ name: String(r[0]).trim() })).concat(fresh));
+        fresh.push({ row: null, name: nm, bank: name, dir: DEBT_OWE, monthly: sum, total: sum, left: sum, day: Number(due.slice(8, 10)), from: open, kind: RK.credit, cat: CAT_PARTS, closed: '',
+          who: '', cash: days, fee: fee, lim: REG_LIM_CASH, due: due });
+      }
+      return;
+    }
+    live.forEach(i => {                                                     // позику повернуто: рядок без «Суми всього» (зроблений з погашення) закриваємо
+      if (good(i) || !zero) return;
+      reg.getRange(REG_FIRST + i, colNum_(RC.closed)).setValue(D(zero));
+      res.closed.push({ name: String(v[i][0]).trim(), key: zero });
+    });
+  });
+  if (fresh.length) {
+    const r = regDebtRowsAdd_(ss, reg, fresh);
+    fresh.forEach(d => { if (r.added.indexOf(d.name) >= 0) res.opened.push({ name: d.name, abs: d.total, key: d.from, due: d.due, fee: d.fee, was: 0 }); });
+    res.lost = r.left.map(d => d.name);
+    if (r.left.length) partsWaitSet_(partsWait_().concat(r.left.map(partsWaitOf_)));
+  }
+  return res;
+}
+
+/**
+ * «Розстрочка на картку» в таблиці з 0.5.26: (B-65) відкритим рядкам знаходимо їхню операцію банку (сума позики = «Сума всього», «З» = день позики через
+ * місяць) і запам'ятовуємо зв'язок; (B-62) рядкам ще без платежу ставимо платіж і суму з комісією за вашими минулими позиками (loanTerms_), з
+ * приміткою «≈ звірте». Історії немає чи вона різна: лишаємо як є («Лишилось» однаково вже дорівнює позиці). «Суму всього» змінили ви: не чіпаємо.
+ * → { linked, filled: [{ name, monthly, total, n }], terms }
+ */
+function loanFix_(ss) {
+  const reg = ss.getSheetByName(REG_SHEET), res = { linked: 0, filled: [], terms: null };
+  if (!reg || !regIsX_(reg) || !ss.getSheetByName(JOURNAL)) return res;
+  const rows = readJournal_(ss), dp = PropertiesService.getDocumentProperties(), ids = jsonProp_(dp, LOAN_IDS_PROP) || {}, was = JSON.stringify(ids);
+  const loans = regListAll_(ss).filter(r => r.name && r.kind === RK.inst && r.on && !r.closed && (LOAN_RE.test(r.bank) || LOAN_RE.test(r.name)));
+  if (!loans.length) return res;
+  const used = {}, sumOf = {};
+  Object.keys(ids).forEach(k => { used[String(ids[k])] = 1; });
+  const ins = rows.filter(o => !o.blank && o.bank && o.bank[0] && o.key && Number(o.bank[2]) > 0 && !isPlan_(o.e) && LOAN_RE.test(String(o.bank[1])));
+  const fromOf = key => { const next = addDays_(lastDayOf_(key.slice(0, 7)), 1).slice(0, 7), day = Number(key.slice(8, 10)); return next + '-' + pad2_(Math.min(day, Number(lastDayOf_(next).slice(8)))); };
+  loans.forEach(r => {
+    if (ids[r.name]) { const o = ins.find(x => String(x.bank[0]) === String(ids[r.name])); if (o) sumOf[r.name] = Number(o.bank[2]); return; }
+    const hit = ins.find(o => !used[String(o.bank[0])] && r.total > 0 && Math.abs(Number(o.bank[2]) - r.total) < 0.005 && r.from === fromOf(o.key));
+    if (!hit) return;
+    ids[r.name] = String(hit.bank[0]); used[String(hit.bank[0])] = 1; sumOf[r.name] = Number(hit.bank[2]); res.linked++;
+  });
+  if (JSON.stringify(ids) !== was) dp.setProperty(LOAN_IDS_PROP, JSON.stringify(ids));
+  const terms = res.terms = loanTerms_(rows);
+  if (!terms) return res;
+  loans.filter(regLoanBlank_).forEach(r => {
+    const abs = sumOf[r.name];
+    if (!(abs > 0) || Math.abs(r.total - abs) > 0.005) return;              // позику не знайшли чи «Суму всього» ви вже вписали самі
+    const total = round2_(abs * terms.ratio), monthly = terms.n ? round2_(total / terms.n) : 0, row = REG_FIRST + r.i;
+    reg.getRange(row, colNum_(RC.total)).setValue(total);
+    if (monthly > 0) reg.getRange(row, 3).setValue(monthly);
+    reg.getRange(row, 1).setNote(loanEstNote_(terms));
+    res.filled.push({ name: r.name, monthly: monthly, total: total, n: terms.n });
+  });
+  return res;
+}
+
+/**
+ * (B-63) Запропоновані правила «✨ нове, підтвердіть» для людини, якій ви платите за кількома планами чи категоріями («Олена К. → Повернення боргу»):
+ * підтвердили б таке правило, і всі перекази їй ішли б в одну категорію. Прибираємо; ваші активні правила не чіпаємо. → [тексти]
+ */
+function rulesSharedClean_(ss, rows) {
+  const sh = ss.getSheetByName(RULES_SHEET), out = [];
+  if (!sh) return out;
+  const v = sh.getRange(RULES_FIRST, 1, RULES_LAST - RULES_FIRST + 1, 7).getValues();
+  let idx = null;
+  v.forEach((r, i) => {
+    const text = String(r[1] || '').trim();
+    if (String(r[0]).trim() !== NEW_RULE || !text || String(r[2] || 'опис банку').trim() !== 'опис банку' || text.indexOf(',') >= 0 || !payeeKey_(text)) return;
+    if (partsOf_(text, PARTS_MCC) || cashOf_(text, -1) || ownText_(text) || saveOf_(text)) return;   // «Платіж МАГАЗИН», «Погашення …», свої картки й банки: не люди
+    idx = idx || payeeIndex_(rows);
+    if (!rows.some(o => o.bank && o.bank[0] && TRANSFER_MCC.indexOf(Number(o.bank[3])) >= 0 && payeeSame_(text, o.bank[1]))) return;   // лише отримувачі переказів
+    const u = payeeUsesIdx_(idx, '', text, -1);
+    if (Object.keys(u.names).length + Object.keys(u.cats).length < 2) return;
+    sh.getRange(RULES_FIRST + i, 1, 1, 7).setValues([['', '', '', '', '', '', '']]);
+    out.push(text + ' → ' + String(r[4] || ''));
+  });
+  return out;
+}
+
+/** Опис модулів на «Налаштуваннях» (колонка «Що робить») нинішнім текстом: ваші «так» / «ні» не чіпає. → скільки рядків змінено */
+function modWhatFix_(ss) {
+  const b = modBlock_(ss);
+  if (!b || b.old) return 0;
+  const cur = b.sh.getRange(b.first, 1, MODS.length, 3).getValues();
+  let k = 0;
+  MODS.forEach((m, i) => { if (String(cur[i][0]) === m.name && String(cur[i][2]) !== m.what) { b.sh.getRange(b.first + i, 3).setValue(m.what); k++; } });
+  return k;
+}
+
+/** Версія 55: що вже нове (за формулами, без позначки: нова таблиця будується одразу такою). */
+function today55Parts_(ss) {
+  const j = ss.getSheetByName(JOURNAL), days = ss.getSheetByName(DAYS_SHEET), ch = ss.getSheetByName(CH_SHEET);
+  const k = CH_KEYS.indexOf('planOut'), cover = '$' + DAYS_COVER.charAt(0) + '$' + DAYS_COVER.slice(1);
+  return {
+    journal: !j || (journalHas_(ss, JC.period, MAIN_PER.key) && journalHas_(ss, JC.cross, 'TODAY()') && journalHas_(ss, JC.forecast, '"' + K_LATE + ' з "') &&
+      journalHas_(ss, JC.forecast, '"' + PLAN_PART.trim() + '"')),
+    colors: !j || j.getConditionalFormatRules().some(r => { const b = r.getBooleanCondition && r.getBooleanCondition(); return !!b && String(b.getCriteriaValues()[0]) === '=LEFT($K5)="' + K_LATE + '"'; }),
+    days: !days || (String(days.getRange('B3').getFormula()).indexOf(cover) > 0 && String(days.getRange(DAYS_FIRST, colNum_('K')).getFormula()).indexOf('"<="&$A') > 0),
+    main: !ss.getSheetByName(MAIN_SHEET) || mainFormula_(ss, MAIN_MON.tot).indexOf(J_RANGE(JC.planMine) + ',' + J_RANGE(JC.date) + ',"<="&EOMONTH(') > 0,
+    header: !j || !headerIsNew_(ss) || String(j.getRange('A2').getFormula()).indexOf("'" + BANK_SHEET + "'!$B$2") > 0,
+    charts: !ch || chartsDataOld_(ss) || k < 0 || String(ch.getRange(k + 2, 2).getFormula()).indexOf('">="&') < 0,
+  };
+}
+function todayOk55_(ss) { const p = today55Parts_(ss); return Object.keys(p).every(k => p[k]); }
+
+/**
+ * Версія 55 (0.5.28: B-38, B-39, B-40). Журнал: AJ (період прострочених планів: нинішній), AK, K (⏰ і ◔), кольори; «Дні» (плани з минулою датою в
+ * сьогоднішньому дні, темп без оплат за планами); «Головне» й шапка журналу; «Дані графіків»; розклад імпорту; порядок журналу й плани одразу.
+ * Ваші записи (дати, суми, категорії, статуси) не змінюються.
+ */
+function stepToday55_(ss) {
+  const out = [], p = today55Parts_(ss), j = ss.getSheetByName(JOURNAL), tz = ss.getSpreadsheetTimeZone();
+  if (!p.journal) {
+    const sh = ensureSize_(j, J_LAST, colNum_(J_SERVICE_LAST)), fs = journalFormulas_();
+    [JC.period, JC.cross, JC.forecast].forEach(c => {
+      const rows = [];
+      for (let r = J_FIRST; r <= J_LAST; r++) rows.push([rowF_(fs[c], r)]);
+      setF_(sh.getRange(J_FIRST, colNum_(c), rows.length, 1), rows);
+    });
+    journalForecastLook_(sh);
+  }
+  if (!p.colors) journalColors_(j);
+  if (!p.days) buildDays_(ss);
+  if (!p.main || !p.header) buildMain_(ss);                                  // формули за підписами, шапка журналу теж
+  if (!p.charts) {
+    const ch = ss.getSheetByName(CH_SHEET), keys = chartsKeys_();
+    ['mineMonth', 'planOut'].forEach(name => { const i = CH_KEYS.indexOf(name), key = keys.find(x => x[0] === name); if (i >= 0 && key) setF_(ch.getRange(i + 2, 2), [[chFill_(key[2])]]); });
+  }
+  const reg0 = ss.getSheetByName(REG_SHEET);
+  if (reg0 && regIsX_(reg0)) { try { reg0.getRange(REG_HEAD, colNum_(RC.bank)).setNote(REG_BANK_NOTE); } catch (e) { /* примітка не критична */ } }
+  let slots = false;
+  try { slots = importSlotsFix_(tz); } catch (e) { /* розклад оновить наступний імпорт */ }
+  try { sortCore_(ss); } catch (e) { /* порядок наведе розклад */ }
+  const reg = ss.getSheetByName(REG_SHEET);
+  if (reg && j) { try { regPlansSync_(ss); } catch (e) { /* плани оновить розклад */ } }
+  out.push('⏰ План з минулою датою тепер рахується сьогоднішнім днем: у «моїх» нинішнього періоду, у прогнозі «Днів» і місяця, а не в періоді, що вже закрився. ' +
+    'У журналі він стоїть угорі, одразу під рядками для вводу (дата в рядку та сама), у «Прогнозі»: «' + K_LATE + ' з дд.мм, рахується сьогодні». ' +
+    'Сплатили: «' + STATUS_DONE + '»; ще ні: змініть дату на майбутню; не треба: видаліть рядок. Сам такий план не зникає.');
+  try {
+    const rows = readJournal_(ss), today = todayKey_(ss), late = rows.filter(o => !o.blank && isPlan_(o.e) && !isBudPlan_(o) && o.key && o.key < today);
+    if (late.length) out.push('Зараз таких планів: ' + late.length + ' на ' + money0_(late.reduce((x, o) => x + (Number(o.b) || 0), 0)) + ': ' +
+      late.slice(0, 6).map(o => planName_(o) + ' ' + money0_(o.b) + ' (з ' + dd_(o.key) + ')').join('; ') + (late.length > 6 ? '; …' : '') + '.');
+    out.push('🧾 Кілька платежів однієї категорії (газ, світло, вода окремо) зменшують план цієї категорії: правило в ній має бути одне, а в його «Назві в банку» ' +
+      'стояти «' + REG_ANY + '». Цю позначку таблиця ставить сама, коли бачить в один день платежі категорії різним отримувачам (можна вписати й самому; ' +
+      'не треба: впишіть туди свого отримувача). Разом від 75 % плану місяць сплачено, менше: лишається план на залишок («' + PLAN_PART.trim() +
+      ' сплачено … з …»). Ваш «' + STATUS_DONE + '» на залишку записує, скільки сплачено, для «' + PF_SHEET + '».');
+    if (reg) {
+      const part = regWanted_(regList_(ss), rows, today, lastDayOf_(addDays_(lastDayOf_(today.slice(0, 7)), 1).slice(0, 7)), catTypes_(ss)).part;
+      const any = regList_(ss).filter(r => r.on && regAny_(r.bank)).map(r => '«' + r.name + '»');
+      if (any.length) out.push('«' + REG_SHEET + '», «Назва в банку» = «' + REG_ANY + '»: ' + any.slice(0, 6).join(', ') + (any.length > 6 ? ' …' : '') + '.');
+      if (part.length) out.push('Так зараз: ' + part.slice(0, 5).map(x => '«' + x.key.slice(REG_TAG.length) + '»: сплачено ' + money0_(x.got) + ' з ' + money0_(x.of) +
+        ', план на залишок ' + money0_(round2_(x.of - x.got))).join('; ') + '. Якщо це вже все за місяць: «' + STATUS_DONE + '» (і зменште суму на «' + REG_SHEET + '»).');
+    }
+  } catch (e) { /* без переліку */ }
+  out.push('🧭 «Якщо тратити як зараз»: темп тепер без оплат, які вже стоять планами «' + REG_SHEET + '» (комуналка, підписки, комісія за грейс): раніше вони рахувались двічі, ' +
+    'темпом і планом. Скільки таких оплат за 30 днів: «' + DAYS_SHEET + '», ' + DAYS_COVER + '.');
+  out.push('💳 Шапка журналу: «💳 У Mono гг:хх» показує ту саму цифру, що й застосунок банку (ваші гроші разом з кредитним лімітом), і час останнього імпорту ' +
+    '(не сьогодні: дату). Поруч з грейсом тепер «Борг за лімітом»; комісія за грейс і далі стоїть планом «' + GRACE_RULE + '».');
+  out.push('🏦 Імпорт з банку за розкладом тепер ще й зранку: ' + IMPORT_SLOTS + '.' + (slots ? ' Ваш розклад оновлено.' : ' Розклад увімкнено в когось іще: оновиться сам з його наступним імпортом.'));
+  return out;
+}
+
+/**
+ * Версія 56 (0.5.29: B-41, B-49, B-52, B-53, B-57, B-70, B-74). Формул не міняє. У журналі: категорія чернеток «Видача готівки …» і чернеток відомого
+ * отримувача, застарілі підказки в коментарях; на «Правилах»: запропоновані правила без отримувача; на «Регулярних»: давно закриті борги в архів, якщо
+ * мало місця. Ваші суми, факти й категорії, які ви обрали самі, не змінюються.
+ */
+function stepHints56_(ss) {
+  const out = [], dp = PropertiesService.getDocumentProperties(), j = ss.getSheetByName(JOURNAL), reg = ss.getSheetByName(REG_SHEET);
+  const list = (a, k) => a.slice(0, k).join('; ') + (a.length > k ? '; … ще ' + (a.length - k) : '');
+  let rules = [], cash = [], hints = { plan: 0, usual: 0 }, arch = [], recat = 0;
+  try { rules = rulesVagueClean_(ss); } catch (e) { rules = []; }
+  try { cash = cashDraftsFix_(ss); } catch (e) { cash = []; }
+  try { recat = draftsRecat_(ss); } catch (e) { recat = 0; }
+  try { hints = importHintsRecheck_(ss); } catch (e) { hints = { plan: 0, usual: 0 }; }
+  try { arch = regArchive_(ss, todayKey_(ss)); } catch (e) { arch = []; }
+  if (reg && j) { try { regPlansSync_(ss); } catch (e) { /* плани й підказки на планах оновить розклад */ } }
+  dp.setProperty('hints_v56', '1');
+  out.push('💡 Підказки «схоже на план», «схоже, вже сплачено» й «зазвичай» лишились там, де мають зміст: сума в межах ±10 % (було ±25 %), план не чужого отримувача й не той, ' +
+    'який досі платили іншій людині; переказ на свою картку підказує лише плани накопичень; «зазвичай» не пишемо для описів без отримувача («Переказ на картку»).' +
+    (hints.plan || hints.usual ? ' З коментарів у журналі прибрано: «схоже на план» ' + hints.plan + ', «зазвичай» ' + hints.usual + '.' : ''));
+  if (rules.length) out.push('✨ «' + RULES_SHEET + '»: прибрано запропоновані правила, які звели б різних людей в одну категорію: ' + list(rules, 5) + '. Таких більше не пропоную.');
+  out.push('🏧 «Видача готівки <магазин>» (готівка на касі) тепер «' + CAT_CASH + '», а не категорія магазину.' + (cash.length ? ' Виправлено чернеток: ' + list(cash, 4) + '.' : ''));
+  try {
+    const today = todayKey_(ss), held = readJournal_(ss).filter(o => !o.blank && o.bank && o.bank[0] && !isPlan_(o.e) && !isDone_(o.e) && String(o.d).indexOf('⏳ в обробці') >= 0).map(o => o.key).sort();
+    const old = held.filter(k => dayDiff_(today, k) > HOLD_MAX_DAYS).length;
+    out.push('⏳ «В обробці»: позначка зникає, щойно банк провів операцію, і в рядка без категорії теж; імпорт питає банк від найстарішої такої операції (до ' + HOLD_MAX_DAYS +
+      ' дня), а не лише за три останні дні; чернетку, яку банк скасував, прибирає.' + (held.length ? ' Зараз таких рядків: ' + held.length + ', найстаріший від ' + dd_(held[0]) + ': наступний імпорт їх перевірить' +
+      (old ? ' (старших за ' + HOLD_MAX_DAYS + ' день: ' + old + ', з них позначку просто зніме)' : '') + '.' : ''));
+  } catch (e) { /* без переліку */ }
+  out.push('🏷 Операція отримувача, записаного в «Назві в банку» правила на «' + REG_SHEET + '», бере категорію цього правила й тоді, коли план місяця вже закрито.' +
+    (recat ? ' Чернеток, що отримали категорію: ' + recat + '.' : ''));
+  out.push('📅 План «щокварталу» чи «щороку» більше не закриває щомісячний платіж іншого магазину тієї ж категорії. Та сама сума, що й план, але в іншій категорії: ' +
+    'на плані підказка «схоже, вже сплачено».');
+  if (arch.length) out.push('🗄 На «' + REG_SHEET + '» бракувало місця: борги, закриті понад ' + REG_ARCH_DAYS + ' днів тому, переїхали на аркуш «' + REG_ARCH_SHEET + '»: ' + list(arch, 8) +
+    '. Їхні платежі в журналі на місці.');
+  try { const need = fopNeedGroup_(ss, readJournal_(ss)); if (need) out.push('🧾 ' + need.text); } catch (e) { /* без нагадування */ }
+  return out;
+}
+
+/** Версія 54 (0.5.27: B-61…B-67). Ваші суми, категорії, які ви обрали самі, і рядки «Регулярних» з вашими числами не змінюються. */
+function stepCompat54_(ss) {
+  const out = [], dp = PropertiesService.getDocumentProperties(), reg = ss.getSheetByName(REG_SHEET);
+  const list = (a, k) => a.slice(0, k).join(', ') + (a.length > k ? ' і ще ' + (a.length - k) : '');
+  const added = rulesUpgrade54_(ss);
+  let recat = 0;
+  try { recat = draftsRecat_(ss); } catch (e) { recat = 0; }
+  if (added.length || recat) out.push('«Правила»: «Google», «Apple» і MCC 5818 тепер «Підписки» (слова запасні: правило з MCC іде раніше)' +
+    (recat ? '; операцій без категорії, що отримали її за правилами: ' + recat : '') + '.');
+  const cash = cashRepair_(ss);
+  if (cash.ins || cash.ints) out.push('💵 «Кредит готівкою»: надходжень, які тепер «' + CAT_LOAN_IN + '» (не ваші гроші, у «мої» не йдуть): ' + cash.ins +
+    '; списань відсотків, які тепер «' + CAT_FEE + '»: ' + cash.ints + '.');
+  cash.opened.forEach(x => out.push('💵 «' + x.name + '»: відкрита позика ' + money0_(x.abs) + ' від ' + dd_(x.key) + (x.was ? ' (рядок був щомісячним боргом ' + money_(x.was) +
+    ' з погашення минулої позики)' : '') + '. Тепер один план на ' + dd_(x.due) + ': ' + money_(round2_(x.abs + x.fee)) + (x.fee > 0 ? ' (тіло й відсотки за ставкою минулої позики)' :
+    ' (лише тіло; відсотки впише перше списання банку)') + '; не погасите: строк сам перейде далі. Ліміт: «' + REG_LIM_CASH + '».'));
+  if (cash.closed.length) out.push('💵 Позику повернуто, рядок закрито: ' + cash.closed.map(x => '«' + x.name + '» (' + dd_(x.key) + ')').join(', ') + '. Його плани зникнуть.');
+  if (cash.lost.length) out.push('⚠️ ' + partsLostText_(cash.lost).replace(/<\/?b>/g, ''));
+  const loan = loanFix_(ss);
+  if (loan.filled.length) out.push('💳 «' + LOAN_NAME + '»: платіж і сума з комісією за вашими минулими позиками (' + (loan.terms.n ? loan.terms.n + ' ' + regPays_(loan.terms.n) + ', ' : '') + 'разом ' +
+    String(Math.round(loan.terms.ratio * 1000) / 10).replace('.', ',') + ' % суми): ' + loan.filled.map(x => x.name + ': ' + (x.monthly > 0 ? money_(x.monthly) + (x.n ? ' × ' + x.n : '') + ', ' : '') +
+    'разом ' + money_(x.total)).join('; ') + '. ≈ Звірте з Mono → «Кредити»: не так, виправте C чи L.');
+  let rows = null;
+  try {
+    rows = readJournal_(ss);
+    const gone = rulesSharedClean_(ss, rows);
+    if (gone.length) out.push('«Правила»: прибрано запропоновані правила для людей, яким ви платите за кількома планами (підтвердили б, і всі перекази їм ішли б в одну категорію): ' + list(gone, 6) + '.');
+    if (reg && regIsX_(reg)) {                                              // «Назва в банку» = людина, якій платите й за інше
+      const idx = payeeIndex_(rows), rules = regList_(ss).filter(r => r.on && !r.budget), regsN = {}, types = catTypes_(ss);
+      rules.forEach(r => { if (!regsN[r.name]) regsN[r.name] = { bank: r.bank }; });
+      const sh = rules.filter(r => !r.debt && r.bank && payeeShared_(payeeUsesIdx_(idx, '', r.bank, types[r.cat] === T_IN ? 1 : -1), regsN, r.name, r.cat, r.bank)).map(r => '«' + r.name + '» (' + r.bank + ')');
+      if (sh.length) out.push('«' + REG_SHEET + '», «Назва в банку»: ' + list(sh, 6) + ': цьому отримувачу ви платите й за інше, тож план тепер підбирається за сумою ±10 % чи назвою плану в коментарі, а не за будь-якої суми.');
+    }
+  } catch (e) { /* не критично */ }
+  if (modWhatFix_(ss)) out.push('«' + SETTINGS_SHEET + '»: опис модулів оновлено. Тривоги «впишіть платіж позики» і «немає вільного рядка» тепер приходять і з вимкненим модулем «' + modName_('debts') + '».');
+  dp.setProperty('compat_v54', '1');
+  if (reg && ss.getSheetByName(JOURNAL)) { try { regPlansSync_(ss); } catch (e) { /* плани оновить розклад */ } }
+  out.push('Далі: людині, якій платите за кількома планами, план підбирається за сумою й коментарем; покупка карткою не закриває борг; один переказ на два плани лише поруч з їхніми датами.');
+  return out;
+}
+
 /** Версія 52 (0.5.25: B-35, B-47): вставлені рядки «Регулярних», покупки частинами без рядка боргу, плани. Ваші категорії, суми й рядки не змінюються. */
 function stepParts52_(ss) {
   const out = [], sh = ss.getSheetByName(REG_SHEET), dp = PropertiesService.getDocumentProperties();
@@ -1342,6 +1645,11 @@ function schemaUpdateNow() {
 }
 
 /** Усе про стан таблиці в одному вікні. */
+/** Версія 0.5.29 (B-68): рядок «Стану таблиці» про ФОП без групи (або ''). */
+function fopAskLine_(ss) {
+  try { const need = fopNeedGroup_(ss, readJournal_(ss)); return need ? '⚠️ ' + need.text : ''; } catch (e) { return ''; }
+}
+
 function tableStatus() {
   if (!menuOk_('🩺 Стан таблиці')) return;
   const ss = SpreadsheetApp.getActive(), dp = PropertiesService.getDocumentProperties();
@@ -1358,5 +1666,5 @@ function tableStatus() {
     sec('⏱ Швидкість', perfStatusLines_(ss)),                           // версія 0.5.22: скільки тривають запуски скрипта
     sec('💾 Копії', backupStatusLines_(ss)), sec('🏦 Імпорт з банку', bankStatusLines_(ss)), sec('📨 Telegram', tgStatusLines_(ss)),
     sec('📆 Календар платежів', calLines_(ss)), sec('🛡 Захист', [protectionOn_(ss) ? 'з попередженням ✓' : 'вимкнено']),
-    sec('🧩 Модулі', modLines_().concat(['Змінити: ' + MOD_WHERE + '.'])), sec('🤖 Радник Gemini', advisorLines_(ss))]);
+    sec('🧩 Модулі', modLines_().concat(['Змінити: ' + MOD_WHERE + '.', fopAskLine_(ss)])), sec('🤖 Радник Gemini', advisorLines_(ss))]);
 }

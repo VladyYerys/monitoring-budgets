@@ -277,4 +277,22 @@ t('копійки округлення: 1 000 ₴ на три платежі п�
   eq(sched(), [999.99, 50.01, 1, '1 платіж · останній 05.06.2027 (50 ₴)']);
 });
 
+t('0.5.29 (B-70): назва боргу, перенесеного в «🗄 Закриті борги», лишається зайнятою: нова покупка в тому ж магазині стає «МАГАЗИН (2)», старі платежі з журналу їй не дістаються', () => {
+  const env = setup(), c = env.ctx;
+  eq([c.partsName_('PETHOUSE', c.partsTaken_({}, [])), c.partsName_('PETHOUSE', c.partsTaken_({ archived: ['PETHOUSE', 'PETHOUSE (2)'] }, [])), c.partsName_('PETHOUSE', c.partsTaken_({ archived: ['PETHOUSE'] }, [{ name: 'PETHOUSE (2)' }]))],
+    ['PETHOUSE', 'PETHOUSE (3)', 'PETHOUSE (3)']);
+  // у журналі лишився платіж старого боргу з цією назвою; сам борг уже в архіві
+  const at = c.readJournal_(env.ss).find(o => o.blank).row;
+  jr(env).getRange(at, 1, 1, 5).setValues([[D(env, '2026-11-12'), 318.4, PARTS, '[Регулярний] PETHOUSE: 11.2026 · Платіж PETHOUSE - monomarket', '✅ факт']]);
+  kit.recalc(env);
+  env.docProps.setProperty('reg_arch_names', JSON.stringify(['PETHOUSE']));
+  const r = run(env, [op(env, 'k1', 'Платіж PETHOUSE - monomarket', -196.7, '2027-03-10')]);
+  eq([r.partsNew, names(env).filter(x => /PETHOUSE/.test(x))], [['PETHOUSE (2)'], ['PETHOUSE (2)']]);
+  eq(byId(env, 'k1').d.split(' · ')[0], '[Регулярний] PETHOUSE (2): 03.2027');
+  assert.ok(J(env).some(o => o.d.indexOf('[Регулярний] PETHOUSE: 11.2026') === 0 && Number(o.b) === 318.4), 'старий платіж як був');
+  // без архіву назва вільна, як і досі
+  const env2 = setup(), r2 = run(env2, [op(env2, 'k2', 'Платіж PETHOUSE - monomarket', -196.7, '2027-03-10')]);
+  eq(r2.partsNew, ['PETHOUSE']);
+});
+
 console.log(n + ' tests passed');

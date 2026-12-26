@@ -102,16 +102,17 @@ t('B-31, B-18: підказка «схоже, вже сплачено»: одн�
   const red = (r, key, amt, desc, o) => row(Object.assign({ row: r, key: key, b: amt, c: RED, e: DRAFT, d: desc, bank: ['h' + r, desc, -amt, 4829, '', ''] }, o || {}));
   const plans = [plan(60, 'Собі на банку', '2026-12-03', 1410, SELF), plan(61, 'Внесок у фонд', '2026-12-07', 1410, 'Благодійність'),
     plan(62, 'Відпустка середина', '2026-12-17', 1400, SAVE), plan(63, 'Відпустка в кінці', '2026-12-29', 1400, SAVE, { ajKey: '2026-12-17' })];
-  let h = c.planHints_(rules, plans.concat([red(80, '2026-11-29', 1180, 'Переказ на картку')]), today, types);
+  let h = c.planHints_(rules, plans.concat([red(80, '2026-11-29', 1310, 'Переказ на картку')]), today, types);
   assert.strictEqual(JSON.stringify(h.map(x => x.row)), '[60]', 'лише найкращий план (раніше: 4)');
+  assert.strictEqual(c.planHints_(rules, plans.concat([red(80, '2026-11-29', 1180, 'Переказ на картку')]), today, types).length, 0, 'версія 0.5.29 (B-49): на 16 % менше вже не підказка (було ±25 %)');
   // та сама сума раніше ніж за 5 днів: так
   h = c.planHints_(rules, plans.slice(2, 3).concat([red(81, '2026-12-01', 1400, 'Переказ на картку')]), '2026-12-01', types);
   assert.strictEqual(JSON.stringify(h.map(x => x.row)), '[62]');
   h = c.planHints_(rules, plans.slice(2, 3).concat([red(82, '2026-12-01', 1340, 'Переказ на картку')]), '2026-12-01', types);
   assert.strictEqual(h.length, 0, 'на 4 % менше за 16 днів до плану: ні');
   // дві операції, два плани: кожна на своєму
-  h = c.planHints_(rules, plans.slice(0, 2).concat([red(83, '2026-12-01', 1180, 'Переказ на картку'), red(84, '2026-12-06', 1300, 'Переказ на картку')]), today, types);
-  assert.strictEqual(JSON.stringify(h.map(x => [x.row, x.text.slice(21, 32)])), JSON.stringify([[61, '06.12 1 300'], [60, '01.12 1 180']]));
+  h = c.planHints_(rules, plans.slice(0, 2).concat([red(83, '2026-12-01', 1345, 'Переказ на картку'), red(84, '2026-12-06', 1310, 'Переказ на картку')]), today, types);
+  assert.strictEqual(JSON.stringify(h.map(x => [x.row, x.text.slice(21, 32)]).sort()), JSON.stringify([[60, '01.12 1 345'], [61, '06.12 1 310']]));
   // банка (навіть чужа) і перекидання для грейсу: ні
   const cloud = plan(65, 'Хмарне сховище', '2026-12-05', 640, 'Підписки');
   h = c.planHints_(rules, [cloud, red(85, '2026-12-02', 600, 'Поповнення «Збір на дрон»')], '2026-12-02', types);
@@ -122,12 +123,12 @@ t('B-31, B-18: підказка «схоже, вже сплачено»: одн�
   assert.strictEqual(h.length, 1, 'звичайний переказ: підказка, як і раніше');
 });
 
-t('B-26: «Переказ на картку», який ви 4 рази поставили «між своїми», без пари лишається червоним з підказкою «зазвичай: …»; з парою на іншому вашому рахунку: «між своїми»', () => {
+t('B-26: «Переказ на картку», який ви 4 рази поставили «між своїми», без пари лишається червоним (з версії 0.5.29, B-49, без «зазвичай: …»: за описом без отримувача це різні люди); з парою на іншому вашому рахунку: «між своїми»', () => {
   const env = setup(), run = pure(env);
   const hist = [1, 2, 3, 4].map(i => bankRow('2026-11-0' + i, 2600 + i, OWN, 'Переказ на картку', -(2600 + i)));
   const p = run([op('w1', -3100)], hist);
   assert.strictEqual(JSON.stringify([p.drafts[0].c, p.drafts[0].e]), JSON.stringify([RED, DRAFT]));
-  assert.ok(/ · зазвичай: Переказ між своїми рахунками \(4 з 4\)$/.test(p.drafts[0].d), p.drafts[0].d);
+  assert.ok(!/зазвичай/.test(p.drafts[0].d), p.drafts[0].d);
   assert.strictEqual(p.stats.learned, 0);
   const pair = row({ row: 90, key: '2026-12-03', b: 3100, c: '', e: DRAFT, acct: 'Mono Біла *1111', bank: ['w0', 'З чорної картки', 3100, 4829, '', ''] });
   const q = run([op('w2', -3100)], hist.concat([pair]));

@@ -14,12 +14,12 @@ function setup() {
 }
 const T0 = Date.UTC(2026, 11, 1, 16, 0);                                   // звірка 01.12.2026, 18:00 за Києвом
 const BK = (v, o) => Object.assign({ v: v, at: T0, was: null, day: '2026-12-01' }, o);
-const rule = (o) => Object.assign({ i: 0, name: 'Пилосос', cat: 'Кредит / розстрочка', amt: 1200, day: 20, per: 'щомісяця', from: '2026-11-20', to: '', who: '',
+const rule = (o) => Object.assign({ i: 0, name: 'Крісло тест', cat: 'Кредит / розстрочка', amt: 1200, day: 20, per: 'щомісяця', from: '2026-11-20', to: '', who: '',
   on: true, ex: false, kind: 'частинами', debt: true, budget: false, total: 24000, fee: 0, bank: 'TECHNOMIX', lim: '', closed: '', bankLeft: null }, o);
 let seq = 0;
 const fact = (key, d, b, ord, o) => Object.assign({ row: 900 + (++seq), key: key, d: d, e: '✅ факт', m: 0, o: b, b: b, c: 'Кредит / розстрочка', g: '', blank: false, ord: ord }, o);
 const W = (c, rules, rows, today) => c.regWanted_(rules, rows, today, '2027-01-31');
-const tag = ym => '[Регулярний] Пилосос: ' + ym + ' · Погашення наступного платежу TECHNOMIX';
+const tag = ym => '[Регулярний] Крісло тест: ' + ym + ' · Погашення наступного платежу TECHNOMIX';
 
 t('pure: the bank sum replaces the computed remainder; only payments after the check reduce it; your ☑ after it only closes the month', () => {
   const c = setup().ctx;
@@ -41,17 +41,17 @@ t('pure: the bank sum replaces the computed remainder; only payments after the c
   w = W(c, [rule({ bankLeft: BK(19200) })], [old, fresh], '2026-12-19');
   s = w.state[0];
   assert.strictEqual(JSON.stringify([s.left, s.paid, s.nPaid, s.bank.n, s.bank.body]), JSON.stringify([18000, 6000, 5, 1, 1200]));
-  assert.ok(w.paid.indexOf('[Регулярний] Пилосос: 12.2026') >= 0, 'грудень сплачено');
+  assert.ok(w.paid.indexOf('[Регулярний] Крісло тест: 12.2026') >= 0, 'грудень сплачено');
   w = W(c, [rule({ bankLeft: BK(19200) })], [old, before], '2026-12-02');
   assert.strictEqual(w.state[0].left, 19200, 'платіж до звірки вже в сумі з банку');
   // новий рядок без черговості (ще не сортувався): рахується, якщо дата не раніша за день звірки
   w = W(c, [rule({ bankLeft: BK(19200) })], [old, fact('2026-12-01', tag('12.2026'), 1200, '')], '2026-12-02');
   assert.strictEqual(w.state[0].left, 18000);
   // ваш «☑ план виконано» на січень після звірки: місяць закрито (плану немає), «Лишилось» те саме
-  const man = { row: 990, key: '2027-01-20', d: '[Регулярний] Пилосос: 01.2027', e: '☑ план виконано', m: 3, b: 1200, o: '', c: 'Кредит / розстрочка', g: '', blank: false, ord: T0 + 7200000 };
+  const man = { row: 990, key: '2027-01-20', d: '[Регулярний] Крісло тест: 01.2027', e: '☑ план виконано', m: 3, b: 1200, o: '', c: 'Кредит / розстрочка', g: '', blank: false, ord: T0 + 7200000 };
   w = W(c, [rule({ bankLeft: BK(19200) })], [old, fresh, man], '2026-12-19');
   assert.strictEqual(w.state[0].left, 18000, '☑ не зменшує залишок з банку');
-  assert.ok(!w.want.some(x => x.key === '[Регулярний] Пилосос: 01.2027'), 'січень закрито вашим ☑');
+  assert.ok(!w.want.some(x => x.key === '[Регулярний] Крісло тест: 01.2027'), 'січень закрито вашим ☑');
   // платіж після звірки, але раніше за «З» − 10 днів (наступний платіж далеко): теж рахується
   w = W(c, [rule({ from: '2027-01-20', bankLeft: BK(19200) })], [fact('2026-12-05', tag('12.2026'), 1200, T0 + 1000)], '2026-12-06');
   assert.strictEqual(w.state[0].left, 18000);
@@ -82,12 +82,12 @@ t('sheet: you type the bank sum into R: saved with the time (toast), «Лиши�
   const env = setup(), c = env.ctx, r = env.ss.getSheetByName('Регулярні'), j = env.ss.getSheetByName('Журнал');
   const day = env.Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'), D = k => env.Utilities.parseDate(k, TZ, 'yyyy-MM-dd');
   const i = r.getRange('A5:A54').getValues().findIndex(x => !x[0]), A = 5 + i;
-  r.getRange(A, 1, 1, 16).setValues([['Пилосос', '', 1200, 20, 'щомісяця', D(c.addDays_(day, -40)), '', '', 'так', '', 'частинами', 24000, '', 'TECHNOMIX', '', '']]);
+  r.getRange(A, 1, 1, 16).setValues([['Крісло тест', '', 1200, 20, 'щомісяця', D(c.addDays_(day, -40)), '', '', 'так', '', 'частинами', 24000, '', 'TECHNOMIX', '', '']]);
   const ym = day.slice(5, 7) + '.' + day.slice(0, 4);
-  j.getRange('A5:E5').setValues([[D(c.addDays_(day, -2)), 1200, 'Кредит / розстрочка', '[Регулярний] Пилосос: ' + ym + ' · Погашення наступного платежу TECHNOMIX', '✅ факт']]);
+  j.getRange('A5:E5').setValues([[D(c.addDays_(day, -2)), 1200, 'Кредит / розстрочка', '[Регулярний] Крісло тест: ' + ym + ' · Погашення наступного платежу TECHNOMIX', '✅ факт']]);
   j.getRange(5, 31).setValue(Date.now() - 2 * 86400000);
   c.regPlansSync_(env.ss);
-  const row = () => 5 + r.getRange('A5:A54').getValues().findIndex(x => x[0] === 'Пилосос');
+  const row = () => 5 + r.getRange('A5:A54').getValues().findIndex(x => x[0] === 'Крісло тест');
   const R = () => r.getRange('Q' + row() + ':R' + row()).getValues()[0];
   assert.strictEqual(JSON.stringify(R()), JSON.stringify([1200, 22800]));
   assert.strictEqual(r.getRange('R4').getValue(), 'Лишилось, ₴ (можна вписати з банку)');
@@ -97,7 +97,7 @@ t('sheet: you type the bank sum into R: saved with the time (toast), «Лиши�
   env.calls.toasts.length = 0; env.docProps.deleteProperty('reg_edit');
   c.onEdit({ range: r.getRange('R' + row()), value: 19200, oldValue: 22800 });
   const saved = JSON.parse(env.docProps.getProperty('reg_bank'));
-  assert.strictEqual(saved['Пилосос'].v, 19200); assert.strictEqual(saved['Пилосос'].was, 22800); assert.ok(saved['Пилосос'].at > 0);
+  assert.strictEqual(saved['Крісло тест'].v, 19200); assert.strictEqual(saved['Крісло тест'].was, 22800); assert.ok(saved['Крісло тест'].at > 0);
   assert.ok(Number(env.docProps.getProperty('reg_edit')) > 0, 'плани перерахує mbsTick');
   assert.ok(env.calls.toasts.some(x => /звірка з банком 19 200,00 ₴ збережена/.test(x[1])), JSON.stringify(env.calls.toasts));
   c.regPlansSync_(env.ss);
@@ -106,7 +106,7 @@ t('sheet: you type the bank sum into R: saved with the time (toast), «Лиши�
   const note = () => r.getRange('R' + row()).getNotes()[0][0];
   assert.ok(/^🏦 Звірка з банком \d\d\.\d\d\.\d{4} \d\d:\d\d: 19 200,00 ₴ \(таблиця тоді показувала 22 800,00 ₴\)\. Відтоді платежів цього боргу: 0\./.test(note()), note());
   // новий платіж після звірки: «Лишилось» менше
-  j.getRange('A6:E6').setValues([[D(day), 1200, 'Кредит / розстрочка', '[Регулярний] Пилосос: ' + ym + ' · Погашення наступного платежу TECHNOMIX', '✅ факт']]);
+  j.getRange('A6:E6').setValues([[D(day), 1200, 'Кредит / розстрочка', '[Регулярний] Крісло тест: ' + ym + ' · Погашення наступного платежу TECHNOMIX', '✅ факт']]);
   j.getRange(6, 31).setValue(Date.now() + 1000);
   c.regPlansSync_(env.ss);
   assert.strictEqual(R()[1], 18000);
@@ -116,12 +116,12 @@ t('sheet: you type the bank sum into R: saved with the time (toast), «Лиши�
   r.getRange(P, 1, 1, 9).setValues([['Підписка', 'Підписки', 300, 3, 'щомісяця', '', '', '', 'так']]);
   r.getRange('R' + P).setValue(500); c.onEdit({ range: r.getRange('R' + P), value: 500 });
   c.onEdit({ range: r.getRange('Q' + row() + ':R' + row()) });
-  assert.strictEqual(JSON.stringify(Object.keys(JSON.parse(env.docProps.getProperty('reg_bank')))), JSON.stringify(['Пилосос']));
+  assert.strictEqual(JSON.stringify(Object.keys(JSON.parse(env.docProps.getProperty('reg_bank')))), JSON.stringify(['Крісло тест']));
   // протягнули суму на кілька рядків: не звірка (одна сума не розмножується), підказка
   const twoRows = r.getRange('R' + Math.min(row(), P) + ':R' + Math.max(row(), P));
   env.calls.toasts.length = 0; twoRows.setValues(twoRows.getValues().map(() => [7000])); env.docProps.deleteProperty('reg_edit');
   c.onEdit({ range: twoRows });
-  assert.strictEqual(JSON.parse(env.docProps.getProperty('reg_bank'))['Пилосос'].v, 19200);
+  assert.strictEqual(JSON.parse(env.docProps.getProperty('reg_bank'))['Крісло тест'].v, 19200);
   assert.ok(Number(env.docProps.getProperty('reg_edit')) > 0, 'скрипт скоро поверне розрахунок');
   c.regPlansSync_(env.ss);
   assert.strictEqual(R()[1], 18000, 'у R знову звірка мінус нові платежі');
@@ -129,17 +129,17 @@ t('sheet: you type the bank sum into R: saved with the time (toast), «Лиши�
   // не сума: звірка та сама, підказка
   r.getRange('R' + row()).setValue('багато'); env.calls.toasts.length = 0;
   c.onEdit({ range: r.getRange('R' + row()), value: 'багато' });
-  assert.strictEqual(JSON.parse(env.docProps.getProperty('reg_bank'))['Пилосос'].v, 19200);
+  assert.strictEqual(JSON.parse(env.docProps.getProperty('reg_bank'))['Крісло тест'].v, 19200);
   assert.ok(env.calls.toasts.some(x => /не сума/.test(x[1])));
   // стерли (хоч і кілька клітинок разом): знову розрахунок з журналу, нашої примітки немає
   twoRows.setValues(twoRows.getValues().map(() => ['']));
   c.onEdit({ range: twoRows });
-  assert.strictEqual(JSON.parse(env.docProps.getProperty('reg_bank'))['Пилосос'], undefined);
+  assert.strictEqual(JSON.parse(env.docProps.getProperty('reg_bank'))['Крісло тест'], undefined);
   c.regPlansSync_(env.ss);
   assert.strictEqual(JSON.stringify(R()), JSON.stringify([2400, 21600])); assert.strictEqual(note(), '');
   // перейменували: стара звірка прибирається сама
   r.getRange('R' + row()).setValue(15000); c.onEdit({ range: r.getRange('R' + row()), value: 15000 });
-  r.getRange('A' + row()).setValue('Пилосос новий');
+  r.getRange('A' + row()).setValue('Крісло тест новий');
   c.regPlansSync_(env.ss);
   assert.strictEqual(JSON.stringify(JSON.parse(env.docProps.getProperty('reg_bank'))), '{}');
 });

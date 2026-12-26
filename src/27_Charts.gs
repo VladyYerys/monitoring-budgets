@@ -36,7 +36,9 @@ function chartsKeys_() {
   const wMonth = A + ',">="&{{m0}},' + A + ',"<"&EDATE({{m0}},1)', days = c => "'" + DAYS_SHEET + "'!$" + c, H = (c, r) => chCol_(CHD.hole + c, r || 2, r ? 0 : 1 + CH_HOLES);
   const name = x => 'CHOOSE(MONTH(' + x + '),"' + CH_MONTHS.join('","') + '")&" "&YEAR(' + x + ')';
   // плани місяця як зміна «моїх» (AI, як шапка журналу): надходження й відкладення в «мої гроші місяця», решта: «ще заплановано списань»
-  const AI = J_RANGE(JC.planMine), planMine = kind => 'SUMIFS(' + AI + ',' + R + ',"' + kind + '",' + wMonth + ')';
+  // версія 0.5.28 (B-38): плани з минулою датою з попередніх місяців теж (рахуються сьогоднішнім днем): для планів вікно без нижньої межі
+  const wPlan = A + ',"<"&EDATE({{m0}},1)';
+  const AI = J_RANGE(JC.planMine), planMine = kind => 'SUMIFS(' + AI + ',' + R + ',"' + kind + '",' + wPlan + ')';
   const D = 'dd.mm.yyyy', M = '#,##0', dLast = DAYS_FIRST + DAYS_ROWS - 1, dA = days('A$' + DAYS_FIRST + ':$A$' + dLast);
   return [
     ['today', 'Сьогодні', '=TODAY()', D],
@@ -65,7 +67,7 @@ function chartsKeys_() {
     ['perDay', 'Можна на день', '=IFERROR(INDEX(\'' + MAIN_SHEET + '\'!$B$1:$B$150,MATCH("Можна на день",\'' + MAIN_SHEET + '\'!$A$1:$A$150,0))+0,0)', M],
     ['mineMonth', 'Мої гроші місяця (факт + план)', '=SUMIFS(' + S + ',' + wMonth + ')+' + planMine(MINE_IN) + '+' + planMine(MINE_SET_ASIDE), M],
     ['spentMine', 'Списано з моїх цього місяця', '=SUMIFS(' + T + ',' + wMonth + ')', M],
-    ['planOut', 'Ще заплановано списань цього місяця', '=' + planMine(MINE_IN) + '+' + planMine(MINE_SET_ASIDE) + '-SUMIFS(' + AI + ',' + wMonth + ')', M],
+    ['planOut', 'Ще заплановано списань цього місяця', '=' + planMine(MINE_IN) + '+' + planMine(MINE_SET_ASIDE) + '-SUMIFS(' + AI + ',' + wPlan + ')', M],
     ['mineEnd', 'Мої на кінець місяця (прогноз)', '={{mineMonth}}-{{spentMine}}-{{planOut}}', M],
     ['mineEndText', 'Текст: мої до кінця місяця', '=IF({{mineEnd}}<0,"▲▲ мінус "&FIXED(-{{mineEnd}},0),"● лишиться "&FIXED({{mineEnd}},0))', ''],
     ['fromLimit', 'З ліміту цього місяця', '=SUMIFS(' + W + ',' + wMonth + ')', M],
