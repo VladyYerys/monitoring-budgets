@@ -40,6 +40,8 @@
     "src/48_Forecast.gs",
     "src/49_Savings.gs",
     "src/50_Pics.gs",
+    "src/51_Quiet.gs",
+    "src/52_Support.gs",
     "src/90_Menu.gs"
   ]
 }

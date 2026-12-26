@@ -11,7 +11,8 @@
  * під картинкою (cap): там вони читаються без збільшення.
  *
  * Набір на сповіщення: tgpKeys_ (перші NT[id].pics графіків, для яких є дані; решта списку: запас). Ранковий: «Залишок: факт і прогноз»
- * і другий графік щодня інший (TGP_ROTA). Вимикач на кожне сповіщення: «🔔 Сповіщення», колонка «Графік».
+ * і другий графік щодня інший (TGP_ROTA). Вимикач на кожне сповіщення: «🔔 Сповіщення», колонка «Графік». У режимі «Картинка» (типовий,
+ * 51_Quiet.gs) вранці йде один графік «Гроші до зарплати» (tgpPay_) і без тексту.
  * Графіки з «Charts» мають запасні способи (TGP_WAYS), якщо сервіс графіків не намалював; графіки з журналу малюються лише ним.
  * Картинка не вийшла: текст уже пішов, причина в «🩺 Стан таблиці» і в самоперевірці наступного ранку.
  */
@@ -238,6 +239,38 @@ function tgpFc_(ctx) {
       (lim !== null && !cr && base !== null ? ' · до межі ліміту ' + money0_(base - lim) : '') };   // межа далеко й на графік не потрапила: скажемо словами
 }
 
+/**
+ * «Гроші до зарплати» (версія 0.6.0): «мої» на кінець кожного дня: від останньої зарплати до сьогодні факт, далі за планами до дня перед наступною
+ * зарплатою. Нижче нуля окремим кольором: з ліміту. Кінець і цифри підпису ті самі, що в шапці журналу («фокус»: період закінчується сьогодні, тож
+ * показуємо й наступний). Зарплати в планах немає: до кінця місяця.
+ */
+function tgpPay_(ctx) {
+  const P = MAIN_PER, ok = k => /^\d{4}-\d\d-\d\d$/.test(k), key = l => { const v = ctx.D(l), k = v === null ? '' : dateKey_(v, ctx.tz); return ok(k) ? k : ''; };
+  const today = ctx.today, cur = key(P.key), nk = Number(ctx.D(P.fNext)) === 1 ? key(P.nKey) : '', till = key(P.fEnd), end = till && till >= today ? till : lastDayOf_(today.slice(0, 7));
+  if (!cur) return { none: TGP_NO_DATA };
+  const inP = k => ctx.rows().filter(o => o.ajKey === k), a = inP(cur), b = nk ? inP(nk) : [];
+  const eff = o => (Number(o.m) === 1 && o.key < today ? today : o.key), v = o => (Number(o.s) || 0) - (Number(o.t) || 0) + (Number(o.ai) || 0);
+  const sum = (list, to, plans) => round2_(list.reduce((s, o) => s + (eff(o) <= to && (plans || Number(o.m) !== 1) ? v(o) : 0), 0));
+  const facts = a.filter(o => Number(o.m) !== 1 && o.key <= today && v(o)).map(o => o.key).sort();
+  if (!facts.length && !a.some(v) && !b.some(v)) return { none: TGP_NO_DATA };
+  const min = addDays_(today, -31), from = !facts.length ? today : facts[0] < min ? min : facts[0], now = sum(a, today, false), rows = [], credit = modOn_('credit');
+  let prev = null, red = false;
+  for (let k = from; k <= end && rows.length < 95; k = addDays_(k, 1)) {
+    const fact = k <= today ? sum(a, k, false) : null, plan = k < today ? null : nk && k >= nk ? sum(b, k, true) : sum(a, k, true);
+    const minus = plan !== null && (plan < 0 || (prev !== null && prev < 0)), plus = plan !== null && (plan >= 0 || (prev !== null && prev >= 0));   // точка переходу через нуль належить обом лініям
+    if (minus) red = true;
+    rows.push([dd_(k), fact, plus ? plan : null, minus ? plan : null, k === today ? fact : null]);
+    prev = plan;
+  }
+  const D = (l, x) => { const n = ctx.D(l); return typeof n === 'number' ? n : x; }, last = prev === null ? now : prev, pay = !!till;
+  const cap = payCap_({ own: D('Доступно моїх сьогодні', now), day: nk ? D(P.fDay, 0) : D('Можна на день', 0), tot: D(P.fTot, last), end: end, pay: pay, credit: credit, next: !!nk, from: nk, today: today });
+  const cols = red ? [0, 1, 2, 3, 4] : [0, 1, 2, 4], series = { 1: { lineDashStyle: TGS.dash } };
+  if (red) series[2] = { lineDashStyle: TGS.dash };
+  series[red ? 3 : 2] = { pointSize: TGS.dot, lineWidth: 0 };
+  return { kind: 'line', title: 'Гроші до ' + (pay ? 'зарплати ' + dd_(addDays_(end, 1)) : 'кінця місяця'), head: cols.map(i => ['', 'Факт', 'За планом', credit ? 'З ліміту' : 'У мінусі', 'Сьогодні'][i]),
+    rows: rows.map(r => cols.map(i => r[i])), colors: cols.slice(1).map(i => [null, DKC.blue, TGS.light, credit ? DKC.orange : DKC.red, TGS.white][i]), series: series, cap: cap };
+}
+
 function tgpPace_(ctx) {
   const d = tgpSheet_(ctx, 'pace');
   if (!d || !d.rows.length) return { none: TGP_NO_DATA };
@@ -430,6 +463,7 @@ function tgpPeriodOps_(ctx) {
  * Порядок: як у вікні «🖼 Графіки (перевірка)».
  */
 const TGP_CHARTS = {
+  pay: { title: 'Гроші до зарплати', make: tgpPay_ },
   fc: { title: 'Залишок: факт і прогноз', sheet: true, make: tgpFc_ },
   days14: { title: 'Витрати по днях: 14 днів', make: tgpDays14_ },
   pace: { title: 'Мої гроші: витрачено проти темпу', sheet: true, make: tgpPace_ },
@@ -506,13 +540,14 @@ function tgpPng_(ctx, k, probe) {
       ways = first ? [first].concat(TGP_WAYS.filter(w => w !== first)) : TGP_WAYS.slice();
     }
     const errs = {};
+    let cap = '';
     for (const way of ways) {
       try {
         const out = { key: k, way: way, title: tgpTitle_(k), cap: '', icon: '📈', errs: errs };
         if (way === 'data') {
           const spec = def.make(ctx);
           if (!spec || spec.none) return { skip: true, why: spec && spec.none || TGP_NO_DATA };
-          out.title = spec.title; out.cap = spec.cap || ''; out.icon = spec.kind === 'line' ? '📈' : '📊';
+          out.title = spec.title; out.cap = spec.cap || ''; out.icon = spec.kind === 'line' ? '📈' : '📊'; cap = out.icon + ' ' + (out.cap || out.title);
           try { out.blob = tgpDraw_(spec).getAs('image/png'); }
           catch (e) { errs.look = msg(e); out.blob = tgpDraw_(spec, true).getAs('image/png'); out.way = 'plain'; }   // повний вигляд не вийшов: спрощений
         } else out.blob = dashPngBy_(ctx.ss, k, ctx.specs()[k], way);
@@ -522,17 +557,18 @@ function tgpPng_(ctx, k, probe) {
         return out;
       } catch (e) { errs[way] = msg(e); }
     }
-    return { err: errs[ways[0]] || 'не вдалося', errs: errs };
+    return { err: errs[ways[0]] || 'не вдалося', errs: errs, cap: cap };
   } catch (e) { return { err: msg(e) }; }
 }
 
 /**
  * Після тексту сповіщення id: його графіки картинками (tgpKeys_). Вимикач: «🔔 Сповіщення», колонка «Графік». Помилку не кидає й сповіщення
  * не зупиняє: текст уже пішов. opt: { mark: текст «Останнє» цього сповіщення (до нього дописується «📈 n» чи «📈 не вийшло»), force: не дивитись
- * на вимикач (меню), rows: уже прочитаний журнал, ym: місяць підсумку, fromKey: початок імпорту за період }. → { n, err, skip, way, keys }
+ * на вимикач (меню, режим «Картинка»), rows: уже прочитаний журнал, ym: місяць підсумку, fromKey: початок імпорту за період, keys і max: свій набір
+ * замість типового, tail: рядок під підписом останньої картинки }. → { n, err, skip, way, keys, caps: підписи графіків, які не вийшли }
  */
 function tgPics_(ss, id, opt) {
-  const out = { n: 0, err: '', skip: '', way: '', keys: [] }, def = ntDef_(id);
+  const out = { n: 0, err: '', skip: '', way: '', keys: [], caps: [] }, def = ntDef_(id);
   if (!def || !def.pics) return out;                                   // цьому сповіщенню графік не відповідає
   perfLap_('tg');                                                      // секундомір: до цього місця надсилався текст
   try {
@@ -541,14 +577,18 @@ function tgPics_(ss, id, opt) {
     else if (PERF_ && Date.now() - PERF_.t0 > TGP_LATE_MS) out.err = 'запуск уже тривав понад ' + Math.round(TGP_LATE_MS / 60000) + ' хв: цього разу без графіків';
     else {
       SpreadsheetApp.flush();
-      const ctx = tgpCtx_(ss, opt), got = [];
-      for (const k of tgpKeys_(id, ctx)) {
-        if (got.length >= def.pics) break;
+      const ctx = tgpCtx_(ss, opt), got = [], max = opt && opt.max || def.pics, tail = opt && opt.tail ? '\n' + opt.tail : '';
+      for (const k of opt && opt.keys || tgpKeys_(id, ctx)) {
+        if (got.length >= max) break;
         const r = tgpPng_(ctx, k);
-        if (r.blob) got.push(r); else if (r.err && !out.err) out.err = 'графік ' + tgpName_(k) + ': ' + r.err;
+        if (r.blob) got.push(r); else if (r.err) { if (!out.err) out.err = 'графік ' + tgpName_(k) + ': ' + r.err; if (r.cap && out.caps.length < max) out.caps.push(r.cap); }
       }
-      if (got.length) { out.n = tgPhotos_(got); out.way = got[0].way; out.keys = got.map(x => x.key); }
-      else if (!out.err) out.skip = TGP_NO_DATA;
+      if (got.length) {
+        if (tail) { const l = got[got.length - 1]; l.cap = (l.cap || l.title) + tail; }
+        try { out.n = tgPhotos_(got); out.way = got[0].way; out.keys = got.map(x => x.key); }
+        catch (e) { out.caps = got.map(x => x.icon + ' ' + (x.cap || x.title)); throw e; }
+      } else if (out.caps.length && tail) out.caps[out.caps.length - 1] += tail;
+      if (!got.length && !out.err) out.skip = TGP_NO_DATA;
     }
   } catch (e) { out.err = String(e && e.message || e).slice(0, 200); }
   try {
@@ -584,7 +624,7 @@ function tgpIssue_(dp, tz) {
 
 /** Рядок «🩺 Стан таблиці». */
 function tgpStatus_(dp, tz) {
-  const l = tgpLast_(dp), where = 'вимикач: «' + NOTIFY_SHEET + '», колонка «' + NT_COLS[NT_PIC_COL - 1] + '»; перевірка: «📨 Telegram зараз → 🖼 Графіки (перевірка)»';
+  const l = tgpLast_(dp), where = 'вимикач: «' + NOTIFY_SHEET + '», колонка «' + NT_COLS[NT_PIC_COL - 1] + '»; перевірка: «🧰 Ще → 📨 Telegram зараз → 🖼 Графіки (перевірка)»';
   if (!l) return 'Графіки картинкою: ще не надсилались (' + where + ').';
   const d = ntDef_(l.id), at = Utilities.formatDate(new Date(l.t), tz, 'dd.MM HH:mm') + (d ? ', ' + d.name : ''), bad = tgpBad_(l, tz);
   return (l.n ? 'Графіки картинкою: останні ' + at + ': ' + l.n + ' шт. (' + (TGP_WAY_NAMES[l.way] || l.way) + ').' : 'Графіки картинкою: останнього разу (' + at + ') жодного.') +

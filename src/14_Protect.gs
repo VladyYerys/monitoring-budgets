@@ -359,7 +359,7 @@ function wipeRun_(ss, g) {
 function wipeNow() {
   if (!menuOk_(WIPE_T)) return;
   const ss = SpreadsheetApp.getActive(), ui = SpreadsheetApp.getUi(), up = PropertiesService.getUserProperties();
-  if (!ss.getSheetByName(JOURNAL) || !ss.getSheetByName(BANK_SHEET)) { show_(WIPE_T, ['Немає аркушів журналу чи банку: «🛠 Оновлення таблиці → ⬆️ Оновити зараз».']); return; }
+  if (!ss.getSheetByName(JOURNAL) || !ss.getSheetByName(BANK_SHEET)) { show_(WIPE_T, ['Немає аркушів журналу чи банку: «🧰 Ще → 🛠 Оновлення таблиці → ⬆️ Оновити зараз».']); return; }
   if (up.getProperty('period_job')) { show_(WIPE_T, ['Зараз іде «' + PERIOD_T + '». Спершу зупиніть його (той самий пункт меню → «Так»), потім зачищайте.']); return; }
   const today = todayKey_(ss), ex = dd_(today) + '.' + today.slice(0, 4);
   const a = ui.prompt(WIPE_T, 'Що прибрати з журналу? Імпорт з банку потім завантажить ці дні знову.\n\n' +
@@ -390,7 +390,7 @@ function wipeNow() {
       (accs.length > 1 ? ' (картка «' + accs[0].name + '»; інші: «' + PERIOD_T + '…»)' : '') + '?', ui.ButtonSet.YES_NO);
     if (again === ui.Button.YES) { show_(WIPE_T, lines.concat(periodBegin_(ss, accs[0], wipeMonths_(from, today), from))); return; }
   }
-  lines.push('Завантажити знову: «' + PERIOD_T + '…» (Mono), «🏦 Імпорт з банку зараз» (останні дні) чи «📥 Імпорт виписок з папки».');
+  lines.push('Завантажити знову: «' + PERIOD_T + '…» (Mono), «🏦 Імпорт з банку зараз» (останні дні) чи «🧰 Ще → 📥 Імпорт виписок з папки».');
   show_(WIPE_T, lines);
 }
 

@@ -52,6 +52,7 @@ function bigEnv(opts) {
   freeze(env, T0);
   env.ss.insertSheet('Аркуш1');
   env.ctx.setupTemplate();
+  env.ntMode('Усе');                                                    // еталон і заміри з текстами й графіками; «Картинка» і «Тиша»: test_quiet.js
   const c = env.ctx, ss = env.ss, U = env.Utilities, P = (k, hm) => U.parseDate(k + ' ' + (hm || '00:00') + ':00', TZ, 'yyyy-MM-dd HH:mm:ss');
   ss.getSheetByName('Налаштування').getRange('B4').setValue(P('2026-12-01'));
   // правила
@@ -139,7 +140,9 @@ function digest(env) {
   env.ss.getSheets().forEach(sh => {
     const rng = sh.getRange(1, 1, Math.max(sh.getLastRow(), 1), Math.max(sh.getLastColumn(), 1)), vals = rng.getValues(), fs = rng.getFormulas(), notes = rng.getNotes();
     const v = [], f = [], nt = [];
+    const stamp = sh.getName() === 'Налаштування' ? '39,1' : '';           // B40: до якого кроку дійшла таблиця (copyStamp_): новий крок еталона не міняє
     vals.forEach((row, i) => row.forEach((x, k) => {
+      if (stamp === i + ',' + k) return;
       if (fs[i][k]) f.push(i + ',' + k + '=' + fs[i][k]);
       else if (x !== '' && x !== null && x !== undefined) v.push(i + ',' + k + '=' + str(x));
       if (notes[i] && notes[i][k]) nt.push(i + ',' + k + '=' + notes[i][k]);

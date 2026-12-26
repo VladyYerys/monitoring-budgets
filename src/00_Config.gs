@@ -8,12 +8,14 @@
  */
 
 const TEMPLATE_MARK = 'monitoring-budgets-template';   // мітка шаблону: її шукає CI перед заливкою (ci/guard.js)
-const TEMPLATE_VERSION = '0.5.29';
+const TEMPLATE_VERSION = '0.6.0';
 const SUPPORT_URL = 'https://send.monobank.ua/jar/6ChdYHjkd9';   // «❤️ Підтримати автора»: публічна банка автора
 const APP_NAME = 'Monitoring Budgets';
 const REPO_URL = 'https://github.com/VladyYerys/monitoring-budgets';                 // відкритий код, «Що нового», питання (issues)
-// Номер найновішої версії (публічний файл у репозиторії, без жодних даних людей): див. 42_Update.gs і PRIVACY.md
-const VERSION_URL = 'https://raw.githubusercontent.com/VladyYerys/monitoring-budgets/main/version.json';
+const HELP_URL = REPO_URL + '/issues', HELP_NAME = 'питання й помилки на GitHub';     // куди писати по допомогу (з'явиться чат у Telegram: замінити тут)
+// Номер найновішої версії (публічний файл у репозиторії, без жодних даних людей): див. 43_Update.gs і PRIVACY.md.
+// Гілка stable: лише випущене. Робочі версії з main людям не показуються.
+const VERSION_URL = 'https://raw.githubusercontent.com/VladyYerys/monitoring-budgets/stable/version.json';
 
 /* ---------- аркуші ---------- */
 const JOURNAL = 'Журнал';
@@ -97,6 +99,7 @@ const SET = { start: 'B4', bday: 'B5', bmin: 'D5', bcat: 'E5', goal: 'B6', card:
 const SET_MEMBERS_FIRST = 14, SET_MEMBERS_N = 5, SET_SHARED_ROW = 19, SET_ALL_ROW = 20;   // учасники B14:B18, «спільне» B19, «уся сім'я» B20
 const MODE_SOLO = 'одна людина', MODE_FAMILY = 'сім\'я', WHO_SHARED = 'спільне', WHO_ALL = 'уся сім\'я';
 const SET_REF = k => "'" + SETTINGS_SHEET + "'!$" + SET[k].charAt(0) + '$' + SET[k].slice(1);
+const SET_COPY_CELL = 'B40';                             // поруч: до якого кроку дійшла таблиця (властивості документа з копією не їдуть; 41_Steps.gs, copyStamp_)
 const SET_MARK_CELL = 'A40';                             // прихована мітка шаблону (їде разом з копією таблиці; див. 01_Guard.gs)
 const CARD_CREDIT = 'кредитна з лімітом', CARD_DEBIT = 'дебетова';
 

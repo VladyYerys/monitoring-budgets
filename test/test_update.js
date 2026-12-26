@@ -22,7 +22,9 @@ t('version compare and version.json in the repository matches the code version',
   assert.strictEqual(j.version, JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8')).version);
   assert.ok(Array.isArray(j.notes) && j.notes.length > 0);
   assert.ok(j.copy === '' || /^https:\/\/docs\.google\.com\/spreadsheets\/d\/[\w-]+\/copy/.test(j.copy), 'copy: порожньо або посилання «Зробити копію»');
-  assert.strictEqual(K(c, 'VERSION_URL'), 'https://raw.githubusercontent.com/VladyYerys/monitoring-budgets/main/version.json');
+  assert.strictEqual(K(c, 'VERSION_URL'), 'https://raw.githubusercontent.com/VladyYerys/monitoring-budgets/stable/version.json', 'люди читають лише випущене (гілка stable), а не робочу main');
+  assert.ok(j.notes.length <= 8 && j.notes.every(x => x.length <= 200), 'коротко: таблиця показує не більше 8 рядків по 200 знаків');
+  assert.ok(j.critical === null || (/^\d+\.\d+\.\d+$/.test(j.critical.below) && j.critical.text), 'critical: null або { below, text }');
 });
 
 t('newer version: «🩺 Стан таблиці» shows it with the copy link and how to move data; once a day only; the request carries nothing about the table', () => {

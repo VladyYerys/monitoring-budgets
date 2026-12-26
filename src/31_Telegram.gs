@@ -1,16 +1,17 @@
-/** 31_Telegram.gs: Telegram: підключення бота, ранковий підсумок о 05:00 з тривогами й самоперевіркою. */
+/** 31_Telegram.gs: Telegram: підключення бота, надсилання, ранковий підсумок текстом (режим «Усе») з тривогами й самоперевіркою. */
 
 /*
  * Бота людина створює сама в @BotFather. Токен бота і номер чату: лише в налаштуваннях скрипта (UserProperties),
- * не в таблиці. Токен ніколи не потрапляє в текст помилки. Повідомлення: ранковий підсумок (раз на добу),
- * після імпорту з банку, тижневий (понеділок) і місячний (1-го) звіти, збої.
+ * не в таблиці. Токен ніколи не потрапляє в текст помилки. Що надсилати, вирішує режим на «🔔 Сповіщеннях» (версія 0.6.0, 51_Quiet.gs):
+ * «Картинка» і «Тиша» обходяться без цих текстів, «Усе»: ранковий підсумок, після імпорту з банку, тижневий і місячний звіти, збої.
+ * Усе приходить без звуку; звук має лише рядок, коли горить (voiceSend_).
  * Окремий бот для кожної таблиці: так повідомлення не переплутаються.
  * Сім'я: додайте бота в сімейну групу Telegram і напишіть у групі /start: підсумок піде в групу.
  * Графіки (версії 0.5.22 і 0.5.23): після тексту сповіщення йде його графік картинкою, окремим тихим повідомленням (tgPics_ у 50_Pics.gs;
  * тут лише надсилання: tgPhotos_). Вимикач на кожне сповіщення: «🔔 Сповіщення», колонка «Графік».
  */
 
-const TG_HOUR = 5;
+const TG_HOUR = 7;                                                    // типова година ранкового (змінити: «🔔 Сповіщення», B3)
 const TG_API = 'https://api.telegram.org/bot';
 const TG_MAX = 3900;
 
@@ -61,12 +62,13 @@ function tgConnected_() {
 /** Можна надсилати: бот підключено і модуль «📨 Telegram» увімкнено. */
 function tgReady_() { return tgConnected_() && modOn_('tg'); }
 
-function tgSend_(text) {
+/** Повідомлення в чат. Без звуку; loud: зі звуком (рядок, коли горить). */
+function tgSend_(text, loud) {
   const up = PropertiesService.getUserProperties(), token = up.getProperty('tg_token'), chat = up.getProperty('tg_chat');
   if (!token || !chat) throw new Error('бот не підключено («🚀 Підключення», крок 2)');
   if (!modOn_('tg')) throw new Error('модуль «📨 Telegram» вимкнено (' + MOD_WHERE + ')');
   if (text.length > TG_MAX) text = text.slice(0, TG_MAX - 20).replace(/\n[^\n]*$/, '') + '\n…(скорочено)';
-  return tgCall_(token, 'sendMessage', { chat_id: chat, text: text, parse_mode: 'HTML', disable_web_page_preview: true });
+  return tgCall_(token, 'sendMessage', { chat_id: chat, text: text, parse_mode: 'HTML', disable_web_page_preview: true, disable_notification: !loud });
 }
 
 /* ---------- картинки (які графіки, вигляд і дані: 50_Pics.gs) ---------- */
@@ -146,12 +148,14 @@ function connectTelegram() {
   up.setProperty('tg_chat', String(m.chat.id));
   modSet_(SpreadsheetApp.getActive(), 'tg', true);                 // підключили: модуль увімкнено
   ensureMorningTrigger_();
-  try { tgSend_('✅ <b>' + APP_NAME + '</b> підключено. Підсумок: щодня о ' + pad2_(TG_HOUR) + ':00.'); }
+  try { tgSend_(tgHello_(SpreadsheetApp.getActive()), true); }
   catch (e) { show_('📨 Telegram', ['⚠️ Чат знайдено, але надіслати не вдалося: ' + esc_(e.message)]); return; }
   show_('📨 Telegram підключено', [m.chat.type === 'private' ? 'Чат: особисті повідомлення.' : 'Чат: група «' + esc_(m.chat.title || '') + '».',
     'У Telegram уже має бути повідомлення «підключено».',
-    'Підсумок з тривогами й самоперевіркою: щодня о ' + pad2_(TG_HOUR) + ':00. Подивитись зараз: «📨 Telegram зараз → 🌅 Ранковий підсумок».']);
+    'Далі: ' + ntModeText_(SpreadsheetApp.getActive()) + '. Змінити: «' + NOTIFY_SHEET + '», угорі. Подивитись зараз: «🧰 Ще → 📨 Telegram зараз → 🌅 Як уранці».']);
 }
+/** Перше повідомлення бота. */
+function tgHello_(ss) { return '✅ <b>' + APP_NAME + '</b> підключено. Далі: ' + ntModeText_(ss) + '. Змінити: аркуш «' + NOTIFY_SHEET + '».'; }
 
 function disconnectTelegram() {
   if (!menuOk_('📨 Telegram')) return;
@@ -160,15 +164,18 @@ function disconnectTelegram() {
   show_('📨 Telegram вимкнено', ['Токен і чат стерто, повідомлення вимкнено. Самого бота можна видалити в @BotFather (/deletebot).']);
 }
 
+/** Щоденний розклад на годину з «🔔 Сповіщень» (Google запускає ± 15 хв). */
 function ensureMorningTrigger_() {
+  const ss = SpreadsheetApp.getActive(), hour = ntSet_(ss).hour;
   removeTriggers_(TRG.morning);
-  ScriptApp.newTrigger(TRG.morning).timeBased().atHour(TG_HOUR).everyDays(1).inTimezone(SpreadsheetApp.getActive().getSpreadsheetTimeZone()).create();
+  ScriptApp.newTrigger(TRG.morning).timeBased().atHour(hour).nearMinute(0).everyDays(1).inTimezone(ss.getSpreadsheetTimeZone()).create();
+  PropertiesService.getDocumentProperties().setProperty('tg_hour', String(hour));
 }
 
 function telegramTestNow() {
-  if (!menuOk_('📨 Підсумок зараз')) return;
+  if (!menuOk_('📄 Підсумок текстом')) return;
   const r = sendMorning_(SpreadsheetApp.getActive(), true);
-  show_('📨 Підсумок зараз', r.ok ? ['Надіслано ✓, гляньте Telegram.', 'Тривог: ' + r.alerts + ', зауважень самоперевірки: ' + r.issues + '.',
+  show_('📄 Підсумок текстом', r.ok ? ['Надіслано ✓, гляньте Telegram.', 'Тривог: ' + r.alerts + ', зауважень самоперевірки: ' + r.issues + '.',
     r.pics ? 'Графіків картинкою: ' + r.pics + '.' : r.picsErr ? '⚠️ Графік картинкою не вийшов: ' + esc_(r.picsErr) : '']
     : ['⚠️ Не надіслано: ' + esc_(r.error)]);
 }
@@ -197,6 +204,7 @@ function mbsMorningRetry() {
   if (!r.ok) throw new Error('Підсумок у Telegram не надіслано: ' + r.error);
 }
 
+/** test: повний підсумок текстом з меню (у будь-якому режимі). За розкладом: як каже режим на «🔔 Сповіщеннях». */
 function sendMorning_(ss, test) { return perfRun_('morning', () => sendMorningDo_(ss, test)); }   // версія 0.5.22: секундомір запуску
 
 function sendMorningDo_(ss, test) {
@@ -204,6 +212,15 @@ function sendMorningDo_(ss, test) {
   const stamp = () => Utilities.formatDate(new Date(), tz, 'dd.MM HH:mm');
   const status = t => { try { if (bank) bank.getRange('B3').setValue(t); } catch (e) { /* ignore */ } };
   let rep;
+  if (!test && ntSet_(ss).mode !== NT_MODE.all) {                       // версія 0.6.0: «Картинка» і «Тиша» без тексту
+    let q;
+    try { status('готую… ' + stamp()); SpreadsheetApp.flush(); q = sendQuiet_(ss, false); }
+    catch (e) { const msg = String(e && e.message || e); status('⚠️ не надіслано ' + stamp() + ': ' + msg); return { ok: false, error: msg }; }
+    status((q.skipped ? '⏭ не надсилав ' + stamp() + ': ' + q.skipped : '✅ надіслано ' + stamp() + ' (графік)') + (q.voice ? ' · зі звуком: горить' : ''));
+    try { extraReports_(ss); } catch (e) { /* тиждень / місяць: наступного ранку */ }
+    perfLap_('extra');
+    return { ok: true, skipped: q.skipped, alerts: 0, issues: 0, text: q.voice || q.text || '', pics: q.pics, picsErr: q.picsErr, mode: q.mode };
+  }
   try {
     status('готую підсумок… ' + stamp());
     SpreadsheetApp.flush();
@@ -217,6 +234,7 @@ function sendMorningDo_(ss, test) {
       try { extraReports_(ss); } catch (e) { /* тиждень / місяць: наступного ранку */ }
       return { ok: true, skipped: why, alerts: rep.alerts.length, issues: rep.issues.length, text: rep.text };
     }
+    if (!test) voiceSend_(ss, { rows: rep.rows, D: mainByLabel_(ss), today: rep.today });   // рядок, коли горить: зі звуком, перед тихим текстом
     tgSend_(rep.text);
     ntMark_(ss, 'morning', '✅ надіслано' + (test ? ' (вручну)' : ''));
     perfLap_('tg');
@@ -275,7 +293,7 @@ function morningFamily_(m) {
 function morningSummary_(m) {
   const D = m.D, y = m.rows.filter(o => o.key === m.yday);
   const spent = y.filter(o => Number(o.m) === 0 && o.i === T_SPEND && o.kind !== K_FOP).reduce((s, o) => s + (Number(o.o) || 0), 0);
-  const fromLimit = y.reduce((s, o) => s + (Number(o.m) === 0 ? Number(o.w) || 0 : 0), 0);
+  const fromLimit = y.reduce((s, o) => s + (Number(o.m) === 0 || o.e === STATUS_DRAFT ? Number(o.w) || 0 : 0), 0);   // версія 0.6.0 (B-51): і чернетки, гроші вже пішли
   const yDrafts = y.filter(o => o.e === STATUS_DRAFT && Number(o.bank[2]) < 0 && (o.i === T_SPEND || o.i === ''));
   const yDraftSum = -yDrafts.reduce((s, o) => s + Number(o.bank[2]), 0);
   m.lastOk = m.dp.getProperty('bank_last_ok') || '';
@@ -286,7 +304,7 @@ function morningSummary_(m) {
   const fEnd = D(MAIN_PER.fEnd) !== null ? dateKey_(D(MAIN_PER.fEnd), m.tz) : '', fTot = D(MAIN_PER.fTot), fDay = D(MAIN_PER.fDay);
   m.credit = modOn_('credit');
   m.own = own; m.limit = m.credit ? D('Кредитний ліміт') : 0; m.margin = Number(D('Межа «близько до ліміту»') || 0);
-  const start = startKey_(m.ss), drafts = m.rows.filter(o => o.e === STATUS_DRAFT && (!/^\d{4}-\d\d-\d\d$/.test(start) || o.key >= start));   // версія 0.5.21: від старту обліку
+  const drafts = draftsFrom_(m.ss, m.rows);
   m.staleDrafts = drafts.filter(o => o.key < addDays_(m.today, -2) && o.key >= addDays_(m.today, -7));
   m.old = drafts.filter(o => o.key < addDays_(m.today, -7));
   const num = x => (x === null ? 'немає даних' : money0_(x));
@@ -306,6 +324,12 @@ function morningSummary_(m) {
     '🏦 Чернетки чекають підтвердження: <b>' + drafts.length + '</b>' + (m.old.length ? ' (з них старших за тиждень ' + m.old.length + ')' : ''));
 }
 
+/** Чернетки від старту обліку («Налаштування», B4), версія 0.5.21: давніші не рахуються ні в шапці, ні в Telegram. */
+function draftsFrom_(ss, rows) {
+  const start = startKey_(ss);
+  return rows.filter(o => o.e === STATUS_DRAFT && (!/^\d{4}-\d\d-\d\d$/.test(start) || o.key >= start));
+}
+
 function morningMineAlerts_(m) {
   if (m.own !== null && Number(m.own) < 0) m.alerts.push('▲▲ <b>«Мої» закінчились</b>: мінус ' + money0_(-m.own) + (m.credit ? ': далі витрати йдуть з ліміту до наступної зарплати.' :
     ': витрачено більше, ніж надійшло з останньої зарплати.'));
@@ -317,7 +341,7 @@ function morningMineAlerts_(m) {
 
 /** Коли за планом «мої» підуть у мінус (версія 34; окремий рядок на «🔔 Сповіщення»), і що перенести на наступну зарплату. */
 function morningLimitIn_(m) {
-  const a = planLimitAlert_(m.rows, m.today, m.credit, m.flex, m.tz);
+  const a = planLimitAlert_(m.rows, m.today, m.credit, m.flex, m.tz, m.own !== null && Number(m.own) < 0);
   if (a) m.alerts.push(a);
 }
 
@@ -463,9 +487,10 @@ function gapTip_(g, need, advisor) {
 /**
  * Чиста функція (версії 0.5.13 і 34): перший план у найближчі 31 день, на якому «мої» за прогнозом (J) ідуть з плюса в мінус, і скільки
  * з ліміту до наступної зарплати (з версії 34 «мої» рахуються від зарплати до зарплати; без періодів: до наступного надходження).
- * flex (необов'язково): що з гнучких планів перенести на наступну зарплату (48_Forecast.gs). → текст або null
+ * flex (необов'язково): що з гнучких планів перенести на наступну зарплату (48_Forecast.gs). gone (версія 0.6.0, B-51): «мої» закінчились уже зараз,
+ * тож це про наступний період. → текст або null
  */
-function planLimitAlert_(rows, today, credit, flex, tz) {
+function planLimitAlert_(rows, today, credit, flex, tz, gone) {
   // версія 0.5.28 (B-38): плани з минулою датою рахуються сьогоднішнім днем: теж можуть бути тим платежем, на якому «мої» скінчаться
   const plans = rows.filter(o => Number(o.m) === 1 && !!o.key && o.key <= addDays_(today, 31)).sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : a.row - b.row))
     .map(o => (o.key < today ? Object.assign({}, o, { key: today }) : o));
@@ -475,7 +500,7 @@ function planLimitAlert_(rows, today, credit, flex, tz) {
   const next = plans.find(o => o.key > first.key && o.r === MINE_IN && Number(o.b) > 0 && (!per || kOf(o.aj) > pk));
   const until = plans.filter(o => o.key >= first.key && (!next || o.key < next.key) && typeof o.j === 'number'), low = Math.min.apply(null, until.map(o => Number(o.j)));
   const days = dayDiff_(first.key, today);
-  let out = '▲ <b>За планом «мої» закінчаться</b> ' + (days === 0 ? 'сьогодні' : days === 1 ? 'завтра' : 'через ' + days + ' дн.') + ', ' + dd_(first.key) +
+  let out = (gone ? '▲ <b>У наступному періоді «мої» за планом закінчаться</b> ' : '▲ <b>За планом «мої» закінчаться</b> ' + (days === 0 ? 'сьогодні' : days === 1 ? 'завтра' : 'через ' + days + ' дн.') + ', ') + dd_(first.key) +
     ' («' + esc_(planName_(first)) + '» ' + money0_(first.b) + '): до ' + (next ? dd_(next.key) + ' (надходження ' + money0_(next.b) + ')' : 'кінця планів') +
     (credit ? ' з ліміту' : ' понад «мої»') + ' до ' + money0_(-Math.min(0, low)) + '.';
   if (flex && per) {
@@ -528,7 +553,8 @@ function morningText_(m) {
 function tgStatusLines_(ss) {
   const up = PropertiesService.getUserProperties(), dp = PropertiesService.getDocumentProperties();
   if (!modOn_('tg')) return ['Модуль вимкнено (' + MOD_WHERE + ')' + (tgConnected_() ? ' (бот @' + esc_(up.getProperty('tg_bot') || '?') + ' лишився підключеним)' : '') + '.'];
-  return [tgReady_() ? 'Бот @' + esc_(up.getProperty('tg_bot') || '?') + ' підключено ✓; ранковий підсумок: ' + (hasTrigger_(TRG.morning) ? 'щодня о ' + pad2_(TG_HOUR) + ':00' : '<b>вимкнено</b>') +
-    (dp.getProperty('tg_sent_day') ? ', останній: ' + dp.getProperty('tg_sent_day') : '') : 'Не підключено: «🚀 Підключення», крок 2.']
+  const last = dp.getProperty('nt_last');
+  return [tgReady_() ? 'Бот @' + esc_(up.getProperty('tg_bot') || '?') + ' підключено ✓; ' + (hasTrigger_(TRG.morning) ? ntModeText_(ss) : '<b>щоденний розклад вимкнено</b>') +
+    (last ? '; останнє: ' + esc_(last) : '') + '.' : 'Не підключено: «🚀 Підключення», крок 2.']
     .concat(tgReady_() ? [tgpStatus_(dp, ss.getSpreadsheetTimeZone())] : []);
 }

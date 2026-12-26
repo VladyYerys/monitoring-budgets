@@ -1,22 +1,34 @@
-/** 47_Notify.gs: Аркуш «🔔 Сповіщення»: які повідомлення Telegram надсилати і за якої умови. */
+/** 47_Notify.gs: Аркуш «🔔 Сповіщення»: режим «Тиша · Картинка · Усе», година і рядок на кожне сповіщення. */
 
 /*
- * Рядок на сповіщення: що, коли приходить, що в ньому і навіщо, «Надсилати» (так / ні), «Умова» (зі списку цього рядка),
+ * Угорі три вибори (версія 0.6.0): режим (B2), година ранкового (B3), рядок зі звуком, коли горить (B4). «Картинка» (типово): вранці один графік
+ * «Гроші до зарплати», тиждень і місяць теж картинками, без тексту й звуку. «Тиша»: нічого. «Усе»: тексти й графіки за таблицею нижче.
+ * Таблицю видно лише в режимі «Усе»; ваші «так» / «ні» в ній не губляться. Що й як надсилає кожен режим: 51_Quiet.gs.
+ * Таблиця: рядок на сповіщення: що, коли приходить, що в ньому і навіщо, «Надсилати» (так / ні), «Умова» (зі списку цього рядка),
  * «Останнє» (пише скрипт: надіслано чи пропущено й чому). Рядки «↳»: частини ранкового підсумку (вимкнули: цього блоку в підсумку немає).
  * Службова колонка G: id рядка (порядок і назви можуть мінятися між версіями, ваші «так» / «ні» й умови лишаються за id).
  * Колонка H «Графік» (версія 0.5.22, крок 50): «так» / «ні» там, де сповіщенню відповідає графік (pics: скільки картинок щонайбільше;
  * які саме: tgpKeys_ у 50_Pics.gs). Картинка йде окремим тихим повідомленням після тексту: tgPics_.
- * Аркуша чи рядка немає: як раніше (надсилати завжди), крім імпорту: типово лише якщо є нові операції.
+ * Рядка немає: надсилати завжди, крім імпорту: типово лише якщо є нові операції.
  * Ручні дії з меню («📨 Telegram зараз», підключення бота) надсилаються завжди; частини підсумку й тоді слухаються цього аркуша.
  */
 
-const NT_HEAD = 4, NT_FIRST = 5, NT_W = 8, NT_ID_COL = 7, NT_PIC_COL = 8;
+const NT_MODE_CELL = 'B2', NT_HOUR_CELL = 'B3', NT_VOICE_CELL = 'B4', NT_STATE_ROW = 5;
+const NT_HEAD = 6, NT_FIRST = 7, NT_W = 8, NT_ID_COL = 7, NT_PIC_COL = 8;
+/** Режими: значення клітинки B2. Клітинки ще немає чи в ній щось інше: «Картинка». */
+const NT_MODE = { quiet: 'Тиша', pic: 'Картинка', all: 'Усе' }, NT_MODES = [NT_MODE.pic, NT_MODE.quiet, NT_MODE.all];
+const NT_MODE_WHAT = { [NT_MODE.pic]: 'щодня один графік «Гроші до зарплати»; тиждень і місяць теж картинками. Без тексту й без звуку',
+  [NT_MODE.quiet]: 'нічого не приходить: таблицю відкриваєте самі', [NT_MODE.all]: 'тексти й графіки; кожне сповіщення вмикається окремо, рядком на цьому аркуші' };
+/** Година ранкового. У клітинці «о 7:00», а не «7:00»: інакше Таблиці зробили б з неї час. */
+const NT_HOURS = [5, 6, 7, 8, 9, 10, 12, 17, 18, 19, 20, 21, 22];
+function ntHour_(h) { return 'о ' + h + ':00'; }
+const NT_VOICE_WHAT = 'єдине зі звуком, один рядок: за 7 днів забракне грошей, завтра строк (платіж без грошей, податок ФОП, грейс) або банк мовчить другу добу';
 const NT_ALWAYS = 'завжди', NT_ALERTS = 'лише якщо є тривоги', NT_YDAY = 'лише якщо вчора були операції', NT_NEW = 'лише якщо є нові операції',
   NT_FINAL = 'лише коли й повтори не вдались', NT_WEEK_OPS = 'лише якщо за тиждень були операції', NT_ERR = 'лише якщо помилка', NT_ISSUES = 'лише якщо є зауваження';
 const NT_COLS = ['Сповіщення', 'Коли приходить', 'Що в ньому і навіщо', 'Надсилати', 'Умова', 'Останнє (пише скрипт)', 'id', 'Графік'];
 /** Усі сповіщення Telegram. conds: умови (перша: типова); без conds: лише «так» / «ні». part: блок ранкового підсумку. pics: скільки графіків картинкою йде після тексту (колонка «Графік»). */
 const NT = [
-  { id: 'morning', name: '🌅 Ранковий підсумок', when: 'щодня о ' + pad2_(TG_HOUR) + ':00 (не вдалось надіслати: ще раз за 20 хв)',
+  { id: 'morning', name: '🌅 Ранковий підсумок', when: 'щодня о годині з клітинки ' + NT_HOUR_CELL + ' (не вдалось надіслати: ще раз за 20 хв)',
     what: 'учора витрачено, «мої» й скільки можна на день до зарплати, на картці на кінець місяця, «мої» на кінець періоду, чернетки; нижче тривоги й самоперевірка. ' +
       'Щоб зранку знати, скільки можна витрачати й що потребує уваги', conds: [NT_ALWAYS, NT_ALERTS, NT_YDAY], pics: 2 },
   { id: 'm.family', part: true, name: '↳ 👥 Сім\'я вчора', when: 'у ранковому, режим «сім\'я»', what: 'хто скільки витратив учора' },
@@ -53,21 +65,29 @@ const NT = [
 ];
 
 let NT_CACHE_ = null;
-/** { id: { on, cond, row, pic } } з аркуша (кеш на один запуск). Аркуша немає: {}. Аркуш ще без колонки «Графік» (до кроку 50): pic = true. */
-function ntConf_(ss) {
-  if (NT_CACHE_) return NT_CACHE_;
-  const out = {}, sh = (ss || SpreadsheetApp.getActive()).getSheetByName(NOTIFY_SHEET), w = sh ? Math.min(sh.getMaxColumns(), NT_W) : 0;
-  if (w >= NT_ID_COL) {
-    const n = Math.max(0, Math.min(sh.getMaxRows(), NT_FIRST + NT.length + 10) - NT_FIRST + 1);
-    if (n) sh.getRange(NT_FIRST, 1, n, w).getValues().forEach((r, i) => {
-      const id = String(r[NT_ID_COL - 1] || '').trim();
-      if (id) out[id] = { on: String(r[3]).trim() !== MOD_NO, cond: String(r[4] || '').trim(), row: NT_FIRST + i,
-        pic: w < NT_PIC_COL || String(r[NT_PIC_COL - 1]).trim() !== MOD_NO };
-    });
-  }
-  NT_CACHE_ = out;
+/**
+ * Аркуш раз на запуск: { set: { mode, hour, voice }, by: { id: { on, cond, row, pic } } }. Рядки шукає за id в колонці G, хоч де вони стоять (до версії 58
+ * таблиця починалась на два рядки вище). Аркуша чи вибору немає: «Картинка», 7:00, рядок «коли горить» увімкнено. Аркуш без колонки «Графік»: pic = true.
+ */
+function ntRead_(sh) {
+  const out = { set: { mode: NT_MODE.pic, hour: TG_HOUR, voice: true }, by: {} }, w = sh ? Math.min(sh.getMaxColumns(), NT_W) : 0;
+  if (w < NT_ID_COL) return out;
+  const v = sh.getRange(1, 1, Math.min(sh.getMaxRows(), NT_FIRST + NT.length + 10), w).getValues();
+  const at = a1 => v[Number(a1.slice(1)) - 1][colNum_(a1.charAt(0)) - 1], mode = String(at(NT_MODE_CELL)).trim(), h = String(at(NT_HOUR_CELL)).match(/^о (\d{1,2}):00$/);
+  if (NT_MODES.indexOf(mode) >= 0) out.set.mode = mode;
+  if (h && Number(h[1]) < 24) out.set.hour = Number(h[1]);
+  if (NT_MODES.indexOf(mode) >= 0) out.set.voice = String(at(NT_VOICE_CELL)).trim() !== MOD_NO;
+  v.forEach((r, i) => {
+    const id = String(r[NT_ID_COL - 1] || '').trim();
+    if (ntDef_(id)) out.by[id] = { on: String(r[3]).trim() !== MOD_NO, cond: String(r[4] || '').trim(), row: i + 1, pic: w < NT_PIC_COL || String(r[NT_PIC_COL - 1]).trim() !== MOD_NO };
+  });
   return out;
 }
+function ntAll_(ss) { return NT_CACHE_ || (NT_CACHE_ = ntRead_((ss || SpreadsheetApp.getActive()).getSheetByName(NOTIFY_SHEET))); }
+/** { id: { on, cond, row, pic } } */
+function ntConf_(ss) { return ntAll_(ss).by; }
+/** { mode, hour, voice } */
+function ntSet_(ss) { return ntAll_(ss).set; }
 function ntDef_(id) { return NT.find(x => x.id === id) || null; }
 /** Надсилати це сповіщення (чи показувати блок ранкового)? Немає рядка: так. */
 function ntOn_(id, ss) { const c = ntConf_(ss)[id]; return c ? c.on : true; }
@@ -84,7 +104,9 @@ function ntMark_(ss, id, text) {
   try {
     const c = ntConf_(ss)[id], sh = ss.getSheetByName(NOTIFY_SHEET);
     if (!c || !sh) return;
-    sh.getRange(c.row, 6).setValue(Utilities.formatDate(new Date(), ss.getSpreadsheetTimeZone(), 'dd.MM HH:mm') + ' ' + text);
+    const t = Utilities.formatDate(new Date(), ss.getSpreadsheetTimeZone(), 'dd.MM HH:mm') + ' ' + text;
+    sh.getRange(c.row, 6).setValue(t);
+    if (text.indexOf('⏭') !== 0) { PropertiesService.getDocumentProperties().setProperty('nt_last', t + ' · ' + ntDef_(id).name); ntStatus_(ss); }   // останнє надіслане: угорі аркуша
   } catch (e) { /* позначка не критична */ }
 }
 
@@ -102,22 +124,39 @@ function ntSkipWhy_(id, on, cond, f) {
   if (id === 'update' && cond === NT_ERR && !f.err) return 'оновлено без помилок';
   return '';
 }
-/** Те саме з аркуша. */
-function ntSkip_(ss, id, f) { return ntSkipWhy_(id, ntOn_(id, ss), ntCond_(id, ss), f); }
+/** Те саме з аркуша, для текстів: поза режимом «Усе» текстів немає. */
+function ntSkip_(ss, id, f) {
+  const mode = ntSet_(ss).mode;
+  return mode !== NT_MODE.all ? 'режим «' + mode + '»' : ntSkipWhy_(id, ntOn_(id, ss), ntCond_(id, ss), f);
+}
 
 /* ---------- аркуш ---------- */
 
-/** Аркуш «🔔 Сповіщення» (новий чи оновлення рядків): ваші «Надсилати» й «Умова» лишаються за id, решта пишеться заново. → sh */
+/** Аркуш «🔔 Сповіщення» (новий чи оновлення рядків): ваші вибори вгорі, «Надсилати», «Умова» й «Графік» лишаються за id, решта пишеться заново. → sh */
 function buildNotify_(ss) {
-  const sh = ensureSize_(sheetOf_(ss, NOTIFY_SHEET), NT_FIRST + NT.length + 3, NT_W);
+  const sh = ensureSize_(sheetOf_(ss, NOTIFY_SHEET), NT_FIRST + NT.length + 3, NT_W), was = ntRead_(sh).set;
   const keep = {};
-  if (sh.getLastRow() >= NT_FIRST) sh.getRange(NT_FIRST, 1, Math.min(sh.getMaxRows() - NT_FIRST + 1, NT.length + 10), NT_W).getValues().forEach(r => {
+  if (sh.getLastRow() > 1) sh.getRange(1, 1, Math.min(sh.getMaxRows(), NT_FIRST + NT.length + 10), NT_W).getValues().forEach(r => {
     const id = String(r[NT_ID_COL - 1] || '').trim();
-    if (id) keep[id] = [r[3], r[4], r[5], r[NT_PIC_COL - 1]];
+    if (ntDef_(id)) keep[id] = [r[3], r[4], r[5], r[NT_PIC_COL - 1]];
   });
+  try { sh.showRows(1, NT_FIRST + NT.length + 3); } catch (e) { /* рядки й так видно */ }
+  const top = sh.getRange(1, 1, NT_FIRST, NT_W);                       // до версії 58 тут був опис, стан, заголовок і перший рядок таблиці
+  top.clearContent().clearDataValidations();
+  top.setBackground(null).setFontColor('#202124').setFontWeight('normal').setFontSize(10).setWrap(false).setHorizontalAlignment('left').setVerticalAlignment('middle');
+  [4, 5].forEach(r => [5, NT_PIC_COL].forEach(c => sh.getRange(r, c).setNote('')));
   sh.getRange(1, 1).setValue('🔔 Сповіщення в Telegram').setFontWeight('bold').setFontSize(14);
-  sh.getRange(2, 1).setValue('Кожне сповіщення рядком: коли приходить і навіщо. «ні» в «Надсилати»: не надсилати. «Умова»: коли саме (список у клітинці). ' +
-    'Рядки «↳»: частини ранкового підсумку. «Графік»: картинка графіка після тексту. Діє одразу, з наступного сповіщення.').setFontColor('#5f6368').setWrap(false);
+  sh.getRange(NT_HOUR_CELL).setNumberFormat('@');
+  sh.getRange(2, 1, 3, 2).setValues([['Режим', was.mode], ['Година', ntHour_(was.hour)], ['Рядок, коли горить', was.voice ? MOD_YES : MOD_NO]]);
+  setF_(sh.getRange(2, 3), [['=IF($B$2="' + NT_MODE.quiet + '","' + NT_MODE_WHAT[NT_MODE.quiet] + '",IF($B$2="' + NT_MODE.all + '","' + NT_MODE_WHAT[NT_MODE.all] + '","' +
+    NT_MODE_WHAT[NT_MODE.pic] + '"))']]);
+  sh.getRange(3, 3, 2, 1).setValues([['коли приходить щоденне (Google запускає не хвилина в хвилину: ± 15 хв)'], [NT_VOICE_WHAT]]);
+  sh.getRange(2, 1, 3, 1).setFontWeight('bold');
+  sh.getRange(2, 2, 3, 1).setFontWeight('bold').setHorizontalAlignment('center').setBackground('#fff2cc');
+  sh.getRange(2, 3, 3, 1).setFontColor('#5f6368');
+  const V = () => SpreadsheetApp.newDataValidation();
+  [[NT_MODE_CELL, NT_MODES], [NT_HOUR_CELL, NT_HOURS.map(ntHour_)], [NT_VOICE_CELL, [MOD_YES, MOD_NO]]]
+    .forEach(x => sh.getRange(x[0]).setDataValidation(V().requireValueInList(x[1]).setAllowInvalid(false).build()));
   sh.getRange(NT_HEAD, 1, 1, NT_W).setValues([NT_COLS]).setFontWeight('bold').setWrap(true).setBackground(HDR_HEAD_BG).setFontColor(HDR_HEAD_FG)
     .setHorizontalAlignment('center').setVerticalAlignment('middle');
   const n = NT.length, rows = NT.map(x => {
@@ -131,7 +170,6 @@ function buildNotify_(ss) {
   const body = sh.getRange(NT_FIRST, 1, n, NT_W);
   body.clearDataValidations();
   body.setValues(rows);
-  const V = () => SpreadsheetApp.newDataValidation();
   sh.getRange(NT_FIRST, 4, n, 1).setDataValidation(V().requireValueInList([MOD_YES, MOD_NO]).setAllowInvalid(false).build());
   NT.forEach((x, i) => { if (x.conds) sh.getRange(NT_FIRST + i, 5).setDataValidation(V().requireValueInList(x.conds).setAllowInvalid(false).build()); });
   NT.forEach((x, i) => { if (x.pics) sh.getRange(NT_FIRST + i, NT_PIC_COL).setDataValidation(V().requireValueInList([MOD_YES, MOD_NO]).setAllowInvalid(false).build()); });
@@ -149,15 +187,49 @@ function buildNotify_(ss) {
     if (x.pics) sh.getRange(r, NT_PIC_COL).setFontWeight('bold').setBackground('#fff2cc');            // «Графік»: лише де сповіщенню відповідає графік
     else if (!x.part) sh.getRange(r, NT_PIC_COL).setBackground('#f8f9fa');
   });
-  sh.setFrozenRows(NT_HEAD);
   [[1, 230], [2, 230], [3, 430], [4, 90], [5, 230], [6, 220], [NT_PIC_COL, 90]].forEach(x => { try { sh.setColumnWidth(x[0], x[1]); } catch (e) { /* ширина не критична */ } });
   try { sh.hideColumns(NT_ID_COL, 1); } catch (e) { /* службова колонка */ }
   try { sh.showColumns(NT_PIC_COL, 1); } catch (e) { /* нова колонка поруч зі схованою */ }
   sh.getRange(NT_HEAD, 5).setNote('Наприклад, «' + NT_NEW + '» для імпорту: якщо з банку нічого не прийшло, повідомлення не буде.');
   try { sh.getRange(NT_HEAD, NT_PIC_COL).setNote(ntPicNote_()); } catch (e) { /* підказка не критична */ }
   NT_CACHE_ = null;
+  ntRowsShow_(ss);
   ntStatus_(ss);
   return sh;
+}
+
+/** Таблицю сповіщень видно лише в режимі «Усе»: в інших вона ні на що не впливає. */
+function ntRowsShow_(ss) {
+  const sh = ss.getSheetByName(NOTIFY_SHEET), n = NT.length + 1;
+  if (!sh || sh.getMaxRows() < NT_HEAD + n) return;
+  const all = ntSet_(ss).mode === NT_MODE.all;
+  try {
+    if (all) sh.showRows(NT_HEAD, n); else sh.hideRows(NT_HEAD, n);
+    sh.setFrozenRows(all ? NT_HEAD : 0);
+  } catch (e) { /* вигляд не критичний */ }
+}
+
+/** Змінили режим, годину чи «коли горить» (аркуш або панель): рядки таблиці, стан і розклад на нову годину. Розклад ставить лише повний запуск (не onEdit). */
+function ntApply_(ss) {
+  NT_CACHE_ = null;
+  ntRowsShow_(ss);
+  if (tgReady_()) morningSlotFix_(ss);
+  ntStatus_(ss);
+  PropertiesService.getDocumentProperties().deleteProperty('nt_edit');
+}
+/** З mbsTick: лише якщо аркуш правили. */
+function ntIfEdited_(ss) {
+  if (!PropertiesService.getDocumentProperties().getProperty('nt_edit')) return null;
+  ntApply_(ss);
+  return true;
+}
+/** Правка аркуша (onEdit): вибори вгорі одразу міняють вигляд; розклад на нову годину поставить найближчий запуск (до 15 хв). */
+function ntEdit_(e) {
+  NT_CACHE_ = null;
+  if (e.range.getRow() > 4) return;
+  const ss = e.range.getSheet().getParent();
+  PropertiesService.getDocumentProperties().setProperty('nt_edit', '1');
+  ntRowsShow_(ss);
 }
 
 /** Підказка до колонки «Графік»: які графіки до якого сповіщення. */
@@ -166,17 +238,20 @@ function ntPicNote_() {
       MOD_NO + '»: без картинки.', '']
     .concat(NT.filter(x => x.pics).map(x => x.name + ': ' + tgpWhat_(x.id)))
     .concat(['', 'Для графіка ще немає даних або його немає у вашій таблиці (без модуля ліміту, бюджетів, груп чи «чорних дір»): береться наступний за змістом.',
-      'Подивитись усі одразу: меню «📨 Telegram зараз → 🖼 Графіки (перевірка)».']).join('\n');
+      'Подивитись усі одразу: меню «🧰 Ще → 📨 Telegram зараз → 🖼 Графіки (перевірка)».']).join('\n');
 }
 
-/** Рядок 3: чи підключено Telegram (без нього сповіщень немає взагалі). */
+/** Рядок 5: чи підключено Telegram (без нього сповіщень немає взагалі) і що надіслано востаннє. */
 function ntStatus_(ss) {
   const sh = ss.getSheetByName(NOTIFY_SHEET);
-  if (!sh) return;
+  if (!sh || sh.getMaxRows() < NT_STATE_ROW) return;
   let t;
-  try { t = !modOn_('tg') ? '📨 Модуль «📨 Telegram» вимкнено: сповіщень немає (' + MOD_WHERE + ').' : tgConnected_() ? '📨 Telegram підключено ✓' :
-    '📨 Telegram ще не підключено: «🚀 Підключення», крок 2.'; } catch (e) { t = ''; }
-  sh.getRange(3, 1).setValue(t).setFontColor(/✓/.test(t) ? '#146c2e' : '#a50e0e').setWrap(false);
+  try {
+    const last = PropertiesService.getDocumentProperties().getProperty('nt_last');
+    t = !modOn_('tg') ? '📨 Модуль «📨 Telegram» вимкнено: сповіщень немає (' + MOD_WHERE + ').' : tgConnected_() ? '📨 Telegram підключено ✓' + (last ? ' · останнє: ' + last : '') :
+      '📨 Telegram ще не підключено: «🚀 Підключення», крок 2.';
+  } catch (e) { t = ''; }
+  sh.getRange(NT_STATE_ROW, 1).setValue(t).setFontColor(/✓/.test(t) ? '#146c2e' : '#a50e0e').setWrap(false);
 }
 
 /** Версія 32: аркуш «🔔 Сповіщення» на виду після «charts_mob»; «⚡ Швидке підключення» сховано (його читає ШІ). Ваші дані не змінюються. */

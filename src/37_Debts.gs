@@ -1110,7 +1110,7 @@ function regUnify30_(ss) {
     out.push('з «' + DEBTS_SHEET + '» перенесено ' + m.moved.length + (m.skipped ? ' (уже були: ' + m.skipped + ')' : '') +
       (Object.keys(m.renamed).length ? '; назви зайняті, тому: ' + Object.keys(m.renamed).map(k => '«' + k + '» → «' + m.renamed[k] + '»').join(', ') : '') +
       (m.freed ? '; місце звільнили прикладами шаблону: ' + m.freed : '') + (m.lims ? '; ліміти Mono: ' + m.lims : '') + (m.notes ? '; коментарів журналу «' + DEBT_TAG.trim() + '» → «' + REG_TAG.trim() + '»: ' + m.notes : ''));
-    if (m.left.length) out.push('⚠️ не вмістились: ' + m.left.join(', ') + '. Звільніть рядки на «' + REG_SHEET + '» і «🛠 Оновлення таблиці → ⬆️ Оновити зараз»; «' + DEBTS_SHEET + '» поки лишається');
+    if (m.left.length) out.push('⚠️ не вмістились: ' + m.left.join(', ') + '. Звільніть рядки на «' + REG_SHEET + '» і «🧰 Ще → 🛠 Оновлення таблиці → ⬆️ Оновити зараз»; «' + DEBTS_SHEET + '» поки лишається');
   }
   const ex = regExamples30_(ss);                                    // після перенесення: приклади з тими самими назвами вже поступились
   if (ex.kinds || ex.added) out.push('приклади: вид у ' + ex.kinds + ', нових ' + ex.added + ' (частинами, бюджет, комісія за ліміт)');

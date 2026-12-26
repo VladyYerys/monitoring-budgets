@@ -110,9 +110,9 @@ t('«📏 План і факт»: без змін жодного запису; �
   const env = setup(), c = env.ctx, C = env.C, ss = env.ss, reg = ss.getSheetByName('Регулярні'), pf = ss.getSheetByName(PF);
   const free = 5 + reg.getRange('A5:A54').getValues().findIndex(x => !x[0]);
   reg.getRange('A' + free + ':I' + (free + 1)).setValues([['Оренда тест', 'Оренда житла', 9400, 3, 'щомісяця', '', '', '', 'так'], ['Хмарне сховище', 'Підписки', 340, 5, 'щомісяця', '', '', '', 'так']]);
-  const key = k => { const m = day(env, k * 31).slice(0, 7); return m.slice(5) + '.' + m.slice(0, 4); }, j = ss.getSheetByName('Журнал');
+  const d2 = c.prevYm_(c.prevYm_(day(env, 0).slice(0, 7)));                // рівно два місяці тому (і 1 січня теж)
+  const key = () => d2.slice(5) + '.' + d2.slice(0, 4), j = ss.getSheetByName('Журнал');
   const done = [['[Регулярний] Оренда тест: ' + key(-2) + ' · ✓ факт 03.' + key(-2) + ' · 9 400 ₴', 9400, 'Оренда житла'], ['[Регулярний] Хмарне сховище: ' + key(-2) + ' · ✓ факт 06.' + key(-2) + ' · 360 ₴', 340, 'Підписки']];
-  const d2 = day(env, -62).slice(0, 7);
   j.getRange(5, 1, 2, 5).setValues(done.map((x, i) => [D(env, d2 + (i ? '-05' : '-03')), x[1], x[2], x[0], '☑ план виконано']));
   const all = () => JSON.stringify(pf.getRange(1, 1, Math.max(pf.getLastRow(), 5), 10).getValues().slice(3));
   assert.strictEqual(c.pfSync_(ss), true, 'перший раз: записано');

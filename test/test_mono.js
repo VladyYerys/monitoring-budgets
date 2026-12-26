@@ -99,6 +99,7 @@ t('debit card: the account without a credit limit is chosen; scheduled import re
   const bot = '123456:' + 'Z'.repeat(35);
   env.userProps.setProperties({ tg_token: bot, tg_chat: '42' });
   env.state.accounts = 'broken';
+  env.ntMode('Усе');
   const sent = [];
   env.ctx.UrlFetchApp.fetch = (url, o) => {
     env.calls.fetch.push(url);
@@ -218,6 +219,7 @@ t('🗓 period: 3 months → first 31 days at once, the rest by a one-minute sch
   const start0 = env.ss.getSheetByName('Налаштування').getRange('B4').getValue();
   const cps0 = JSON.stringify(env.ss.getSheetByName('Залишки банку').getRange('A5:C12').getValues());
   env.userProps.setProperties({ tg_token: '123456:' + 'Z'.repeat(35), tg_chat: '42' });
+  env.ntMode('Усе');
   env.reqs.length = 0;
   env.opts.promptText = ['3'];
   c.monoPeriodNow();

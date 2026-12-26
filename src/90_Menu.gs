@@ -2,7 +2,7 @@
 
 /*
  * У таблиці з аркушами «m» і «y» меню не з'являється взагалі. У непозначеній таблиці: лише «🚀 Почати» і «🩺 Стан шаблону».
- * У шаблоні та його копіях: повне меню. Кожен пункт ще раз перевіряє таблицю (01_Guard.gs).
+ * У шаблоні та його копіях: повне меню (угорі «🚀 Підключення», «🏦 Імпорт», «🩺 Стан», решта в «🧰 Ще»). Кожен пункт ще раз перевіряє таблицю (01_Guard.gs).
  */
 
 function onOpen() {
@@ -15,39 +15,46 @@ function onOpen() {
     return;
   }
   try { schemaToast_(ss); } catch (e) { /* підказка не критична */ }
+  try { verToast_(ss); } catch (e) { /* підказка не критична */ }
   try { if (!PropertiesService.getDocumentProperties().getProperty('wiz_done')) ss.toast('Почніть з «📊 ' + APP_NAME + ' → 🚀 Підключення».', '🚀 Старт', 10); else supportToast_(ss); } catch (e) { /* ignore */ }
+  // версія 0.6.0: угорі лише те, що потрібно щотижня, решта в «🧰 Ще»
   ui.createMenu('📊 ' + APP_NAME)
     .addItem('🚀 Підключення', 'startWizard')
-    .addItem('🔃 Упорядкувати журнал зараз', 'sortNow')
     .addItem('🏦 Імпорт з банку зараз', 'importNow')
-    .addItem('🗓 Імпорт з банку за період…', 'monoPeriodNow')
-    .addItem('📥 Імпорт виписок з папки', 'importStatements')
-    .addItem('🔎 Сирі дані Mono', 'monoRawNow')
-    .addItem('✅ Підтвердити чернетки з категорією', 'confirmDrafts')
-    .addItem('🔁 Регулярні: оновити плани зараз', 'regularNow')
-    .addItem('📚 Записати місяць в «Історію»…', 'historyMonthNow')
-    .addItem('💾 Копія зараз', 'backupNow')
-    .addItem('🧹 Зачистити дані…', 'wipeNow')
-    .addSubMenu(ui.createMenu('🎬 Демо')
-      .addItem('🎬 Додати демо-місяць', 'demoAdd')
-      .addItem('🧹 Очистити демо', 'demoClear'))
-    .addSubMenu(ui.createMenu('📨 Telegram зараз')
-      .addItem('🌅 Ранковий підсумок', 'telegramTestNow')
-      .addItem('📊 Тижневий звіт', 'weeklyNow')
-      .addItem('📅 Підсумок місяця…', 'monthNow')
-      .addItem('🖼 Графіки (перевірка)', 'telegramPicsNow'))
-    .addSubMenu(ui.createMenu('🤖 Радник Gemini')
-      .addItem('🤖 Як підключити навичку', 'advisorNow')
-      .addItem('🔄 Оновити знімок зараз', 'advisorSnapshotNow'))
-    .addSeparator()
     .addItem('🩺 Стан таблиці', 'tableStatus')
-    .addItem('🧩 Модулі', 'modulesNow')
-    .addItem('⚡ «Швидке підключення» для ШІ', 'startNow')
-    .addSubMenu(ui.createMenu('🛠 Оновлення таблиці')
-      .addItem('🔎 Чи вийшла нова версія шаблону', 'versionNow')
-      .addItem('📦 Перенести дані зі старої копії', 'migrateFromOld')
-      .addItem('⬆️ Оновити зараз (зазвичай відбувається само)', 'schemaUpdateNow'))
-    .addItem('❤️ Підтримати автора', 'supportAuthor')
+    .addSeparator()
+    .addSubMenu(ui.createMenu('🧰 Ще')
+      .addSubMenu(ui.createMenu('📨 Telegram зараз')
+        .addItem('🌅 Як уранці', 'telegramMorningNow')
+        .addItem('📄 Підсумок текстом', 'telegramTestNow')
+        .addItem('📊 Тижневий звіт', 'weeklyNow')
+        .addItem('📅 Підсумок місяця…', 'monthNow')
+        .addItem('🖼 Графіки (перевірка)', 'telegramPicsNow'))
+      .addItem('🧩 Модулі', 'modulesNow')
+      .addSeparator()
+      .addItem('🔁 Регулярні: оновити плани зараз', 'regularNow')
+      .addItem('✅ Підтвердити чернетки з категорією', 'confirmDrafts')
+      .addItem('🔃 Упорядкувати журнал зараз', 'sortNow')
+      .addItem('📚 Записати місяць в «Історію»…', 'historyMonthNow')
+      .addSeparator()
+      .addItem('🗓 Імпорт з банку за період…', 'monoPeriodNow')
+      .addItem('📥 Імпорт виписок з папки', 'importStatements')
+      .addItem('🔎 Сирі дані Mono', 'monoRawNow')
+      .addSeparator()
+      .addSubMenu(ui.createMenu('🛠 Оновлення таблиці')
+        .addItem('🔎 Чи вийшла нова версія шаблону', 'versionNow')
+        .addItem('📦 Перенести дані зі старої копії', 'migrateFromOld')
+        .addItem('⬆️ Оновити зараз (зазвичай відбувається само)', 'schemaUpdateNow'))
+      .addSubMenu(ui.createMenu('🤖 Радник Gemini')
+        .addItem('🤖 Як підключити навичку', 'advisorNow')
+        .addItem('🔄 Оновити знімок зараз', 'advisorSnapshotNow'))
+      .addItem('⚡ «Швидке підключення» для ШІ', 'startNow')
+      .addSubMenu(ui.createMenu('🎬 Демо')
+        .addItem('🎬 Додати демо-місяць', 'demoAdd')
+        .addItem('🧹 Очистити демо', 'demoClear'))
+      .addItem('💾 Копія зараз', 'backupNow')
+      .addItem('🧹 Зачистити дані…', 'wipeNow')
+      .addItem('❤️ Підтримати автора', 'supportAuthor'))
     .addToUi();
 }
 
@@ -67,8 +74,9 @@ function setupTemplate() {
 /** При відкритті: одна підказка, якщо оновлення зупинилось або чекає. */
 function schemaToast_(ss) {
   const dp = PropertiesService.getDocumentProperties(), fail = jsonProp_(dp, 'schema_fail'), cur = Number(dp.getProperty('schema_v') || 0);
+  if (!cur) return;                                       // свіжа копія шаблону: розкладів ще немає, усе зробить перший клік «🚀 Підключення»
   if (fail && fail.to === schemaLast_()) { ss.toast(String(fail.msg || '').slice(0, 180) + ' Деталі: «🩺 Стан таблиці».', '⚠️ Оновлення таблиці зупинилось', 20); return; }
-  if (cur < schemaLast_()) ss.toast('Нова версія таблиці (' + schemaLast_() + ') застосується сама протягом 15 хв, з копією перед змінами. Або: «🛠 Оновлення таблиці → ⬆️ Оновити зараз».',
+  if (cur < schemaLast_()) ss.toast('Нова версія таблиці (' + schemaLast_() + ') застосується сама протягом 15 хв, з копією перед змінами. Або: «🧰 Ще → 🛠 Оновлення таблиці → ⬆️ Оновити зараз».',
     '🛠 Оновлення таблиці', 10);
 }
 
@@ -92,7 +100,7 @@ function supportToast_(ss) {
   if (dp.getProperty('sup_toast') || !h || h.getLastRow() < H_FIRST) return false;
   if (set && String(set.getRange(SET.support).getValue()).trim() === 'ні') return false;
   dp.setProperty('sup_toast', new Date().toISOString());
-  ss.toast('Перший місяць в «Історії» ✓. Шаблон безкоштовний; якщо він вам корисний: меню «❤️ Підтримати автора». Це нагадування більше не з\'явиться.', '❤️ Дякую!', 15);
+  ss.toast('Перший місяць в «Історії» ✓. Шаблон безкоштовний; якщо він вам корисний: меню «🧰 Ще → ❤️ Підтримати автора». Це нагадування більше не з\'явиться.', '❤️ Дякую!', 15);
   return true;
 }
 

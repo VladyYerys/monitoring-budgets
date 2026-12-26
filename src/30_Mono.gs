@@ -397,7 +397,13 @@ function periodEnd_(ss, job, err) {
   const last = { t: new Date().toISOString(), ok: !err, err: String(err || '').slice(0, 200), name: job.name, months: job.months, fromKey: job.fromKey,
     done: job.done, total: job.total, rep: job.rep };
   up.setProperty('period_last', JSON.stringify(last));
-  if (job.total > 1 && tgReady_() && ntOn_('period', ss)) { try { tgSend_(periodText_(last)); ntMark_(ss, 'period', '✅ надіслано'); tgPics_(ss, 'period', { mark: '✅ надіслано', fromKey: last.fromKey }); } catch (e) { /* підсумок є в «Стані таблиці» */ } }
+  const mode = ntSet_(ss).mode;
+  if (job.total > 1 && tgReady_() && (mode === NT_MODE.pic || (mode === NT_MODE.all && ntOn_('period', ss)))) {
+    try {
+      if (mode === NT_MODE.pic) picsSent_(ss, 'period', { fromKey: last.fromKey });
+      else { tgSend_(periodText_(last)); ntMark_(ss, 'period', '✅ надіслано'); tgPics_(ss, 'period', { mark: '✅ надіслано', fromKey: last.fromKey }); }
+    } catch (e) { /* підсумок є в «Стані таблиці» */ }
+  }
   return last;
 }
 
@@ -430,10 +436,10 @@ function monoPeriodNow() {
   }
   const token = up.getProperty('mono_token'), accs = monoAccs_();
   if (!token || !accs.length) {
-    show_(T, ['Mono ще не підключено: «🚀 Підключення», крок 1. Інші банки: виписка CSV і «📥 Імпорт виписок з папки».']); return;
+    show_(T, ['Mono ще не підключено: «🚀 Підключення», крок 1. Інші банки: виписка CSV і «🧰 Ще → 📥 Імпорт виписок з папки».']); return;
   }
   if (!ss.getSheetByName(JOURNAL) || !ss.getSheetByName(BANK_SHEET) || !ss.getSheetByName(RULES_SHEET) || !ss.getSheetByName(ACC_SHEET)) {
-    show_(T, ['Немає аркушів журналу чи банку: «🛠 Оновлення таблиці → ⬆️ Оновити зараз».']); return;
+    show_(T, ['Немає аркушів журналу чи банку: «🧰 Ще → 🛠 Оновлення таблиці → ⬆️ Оновити зараз».']); return;
   }
   let s = accs[0];
   if (accs.length > 1) {
@@ -580,6 +586,16 @@ function impHist_(rec) {
 
 /* ---------- імпорт з усіх банків цього користувача ---------- */
 
+/**
+ * Версія 0.6.0: з якого дня не імпортується один з банків (інший при цьому працює, тож «останній вдалий» свіжий) і скільки операцій не вмістилось у журнал.
+ * Властивість bank_bad: { b: { банк: 'рррр-мм-дд' }, lost }. Читає рядок, коли горить (51_Quiet.gs). Усе гаразд: властивості немає.
+ */
+function bankBad_(dp, errs, lost, today) {
+  const was = (jsonProp_(dp, 'bank_bad') || {}).b || {}, b = {};
+  errs.forEach(x => { const n = String(x).split(':')[0]; b[n] = was[n] || today; });
+  if (errs.length || lost) dp.setProperty('bank_bad', JSON.stringify({ b: b, lost: lost || 0 })); else dp.deleteProperty('bank_bad');
+}
+
 /** Mono і ПриватБанк (що підключено). Помилка одного джерела не зупиняє інше; обидва впали: помилка. */
 function importBank_(ss) { return perfRun_('imp', () => importBankDo_(ss)); }           // версія 0.5.22: секундомір (і з меню теж)
 
@@ -587,7 +603,7 @@ function importBankDo_(ss) {
   guard_(ss);
   journalTouch_();                                                       // імпорт пише в журнал: копія для захисту звірить (версія 0.5.22, фаза 2)
   if (!ss.getSheetByName(JOURNAL) || !ss.getSheetByName(BANK_SHEET) || !ss.getSheetByName(RULES_SHEET) || !ss.getSheetByName(ACC_SHEET))
-    throw new Error('Немає аркушів журналу чи банку: «🛠 Оновлення таблиці → ⬆️ Оновити зараз».');
+    throw new Error('Немає аркушів журналу чи банку: «🧰 Ще → 🛠 Оновлення таблиці → ⬆️ Оновити зараз».');
   const up = PropertiesService.getUserProperties(), dp = PropertiesService.getDocumentProperties();
   const jobs = [];
   if (up.getProperty('mono_token') && monoAccs_().length) jobs.push(['Mono', importMono_]);
@@ -617,6 +633,7 @@ function importBankDo_(ss) {
     bankSh.getRange('F2').setValue(accList_(ss).map(a => a.name).join(', '));
     dp.setProperties({ bank_last_ok: stamp.toISOString(), bank_last_error: errs.join('; ') });
     if (errs.length) dp.setProperty('bank_last_error_at', stamp.toISOString());
+    bankBad_(dp, errs, rep.lost, todayKey_(ss));
     perfLap_('log');
     return rep;
   } catch (e) {
@@ -1105,7 +1122,7 @@ function importText_(ss, r, meta, box) {
     (r.limit ? ' (з лімітом доступно ' + money0_(Number(r.own) + Number(r.limit)) + ')' : ''));
   const bud = budgetLines_(ss, rows, ops.map(o => o.cat).filter(Boolean));
   if (bud.length) lines.push(bud.map(x => x.text).join('\n'));
-  const drafts = rows.filter(o => o.e === STATUS_DRAFT).length;
+  const drafts = draftsFrom_(ss, rows).length;                           // версія 0.6.0 (B-50): від старту обліку, як у шапці й зранку
   if (drafts) lines.push('🏦 Чернетки чекають «✅ факт»: <b>' + drafts + '</b>');
   if (r.facts || r.promoted) lines.push(r.facts ? '✅ Одразу факт: ' + r.facts + (r.promoted ? ' · банк провів, чернеток стало фактом: ' + r.promoted : '') : '✅ Банк провів, чернеток стало фактом: ' + r.promoted);
   if (r.paired) lines.push('↔ Старих переказів стало «між своїми»: ' + r.paired);

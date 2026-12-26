@@ -1,4 +1,4 @@
-/** 42_Modules.gs: Модулі-перемикачі: кожен вмикається й вимикається окремо. Перемикати: «🚀 Підключення», крок 5 (меню «🧩 Модулі»). */
+/** 42_Modules.gs: Модулі-перемикачі: кожен вмикається й вимикається окремо. Перемикати: «🚀 Підключення», крок 5 (меню «🧰 Ще → 🧩 Модулі»). */
 
 /*
  * Вимкнений модуль ховає свої аркуші, рядки «Головного» й повідомлення та знімає свої розклади. Дані не видаляються:
@@ -15,11 +15,11 @@
 const MOD_TITLE = '🧩 Модулі';
 const MOD_HEAD = 42, MOD_FIRST = 44;                                     // «Налаштування» (з версії 12)
 const MOD_OLD_HEAD = 24, MOD_OLD_FIRST = 26;                             // «Старт» (до версії 12)
-const MOD_WHERE = '«🚀 Підключення», крок 5 (меню «🧩 Модулі»)';           // де перемикати: для підказок
+const MOD_WHERE = '«🚀 Підключення», крок 5';           // де перемикати: для підказок
 
 const MOD_YES = 'так', MOD_NO = 'ні';
 const MODS = [
-  { id: 'tg', name: '📨 Telegram', what: 'ранковий підсумок, тижневий і місячний звіти, тривоги', def: true },
+  { id: 'tg', name: '📨 Telegram', what: 'щоденний графік, тиждень і місяць, рядок, коли горить (режим і година: «' + NOTIFY_SHEET + '»)', def: true },
   { id: 'credit', name: '💳 Кредитний ліміт і грейс', what: 'борг за лімітом, «мої» проти ліміту, причини, грейс Mono і комісія за перекриття', def: true },
   { id: 'debts', name: '🤝 Борги й розстрочки', what: 'підсумки боргів з «' + REG_SHEET + '» (вид частинами, розстрочка, кредит, позика): Telegram (залишки, платежі, ліміти), ' +
     '«Головне» і шапка журналу; тривоги про позику без платежу й брак рядків приходять і без модуля', def: false },
@@ -138,8 +138,8 @@ const MOD_APPLY = {
   tg: (ss, on) => {
     if (!on) { removeTriggers_(TRG.morning); removeTriggers_(TRG.morningRetry); return 'вимкнено: повідомлень не буде (бот і токен лишаються)'; }
     if (!tgConnected_()) return 'увімкнено; бот ще не підключено: «🚀 Підключення», крок 2';
-    if (!hasTrigger_(TRG.morning)) ensureMorningTrigger_();
-    return 'увімкнено ✓';
+    morningSlotFix_(ss);
+    return 'увімкнено ✓: ' + ntModeText_(ss);
   },
   credit: (ss, on) => {
     mainRowsShow_(ss, MAIN_CREDIT, on);
@@ -196,7 +196,7 @@ const MOD_APPLY = {
  */
 function modulesApply_(ss, force) {
   const want = modRead_(ss);
-  if (!want) return ['Блоку «' + MOD_TITLE + '» ще немає: «🛠 Оновлення таблиці → ⬆️ Оновити зараз».'];
+  if (!want) return ['Блоку «' + MOD_TITLE + '» ще немає: «🧰 Ще → 🛠 Оновлення таблиці → ⬆️ Оновити зараз».'];
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(20 * 1000)) return ['⚠️ Скрипт зайнятий іншою дією; модулі застосуються самі за 15 хв.'];
   const dp = PropertiesService.getDocumentProperties(), was = jsonProp_(dp, 'mods') || {}, out = [];

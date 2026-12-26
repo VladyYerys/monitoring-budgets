@@ -5,6 +5,8 @@
  * ФОП у сім'ї (до 5): ім'я як у колонці «Хто» журналу, група, своя ставка ЄП (рішення місцевої ради), чи платить ВЗ і ЄСВ.
  * Дохід ФОП: факти журналу з категорією «Дохід ФОП» цього учасника (на будь-якому рахунку: ФОП чи картці).
  * Якщо ФОП один, «Хто» не потрібне. Податки по кварталах рахують формули; «✅» або «Сплачено вручну» закривають квартал.
+ * Версія 0.6.0: ставка береться за роком самого періоду (ЄСВ за IV квартал 2026 у січні 2027 рахується за 2026-м), а «✅» і «Сплачено вручну»
+ * запам'ятовуються окремо для кожного року (рік у B20 можна міняти туди й назад).
  * Плани в журналі («🔁 план регулярний», коментар «[ФОП] …»): ЄП і ВЗ 1 і 2 групи щомісяця до 20-го, ЄСВ до 20-го числа після
  * кварталу, ЄП і ВЗ 3 групи: через 50 днів після кварталу. Сплатили (факт тієї ж категорії поруч зі строком): план зникає.
  * Це підказка, не податкова консультація: строки й ставки перевіряйте в ДПС.
@@ -13,11 +15,20 @@
 const FOP_RATE_HEAD = 5, FOP_RATE_FIRST = 6, FOP_RATE_LAST = 10;
 const FOP_HEAD = 13, FOP_FIRST = 14, FOP_LAST = 18, FOP_YEAR = 'B20', FOP_Q_HEAD = 22, FOP_Q_FIRST = 23;
 const FOP_TAG = '[ФОП] ';
-const FOP_RATES_2026 = [2026, 8647, 3328, 332.8, 1729.4, 5, 1902.34, 864.7, 1, 1444049, 7211598, 10091049,
-  'Закон про Держбюджет-2026 і ПКУ (ДПС). ЄП 1 і 2 групи: максимум, ставку вашої громади впишіть у «ФОП у сім\'ї».'];
+const FOP_RATES = [
+  [2026, 8647, 3328, 332.8, 1729.4, 5, 1902.34, 864.7, 1, 1444049, 7211598, 10091049,
+    'Закон про Держбюджет-2026 і ПКУ (ДПС). ЄП 1 і 2 групи: максимум, ставку вашої громади впишіть у «ФОП у сім\'ї».'],
+  [2027, 9546, 3691, 369.1, 1909.2, 5, 2100.12, 954.6, 1, 1594182, 7961364, 11140182,
+    'Закон про Держбюджет-2027 (№ 5119-IX від 10.12.2026) і ПКУ (ДПС). ЄП 1 і 2 групи: максимум, ставку вашої громади впишіть у «ФОП у сім\'ї».'],
+];
+const FOP_YEAR_SWITCH = '-02-21';                         // рік у B20 переходить на новий після строків IV кварталу (ЄСВ 20.01, ЄП і ВЗ 19.02)
 const FOP_RATE_COLS = ['Рік', 'Мінімальна зарплата', 'Прожитковий мінімум', 'ЄП 1 група, ₴/міс (макс.)', 'ЄП 2 група, ₴/міс (макс.)', 'ЄП 3 група, %',
   'ЄСВ, ₴/міс', 'ВЗ 1 і 2 група, ₴/міс', 'ВЗ 3 група, %', 'Ліміт доходу 1 група', 'Ліміт 2 група', 'Ліміт 3 група', 'Джерело'];
 const QN = ['I', 'II', 'III', 'IV'];
+/** Поруч з роком: підказка, а якщо ставок цього року в таблиці «Ставки» немає: попередження (рахує за найновішим рядком). */
+const FOP_YEAR_HINT = '=IF(COUNTIF($A$' + FOP_RATE_FIRST + ':$A$' + FOP_RATE_LAST + ',$B$20)=0,"⚠️ ставок на "&$B$20&" рік у таблиці вгорі немає: рахую за найновішим рядком, ' +
+  'додайте рядок цього року","рік можна змінити: «✅» і «Сплачено вручну» пам\'ятаються окремо для кожного року; після строків IV кварталу перейде сам")';
+function fopYearHint_(sh) { setF_(sh.getRange('C20'), [[FOP_YEAR_HINT]]); sh.getRange('C20').setFontColor('#5f6368'); }
 
 function fopRate_(col) {
   const R = c => '$' + c + '$' + FOP_RATE_FIRST + ':$' + c + '$' + FOP_RATE_LAST;
@@ -32,7 +43,7 @@ function buildFop_(ss) {
     'строки й ставки перевіряйте в ДПС.').setFontColor('#5f6368');
   sh.getRange(4, 1).setValue('Ставки (рядок на рік)').setFontWeight('bold');
   sh.getRange(FOP_RATE_HEAD, 1, 1, FOP_RATE_COLS.length).setValues([FOP_RATE_COLS]).setFontWeight('bold').setWrap(true);
-  sh.getRange(FOP_RATE_FIRST, 1, 1, FOP_RATES_2026.length).setValues([FOP_RATES_2026]);
+  sh.getRange(FOP_RATE_FIRST, 1, FOP_RATES.length, FOP_RATES[0].length).setValues(FOP_RATES);
   sh.getRange(12, 1).setValue('ФОП у сім\'ї').setFontWeight('bold');
   sh.getRange(FOP_HEAD, 1, 1, 11).setValues([['Ім\'я (як у «Хто»)', 'Група (1, 2, 3)', 'Своя ставка ЄП: ₴/міс (1, 2 група) або % (3 група)', 'ВЗ (так / ні)',
     'ЄСВ (так / ні)', 'Дохід з початку року', 'Ліміт групи', 'Використано ліміту', 'Стан', 'Сплачено податків за рік (журнал)', 'Хто (службове)']]).setFontWeight('bold').setWrap(true);
@@ -58,7 +69,10 @@ function buildFop_(ss) {
   sh.getRange('J' + FOP_FIRST + ':J' + FOP_LAST).setNumberFormat('#,##0');
   sh.getRange('K' + FOP_FIRST + ':K' + FOP_LAST).setFontColor('#9aa0a6');
   sh.getRange('A20').setValue('Рік:');
-  sh.getRange(FOP_YEAR).setValue(Number(Utilities.formatDate(new Date(), tz, 'yyyy')));
+  const y0 = Number(Utilities.formatDate(new Date(), tz, 'yyyy'));
+  sh.getRange(FOP_YEAR).setValue(y0);
+  fopYearHint_(sh);
+  PropertiesService.getDocumentProperties().setProperty('fop_seen', String(y0));
   sh.getRange(21, 1).setValue('Квартали').setFontWeight('bold');
   sh.getRange(FOP_Q_HEAD, 1, 1, 14).setValues([['ФОП', 'Квартал', 'Дохід', 'ЄП', 'ВЗ', 'ЄСВ', 'Разом', 'Строк ЄП і ВЗ', 'Строк ЄСВ', 'Сплачено вручну, ₴', '✅',
     'Залишок', 'Початок (службове)', 'Кінець (службове)']]).setFontWeight('bold').setWrap(true);
@@ -117,10 +131,10 @@ function fopIncome_(rows, name, single, from, toExcl) {
 
 /**
  * Чиста функція: які податкові платежі мають стояти в журналі як плани від today до horizon.
- * → [{ key (коментар), date, amount, cat, who }]
+ * rates: ставки або функція рік → ставки (версія 0.6.0: кожен період за ставками свого року). → [{ key (коментар), date, amount, cat, who }]
  */
 function fopWanted_(fops, rates, rows, today, horizon, closed) {
-  const out = [], single = fops.length <= 1;
+  const out = [], single = fops.length <= 1, of = y => (typeof rates === 'function' ? rates(y) : rates);
   const add = (f, what, period, date, amount, cat) => {
     if (date < today || date > horizon || !(amount > 0.005)) return;
     const key = FOP_TAG + f.name + ': ' + what + ' за ' + period;
@@ -132,18 +146,20 @@ function fopWanted_(fops, rates, rows, today, horizon, closed) {
   const y0 = Number(today.slice(0, 4));
   fops.forEach(f => {
     for (let y = y0 - 1; y <= y0 + 1; y++) for (let q = 1; q <= 4; q++) {
+      const rt = of(y);
+      if (!rt) continue;
       const qs = y + '-' + pad2_((q - 1) * 3 + 1) + '-01', qe = addDays_(lastDayOf_(y + '-' + pad2_(q * 3)), 1), period = QN[q - 1] + ' кв. ' + y;
       const esvDue = qe.slice(0, 7) + '-20';
-      if (f.esv) add(f, 'ЄСВ', period, esvDue, 3 * rates.esv, CAT_TAX.esv);
+      if (f.esv) add(f, 'ЄСВ', period, esvDue, 3 * rt.esv, CAT_TAX.esv);
       if (f.group === 3) {
         const due = addDays_(qe, 49), inc = fopIncome_(rows, f.name, single, qs, qe);
-        add(f, 'ЄП', period, due, inc * (f.own === null ? rates.ep3 : f.own) / 100, CAT_TAX.ep);
-        if (f.vz) add(f, 'ВЗ', period, due, inc * rates.vz3 / 100, CAT_TAX.vz);
+        add(f, 'ЄП', period, due, inc * (f.own === null ? rt.ep3 : f.own) / 100, CAT_TAX.ep);
+        if (f.vz) add(f, 'ВЗ', period, due, inc * rt.vz3 / 100, CAT_TAX.vz);
       } else {
         for (let k = 0; k < 3; k++) {
           const ym = y + '-' + pad2_((q - 1) * 3 + 1 + k), mname = MONTHS_UA[Number(ym.slice(5)) - 1] + ' ' + y;
-          add(f, 'ЄП', mname, ym + '-20', f.own === null ? (f.group === 1 ? rates.ep1 : rates.ep2) : f.own, CAT_TAX.ep);
-          if (f.vz) add(f, 'ВЗ', mname, ym + '-20', rates.vz12, CAT_TAX.vz);
+          add(f, 'ЄП', mname, ym + '-20', f.own === null ? (f.group === 1 ? rt.ep1 : rt.ep2) : f.own, CAT_TAX.ep);
+          if (f.vz) add(f, 'ВЗ', mname, ym + '-20', rt.vz12, CAT_TAX.vz);
         }
       }
     }
@@ -151,13 +167,72 @@ function fopWanted_(fops, rates, rows, today, horizon, closed) {
   return out;
 }
 
-/** Закриті вручну квартали («✅»): { 'Ім'я|I кв. 2026': true }. */
+/** Закриті вручну квартали («✅») усіх років: { 'Ім'я|I кв. 2026': true }. Рік на аркуші з клітинок, решта із запам'ятованого (fopYearSync_). */
 function fopClosed_(ss) {
   const sh = ss.getSheetByName(FOP_SHEET), out = {};
   if (!sh) return out;
-  const y = Number(sh.getRange(FOP_YEAR).getValue()) || 0;
-  sh.getRange(FOP_Q_FIRST, 1, 20, 11).getValues().forEach(r => { if (String(r[0]).trim() && String(r[10]).trim() === '✅') out[String(r[0]).trim() + '|' + String(r[1]).trim() + ' ' + y] = true; });
+  const y = Number(sh.getRange(FOP_YEAR).getValue()) || 0, saved = jsonProp_(PropertiesService.getDocumentProperties(), 'fop_marks') || {};
+  Object.keys(saved).filter(k => Number(k) !== y).forEach(k => Object.keys(saved[k]).forEach(id => { if (saved[k][id][1] === '✅') out[id + ' ' + k] = true; }));
+  sh.getRange(FOP_Q_FIRST, 1, FOP_Q_N, 11).getValues().forEach(r => { if (String(r[0]).trim() && String(r[10]).trim() === '✅') out[String(r[0]).trim() + '|' + String(r[1]).trim() + ' ' + y] = true; });
   return out;
+}
+
+/* ---------- рік на аркуші (версія 0.6.0) ---------- */
+
+const FOP_Q_N = 20;                                       // 5 ФОП × 4 квартали
+function fopNames_(sh) { return sh.getRange(FOP_FIRST, 1, FOP_LAST - FOP_FIRST + 1, 1).getValues().map(r => String(r[0]).trim()); }
+
+/** Рік, який має бути на аркуші сам: новий після строків IV кварталу попереднього (FOP_YEAR_SWITCH) або одразу, якщо облік почато вже в новому році. */
+function fopYearDue_(ss, today) {
+  const now = Number(today.slice(0, 4)), set = ss.getSheetByName(SETTINGS_SHEET);
+  const start = set ? dateKey_(set.getRange(SET.start).getValue(), ss.getSpreadsheetTimeZone()) : '';
+  return today >= now + FOP_YEAR_SWITCH || start >= now + '-01-01' ? now : now - 1;
+}
+
+/**
+ * Рік у B20 змінився (ви чи скрипт): «Сплачено вручну» і «✅» року, що був, запам'ятовуються (властивість fop_marks), нового повертаються в клітинки.
+ * Сам рік переходить раз (властивість fop_auto): повернете старий, щоб подивитись, скрипт його не змінить. → рік, на який перейшли, або null
+ */
+function fopYearSync_(ss) {
+  const sh = ss.getSheetByName(FOP_SHEET);
+  if (!sh) return null;
+  const dp = PropertiesService.getDocumentProperties(), due = fopYearDue_(ss, todayKey_(ss)), on = Number(sh.getRange(FOP_YEAR).getValue()) || 0;
+  const seen = Number(dp.getProperty('fop_seen') || 0) || on, auto = Number(dp.getProperty('fop_auto') || 0);
+  const y = on < due && auto < due ? due : on;
+  if (auto < due) dp.setProperty('fop_auto', String(due));
+  if (y !== on) sh.getRange(FOP_YEAR).setValue(y);
+  if (Number(dp.getProperty('fop_seen') || 0) !== y && y) dp.setProperty('fop_seen', String(y));
+  if (!y || seen === y) return null;
+  const rg = sh.getRange(FOP_Q_FIRST, 10, FOP_Q_N, 2), cur = rg.getValues(), saved = jsonProp_(dp, 'fop_marks') || {}, was = {}, names = fopNames_(sh);
+  const id = i => names[Math.floor(i / 4)] + '|' + QN[i % 4] + ' кв.';
+  cur.forEach((r, i) => { if (names[Math.floor(i / 4)] && (!blank_(r[0]) || !blank_(r[1]))) was[id(i)] = [r[0], String(r[1]).trim()]; });
+  if (Object.keys(was).length) saved[seen] = was; else delete saved[seen];
+  const next = saved[y] || {};
+  rg.setValues(cur.map((r, i) => (names[Math.floor(i / 4)] && next[id(i)]) || ['', '']));
+  dp.setProperty('fop_marks', JSON.stringify(saved));
+  return y;
+}
+
+/** Правка на «ФОП»: рік у B20 одразу міняє позначки кварталів; група, ставка чи «✅»: плани оновляться за 15 хв, а не завтра. */
+function fopEdit_(e) {
+  const r = e.range, y = r.getSheet().getRange(FOP_YEAR);
+  if (r.getRow() <= y.getRow() && r.getLastRow() >= y.getRow() && r.getColumn() <= y.getColumn() && r.getLastColumn() >= y.getColumn()) fopYearSync_(r.getSheet().getParent());
+  PropertiesService.getDocumentProperties().deleteProperty('fop_day');
+}
+
+/** Рядки ставок, яких на аркуші ще немає (ваші рядки й ваші ставки не змінюються; вільного рядка немає: нічого). → [роки, що додано] */
+function fopRatesAdd_(ss) {
+  const sh = ss.getSheetByName(FOP_SHEET), added = [];
+  if (!sh) return added;
+  const n = FOP_RATE_LAST - FOP_RATE_FIRST + 1, v = sh.getRange(FOP_RATE_FIRST, 1, n, 1).getValues().map(r => Number(r[0]) || 0);
+  FOP_RATES.forEach(row => {
+    if (v.indexOf(row[0]) >= 0) return;
+    const i = v.indexOf(0);
+    if (i < 0) return;
+    sh.getRange(FOP_RATE_FIRST + i, 1, 1, row.length).setValues([row]);
+    v[i] = row[0]; added.push(row[0]);
+  });
+  return added;
 }
 
 /**
@@ -234,9 +309,10 @@ function tagPlansSync_(ss, tag, want, rows, drop, opt) {
 function fopPlansSync_(ss) {
   const st = { added: 0, updated: 0, removed: 0 };
   if (!ss.getSheetByName(JOURNAL) || !ss.getSheetByName(FOP_SHEET)) return st;
-  const fops = modOn_('fop') ? fopList_(ss) : [], today = todayKey_(ss), rows = readJournal_(ss);
-  const rates = fopRates_(ss, Number(today.slice(0, 4)));
-  const want = fops.length && rates ? fopWanted_(fops, rates, rows, today, lastDayOf_(addDays_(lastDayOf_(today.slice(0, 7)), 1).slice(0, 7)), fopClosed_(ss)) : [];
+  try { fopYearSync_(ss); } catch (e) { /* рік: наступного запуску */ }
+  const fops = modOn_('fop') ? fopList_(ss) : [], today = todayKey_(ss), rows = readJournal_(ss), memo = {};
+  const rates = y => (memo[y] = memo[y] === undefined ? fopRates_(ss, y) : memo[y]);
+  const want = fops.length ? fopWanted_(fops, rates, rows, today, lastDayOf_(addDays_(lastDayOf_(today.slice(0, 7)), 1).slice(0, 7)), fopClosed_(ss)) : [];
   const r = tagPlansSync_(ss, FOP_TAG, want, rows);
   PropertiesService.getDocumentProperties().setProperties({ fop_day: today, fop_t: String(Date.now()) });
   return r;

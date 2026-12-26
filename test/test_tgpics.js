@@ -119,6 +119,7 @@ function setup(o) {
   kit.freeze(env, o.at || T0);
   env.ss.insertSheet('Аркуш1');
   env.ctx.setupTemplate();
+  env.ntMode('Усе');                                                 // графіки після текстів; «Картинка» (лише графіки): test_quiet.js
   env.userProps.setProperties({ tg_token: BOT, tg_chat: '77' });
   env.tg = tg; env.tgBlobs = {};
   env.ss.getSheetByName('Налаштування').getRange('B4').setValue(D(env, '2026-12-01'));     // старт обліку: звіти за лютий і за минулі тижні мають сенс
@@ -449,7 +450,7 @@ t('графіки з «Charts» у новому вигляді: темп без 
   // на аркуші ще порожньо (щойно зібрана таблиця): графіка немає, і це не збій
   const bare = setup({ bare: true });
   ['fc', 'pace', 'b60', 'groups', 'holes6', 'ml'].forEach(k => assert.ok(/немає/.test(none(bare, k)), k));
-  eq(K(c, 'Object.keys(TGP_CHARTS)').length, 15);
+  eq(K(c, 'Object.keys(TGP_CHARTS)').length, 16);
 });
 
 t('кольори: пари перевірено на розрізнюваність і для людей з порушенням сприйняття кольорів; помаранчевий з червоним і зелений з червоним разом не йдуть', () => {
@@ -457,7 +458,7 @@ t('кольори: пари перевірено на розрізнюваніс
   ['fc', 'pace', 'b60', 'groups', 'holes6', 'ml', 'days14', 'today', 'budgets', 'weekDays', 'weekCats', 'planfact', 'periodOps'].forEach(k => { all[k] = draw(env, k).spec.opts.colors; });
   ['monthCats', 'months6'].forEach(k => { all[k] = draw(env, k, { ym: '2027-02' }).spec.opts.colors; });
   // дозволені поєднання (скрипт validate_palette з набору dataviz: різниця ≥ 8 при дейтеранопії та протанопії і ≥ 15 при звичайному зорі; сірий і «доріжка» окремо)
-  const ok = [[BLUE, ORANGE], [BLUE, GREEN], [ORANGE, GREEN], [BLUE, RED], [BLUE, LIGHT], [BLUE, NAVY], [NAVY, RED]].map(x => x.slice().sort().join());
+  const ok = [[BLUE, ORANGE], [BLUE, GREEN], [ORANGE, GREEN], [BLUE, RED], [BLUE, LIGHT], [LIGHT, ORANGE], [LIGHT, RED], [BLUE, NAVY], [NAVY, RED]].map(x => x.slice().sort().join());
   const hues = [BLUE, ORANGE, GREEN, RED, LIGHT, NAVY];
   Object.keys(all).forEach(k => {
     const cs = all[k].filter(x => hues.indexOf(x) >= 0);
@@ -688,18 +689,18 @@ t('кроки таблиці 50 і 51 на старій таблиці: коло
   const env = setup(), c = env.ctx, s50 = K(c, 'STEPS').find(x => x.v === 50), s51 = K(c, 'STEPS').find(x => x.v === 51);
   assert.ok(K(c, 'schemaLast_()') >= 51); assert.strictEqual(s50.done(env.ss), true, 'нова таблиця: колонка вже є'); assert.strictEqual(s51.done(env.ss), true);
   const sh = nt(env);
-  eq(sh.getRange('H4:H5').getValues().map(x => x[0]), ['Графік', 'так']);
+  eq(sh.getRange('H6:H7').getValues().map(x => x[0]), ['Графік', 'так']);
   eq(['morning', 'import', 'period', 'week', 'month', 'planfact', 'update', 'm.soon'].map(id => sh.getRange(rowOf(env, id), 8).getValue()), ['так', 'так', 'так', 'так', 'так', 'так', '', '']);
   eq(sh.getRange(rowOf(env, 'planfact'), 8).getDataValidation().spec.list, ['так', 'ні']);
   assert.strictEqual(sh.getRange(rowOf(env, 'update'), 8).getDataValidation(), null, 'де графіка немає: нічого вибирати');
   assert.ok(sh.isColumnHiddenByUser(7) && !sh.isColumnHiddenByUser(8), 'службова G схована, «Графік» на виду');
-  const note = sh.notes.H4;
+  const note = sh.notes.H6;
   assert.ok(note.indexOf('🌅 Ранковий підсумок: «' + FC + '» і другий графік, щодня інший по колу: «' + DAYS14 + '», «' + PACE + '», «' + BUDGETS + '»') >= 0, note);
   assert.ok(note.indexOf('🏦 Після імпорту з банку: один графік: до 15:00 «' + BUDGETS + '», до 21:00 «' + TODAY_T + '», пізніше «' + PACE + '»') >= 0, note);
   assert.ok(note.indexOf('📊 Тиждень: «' + WEEK_DAYS + '» і «' + WEEK_CATS + '»') >= 0 && note.indexOf('📅 Місяць: «Місяць за категоріями» і «' + MONTHS6 + '»') >= 0, note);
   assert.ok(note.indexOf('📏 План і факт: «' + PLANFACT + '»') >= 0 && note.indexOf('🗓 Імпорт за період: «' + PERIOD + '»') >= 0 && /🖼 Графіки \(перевірка\)/.test(note), note);
   // таблиця з версії 0.5.22 (крок 50 зроблено): «План і факт» ще без вибору, підказка стара; ваші «ні»
-  sh.getRange(rowOf(env, 'planfact'), 8).clearContent().clearDataValidations(); sh.notes.H4 = 'стара підказка';
+  sh.getRange(rowOf(env, 'planfact'), 8).clearContent().clearDataValidations(); sh.notes.H6 = 'стара підказка';
   pic(env, 'import', 'ні'); sh.getRange(rowOf(env, 'week'), 4).setValue('ні'); sh.getRange(rowOf(env, 'morning'), 5).setValue('лише якщо є тривоги');
   sh.getRange(rowOf(env, 'import'), 6).setValue('09.03 18:45 ✅ 18:45');
   env.docProps.setProperty('schema_v', '50'); K(c, 'NT_CACHE_ = null');
@@ -709,19 +710,19 @@ t('кроки таблиці 50 і 51 на старій таблиці: коло
   let s2 = nt(env);
   eq([s2.getRange(rowOf(env, 'planfact'), 8).getValue(), s2.getRange(rowOf(env, 'import'), 8).getValue(), s2.getRange(rowOf(env, 'week'), 4).getValue(), s2.getRange(rowOf(env, 'morning'), 5).getValue(),
     s2.getRange(rowOf(env, 'import'), 6).getValue()], ['так', 'ні', 'ні', 'лише якщо є тривоги', '09.03 18:45 ✅ 18:45'], 'нове «так» для «План і факт», ваше лишилось');
-  assert.ok(s2.notes.H4.indexOf('щодня інший') > 0);
+  assert.ok(s2.notes.H6.indexOf('щодня інший') > 0);
   let rep = JSON.parse(env.docProps.getProperty('schema_last')), lines = rep.steps.find(x => x.v === 51).lines.join(' ');
   assert.ok(/свої в кожного сповіщення/.test(lines) && lines.indexOf('📊 Тиждень: «' + WEEK_DAYS + '» і «' + WEEK_CATS + '»') >= 0 && /головні цифри стоять у підписі/.test(lines), lines);
   // таблиця до 0.5.22: колонки H немає зовсім (7 колонок): обидва кроки підряд
-  s2.getRange('H1:H40').clearContent().clearDataValidations(); delete s2.notes.H4; s2.maxC = 7;
+  s2.getRange('H1:H40').clearContent().clearDataValidations(); delete s2.notes.H6; s2.maxC = 7;
   env.docProps.setProperty('schema_v', '49'); K(c, 'NT_CACHE_ = null');
   eq([s50.done(env.ss), s51.done(env.ss)], [false, false]);
   assert.strictEqual(c.ntPicOn_('morning', env.ss), true, 'до кроку: графіки типово є');
   assert.strictEqual(c.schemaTick_(env.ss), true);
   s2 = nt(env);
-  eq([s50.done(env.ss), s51.done(env.ss), s2.getRange('H4').getValue(), s2.getRange(rowOf(env, 'planfact'), 8).getValue(), s2.getRange(rowOf(env, 'week'), 4).getValue()], [true, true, 'Графік', 'так', 'ні']);
+  eq([s50.done(env.ss), s51.done(env.ss), s2.getRange('H6').getValue(), s2.getRange(rowOf(env, 'planfact'), 8).getValue(), s2.getRange(rowOf(env, 'week'), 4).getValue()], [true, true, 'Графік', 'так', 'ні']);
   const p = s2.prots.find(x => /Monitoring Budgets/.test(x.getDescription()));
-  assert.ok(p && p.unprot.some(a => /^H5:H\d+$/.test(a)) && p.unprot.some(a => /^D5:E\d+$/.test(a)), JSON.stringify(p && p.unprot));
+  assert.ok(p && p.unprot.some(a => /^H7:H\d+$/.test(a)) && p.unprot.some(a => /^D7:E\d+$/.test(a)), JSON.stringify(p && p.unprot));
   rep = JSON.parse(env.docProps.getProperty('schema_last'));
   eq(rep.steps.map(x => x.v).filter(v => v === 50 || v === 51), [50, 51]);
   lines = rep.steps.find(x => x.v === 50).lines.join(' ');

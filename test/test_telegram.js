@@ -14,6 +14,7 @@ function setup(extra) {
   } }, extra || {}));
   env.ss.insertSheet('Аркуш1');
   env.ctx.setupTemplate();
+  env.ntMode('Усе');                                                 // тут перевіряємо тексти; режими «Картинка» і «Тиша»: test_quiet.js
   env.sent = sent;
   return env;
 }
@@ -28,13 +29,13 @@ function mainValues(env, vals) {
 }
 const D = k => new Date(Date.UTC(+k.slice(0, 4), +k.slice(5, 7) - 1, +k.slice(8, 10), 10));
 
-t('connect: token and chat only in user properties; «підключено» sent; morning trigger at 05:00', () => {
+t('connect: token and chat only in user properties; «підключено» sent; morning trigger at the hour from «🔔 Сповіщення» (7:00)', () => {
   const env = setup();
   env.ctx.connectTelegram();
   assert.strictEqual(env.userProps.getProperty('tg_token'), BOT);
   assert.strictEqual(env.userProps.getProperty('tg_chat'), '77');
   assert.ok(/підключено/.test(env.sent[0]));
-  assert.ok(env.triggers.some(t => t.getHandlerFunction() === 'mbsMorning' && t.spec.hour === 5));
+  assert.ok(env.triggers.some(t => t.getHandlerFunction() === 'mbsMorning' && t.spec.hour === 7 && t.spec.minute === 0));
   const cells = env.ss.getSheets().flatMap(s => Array.from(s.cells.values()).map(x => String(x.v)));
   assert.ok(cells.every(v => v.indexOf(BOT) < 0));
 });

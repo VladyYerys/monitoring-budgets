@@ -58,6 +58,9 @@ details{margin:8px 0}summary{cursor:pointer;color:#5f6368}
 <div class="qr" id="tqr"></div><p class="c"><a id="tbot" href="#">Відкрити бота</a></p><p class="c" id="tstat"></p>
 <button id="tgrp" onclick="tgGroup()">QR для сімейної групи</button></div>
 <div id="tdone"></div>
+<div id="tnt" class="hide"><p class="t">Що надсилати</p><div id="ntm"></div>
+<div class="row">Година: <select id="nth" onchange="ntSave()"></select></div>
+<label class="mod"><input type="checkbox" id="ntv" onchange="ntSave()"><span><b>Рядок, коли горить</b><br><span class="hint" id="ntvw"></span></span></label></div>
 <button class="pri" onclick="go(3)">Далі</button></div></div>
 
 <div class="step" id="s3"><div class="sh" onclick="toggle(3)"><span class="n">3</span>Регулярні платежі<span class="st" id="st3"></span></div><div class="sb">
@@ -98,7 +101,7 @@ details{margin:8px 0}summary{cursor:pointer;color:#5f6368}
 <button onclick="call('disconnectPrivat')">Відключити ПриватБанк</button><button onclick="call('disconnectTelegram')">Відключити Telegram</button>
 <button onclick="call('calendarOff')">Календар: видалити</button><button onclick="call('protectionOnMenu')">Захист: увімкнути</button>
 <button onclick="call('removeProtection')">Захист: прибрати</button>
-<p class="hint">Модулі: крок 5 (меню «🧩 Модулі»). Ця панель: меню «🚀 Підключення».</p></details>
+<p class="hint">Модулі: крок 5 (меню «🧰 Ще → 🧩 Модулі»). Ця панель: меню «🚀 Підключення».</p></details>
 
 <script>
   var GO = /*GO*/0, S = null, monoToken = '', poll = null, polls = 0, polling = false, sug = [], tg = null, grp = false;
@@ -145,7 +148,13 @@ details{margin:8px 0}summary{cursor:pointer;color:#5f6368}
     el('fopw').innerHTML = s.members.map(function (m) { return '<option>' + h(m) + '</option>'; }).join('');
     el('mstat').innerHTML = (b.mono.length ? '<p class="ok">✓ Mono: ' + h(b.mono.join(', ')) + '</p>' : '') +
       (b.privat.length ? '<p class="ok">✓ ПриватБанк: ' + h(b.privat.join(', ')) + '</p>' : '');
-    el('tdone').innerHTML = s.tg.connected ? '<p class="ok">✓ Бот @' + h(s.tg.bot) + ' підключено. Підсумок щодня о 05:00.</p>' : '';
+    el('tdone').innerHTML = s.tg.connected ? '<p class="ok">✓ Бот @' + h(s.tg.bot) + ' підключено.</p>' : '';
+    el('tnt').className = s.tg.connected ? '' : 'hide';
+    el('ntm').innerHTML = s.nt.modes.map(function (m) {
+      return '<label class="mod"><input type="radio" name="ntm" value="' + h(m.id) + '"' + (m.id === s.nt.mode ? ' checked' : '') + ' onchange="ntSave()"><span><b>' + h(m.id) +
+        '</b><br><span class="hint">' + h(m.what) + '</span></span></label>'; }).join('');
+    el('nth').innerHTML = s.nt.hours.map(function (x) { return '<option value="' + x + '"' + (x === s.nt.hour ? ' selected' : '') + '>' + x + ':00</option>'; }).join('');
+    el('ntv').checked = s.nt.voice; el('ntvw').textContent = s.nt.voiceWhat;
     if (s.tg.link && !poll) { tg = s.tg.link; showTg(); startPoll(); }
     el('rc').innerHTML = catOptions('');
     el('rlist').innerHTML = s.reg.items.length ? '<p class="t">На аркуші «Регулярні»</p>' + s.reg.items.map(function (r) {
@@ -202,6 +211,7 @@ details{margin:8px 0}summary{cursor:pointer;color:#5f6368}
     run('cnTgToken', [t], function (r) { el('ttok').value = ''; tg = r; grp = false; showTg(); startPoll(); load(); }, '⏳ Перевіряю бота…');
   }
   function tgGroup() { grp = !grp; showTg(); }
+  function ntSave() { run('cnNotify', [document.querySelector('input[name=ntm]:checked').value, Number(el('nth').value), el('ntv').checked], render); }
   function stopPoll() { if (poll) clearInterval(poll); poll = null; }
   function startPoll() {
     stopPoll(); polls = 0; el('tstat').textContent = 'Чекаю на Start…';
@@ -298,7 +308,7 @@ details{margin:8px 0}summary{cursor:pointer;color:#5f6368}
   function finish() {
     run('cnFinish', [], function (r) {
       note('<span class="ok">✓ Готово: основного ' + r.done + ' з ' + r.need + '.</span>' + (r.warnings.length ? '<br>' + h(r.warnings.join(' ')) : '') +
-        ' Модулі: крок 5. Які сповіщення надсилати: аркуш «🔔 Сповіщення». З ШІ: напишіть Gemini «Прочитай аркуш «⚡ Швидке підключення» і налаштуй зі мною таблицю» (аркуш схований). ' +
+        ' Модулі: крок 5. Сповіщення: крок 2. З ШІ: напишіть Gemini «Прочитай аркуш «⚡ Швидке підключення» і налаштуй зі мною таблицю» (аркуш схований). ' +
         '<a href="#" onclick="google.script.host.close();return false">Закрити</a>');
     });
   }

@@ -352,7 +352,12 @@ function makeEnv(opts = {}) {
     getFolderById: id => { const f = folders.find(x => x.id === id); if (!f) throw new Error('no folder'); return f; }, getRootFolder: () => root };
   // ---------- Triggers / props / lock ----------
   const triggers = []; let tid = 0;
-  const ScriptApp = { getProjectTriggers: () => triggers.slice(), deleteTrigger: t => triggers.splice(triggers.indexOf(t), 1),
+  // дозволи: opts.noScopes: кінці адрес дозволів, галочки яких людина зняла на екрані згоди (типово дано все)
+  const SCOPES = ['spreadsheets', 'drive', 'script.external_request', 'script.scriptapp', 'script.container.ui', 'calendar', 'documents'];
+  const authInfo = () => { const no = opts.noScopes || []; return { getAuthorizationStatus: () => (no.length ? 'REQUIRED' : 'NOT_REQUIRED'), getAuthorizationUrl: () => (no.length ? 'https://accounts.google.com/consent?x=1' : null),
+    getAuthorizedScopes: () => SCOPES.filter(s => no.indexOf(s) < 0).map(s => (s === 'calendar' ? 'https://www.google.com/calendar/feeds' : 'https://www.googleapis.com/auth/' + s)) }; };
+  const ScriptApp = { AuthMode: { FULL: 'FULL' }, AuthorizationStatus: { REQUIRED: 'REQUIRED', NOT_REQUIRED: 'NOT_REQUIRED' }, getAuthorizationInfo: authInfo,
+    getProjectTriggers: () => triggers.slice(), deleteTrigger: t => triggers.splice(triggers.indexOf(t), 1),
     newTrigger: h => { const spec = {}; const b = { timeBased: () => b, atHour: x => (spec.hour = x, b), nearMinute: x => (spec.minute = x, b), everyDays: x => (spec.days = x, b), after: x => (spec.after = x, b),
       everyMinutes: x => (spec.min = x, b), inTimezone: z => (spec.tz = z, b), forSpreadsheet: () => b, onEdit: () => (spec.onEdit = true, b), onChange: () => (spec.onChange = true, b), create: () => { const id = 'T' + (++tid); const t = { getHandlerFunction: () => h, getUniqueId: () => id, spec }; triggers.push(t); return t; } }; return b; } };
   const mkProps = () => { const st = {}; return { st, getProperty: k => (k in st ? st[k] : null), setProperty: (k, v) => { st[k] = String(v); },
@@ -429,7 +434,7 @@ function makeEnv(opts = {}) {
     prompt: (t, m) => { calls.prompts.push([t, m]);
       const a = Array.isArray(opts.promptText) ? (opts.promptText.length ? opts.promptText.shift() : '') : (opts.promptText || '');
       return { getSelectedButton: () => (a === null ? 'CANCEL' : opts.promptButton || 'OK'), getResponseText: () => (a === null ? '' : a) }; },
-    showModalDialog: (h, t) => calls.dialogs.push({ t, html: h.html }),
+    showModalDialog: (h, t) => { if ((opts.noScopes || []).indexOf('script.container.ui') >= 0) throw new Error('Specified permissions are not sufficient to call Ui.showModalDialog.'); calls.dialogs.push({ t, html: h.html }); },
     showSidebar: h => { calls.sidebars = (calls.sidebars || []).concat([{ t: h.title, html: h.html }]); },
     createMenu: () => { const m = { items: [], addItem: (a, b) => (m.items.push(b), m), addSeparator: () => m, addSubMenu: s => (m.items.push(...s.items), m), addToUi: () => (calls.menu = m.items) }; return m; },
   };
@@ -455,7 +460,7 @@ function makeEnv(opts = {}) {
           build: () => ({ getAs: () => pngOf('data', spec), getBlob: () => pngOf('data', spec) }) };
         return b;
       } }))),
-    SpreadsheetApp: { getActive: () => ss, flush: () => {}, openById: id => { if (!others[id]) throw new Error('no spreadsheet ' + id); calls.opened = (calls.opened || []).concat([id]); return others[id]; }, getUi: () => { if (opts.noUi) throw new Error('no ui'); return ui; },
+    SpreadsheetApp: { getActive: () => { if ((opts.noScopes || []).indexOf('spreadsheets') >= 0) throw new Error('Specified permissions are not sufficient to call SpreadsheetApp.getActive.'); return ss; }, flush: () => {}, openById: id => { if (!others[id]) throw new Error('no spreadsheet ' + id); calls.opened = (calls.opened || []).concat([id]); return others[id]; }, getUi: () => { if (opts.noUi) throw new Error('no ui'); return ui; },
       ProtectionType: { SHEET: 'SHEET', RANGE: 'RANGE' }, newDataValidation: () => new DVB(), newConditionalFormatRule: () => new CFB(),
       DataValidationCriteria: { VALUE_IN_LIST: 'VALUE_IN_LIST', VALUE_IN_RANGE: 'VALUE_IN_RANGE' },
       CopyPasteType: { PASTE_FORMAT: 'PASTE_FORMAT', PASTE_DATA_VALIDATION: 'PASTE_DATA_VALIDATION' },
@@ -540,6 +545,12 @@ function makeEnv(opts = {}) {
   return { snap: snapState, ctx, ss, sheets, opts, Sheet: (n) => ss.insertSheet(n), calls, docProps, userProps, triggers, files, isLocked: () => locked, Utilities, tz, colNum, colStr, cals,
     addFile, addSheetFile, root, docs,
     // інша таблиця (наприклад, стара копія шаблону з іншого makeEnv) для SpreadsheetApp.openById
-    addSpreadsheet: (id, other) => { others[id] = other; } };
+    addSpreadsheet: (id, other) => { others[id] = other; },
+    // режим сповіщень («Тиша», «Картинка», «Усе»), година й «коли горить»: ніби людина вибрала їх угорі «🔔 Сповіщень»
+    ntMode: (mode, hour, voice) => {
+      const sh = ss.getSheetByName('🔔 Сповіщення');
+      sh.getRange('B2').setValue(mode); if (hour) sh.getRange('B3').setValue('о ' + hour + ':00'); if (voice) sh.getRange('B4').setValue(voice);
+      vm.runInContext('NT_CACHE_ = null', ctx);
+    } };
 }
 module.exports = { makeEnv, colNum, colStr, parseA1 };

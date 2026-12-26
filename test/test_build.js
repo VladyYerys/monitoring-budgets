@@ -137,7 +137,7 @@ t('setup again (e.g. in a copy of the template): data sheets untouched, only mis
   assert.strictEqual(env.ss.getSheetByName('Журнал').getRange('B5').getValue(), 100);
   assert.strictEqual(env.triggers.length, 4);
   assert.strictEqual(env.docProps.getProperty('mbs'), 'monitoring-budgets-template', 'мітка відновлена з прихованої клітинки');
-  assert.strictEqual(env.files.length, 1, 'перед змінами в таблиці з даними: копія');
+  assert.strictEqual(env.files.length, 0, 'свіжа копія (0.6.0): старі кроки не повторюються, тож і копії на Диск немає (докладно: test_newcomer.js)');
 });
 
 console.log(n + ' tests passed');

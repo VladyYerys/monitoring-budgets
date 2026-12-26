@@ -403,7 +403,7 @@ function advisorLines_(ss) {
   const dp = PropertiesService.getDocumentProperties(), tz = ss.getSpreadsheetTimeZone(), err = jsonProp_(dp, 'adv_err'), t = dp.getProperty('adv_t');
   if (!modOn_('advisor')) return ['Модуль вимкнено (' + MOD_WHERE + ').'];
   const out = [t ? 'Знімок оновлено ' + Utilities.formatDate(new Date(Number(t)), tz, 'dd.MM HH:mm') + ' (' + (dp.getProperty('adv_chars') || '?') + ' знаків), рівень: ' + esc_(advLevel_(ss)) + '.'
-    : 'Знімка ще немає: з\'явиться сам після 05:00 або «🤖 Радник Gemini → 🔄 Оновити знімок зараз».'];
+    : 'Знімка ще немає: з\'явиться сам після 05:00 або «🧰 Ще → 🤖 Радник Gemini → 🔄 Оновити знімок зараз».'];
   if (err) out.push('⚠️ Помилка ' + Utilities.formatDate(new Date(Number(err.t)), tz, 'dd.MM HH:mm') + ': ' + esc_(err.msg));
   return out;
 }
@@ -416,7 +416,7 @@ function advisorSnapshotNow() {
   if (!modOn_('advisor')) modSet_(ss, 'advisor', true);
   let r;
   try { r = snapshotWrite_(ss); } catch (e) { show_('🤖 Радник Gemini', ['⚠️ Знімок не записано: ' + esc_(e && e.message || e)]); return; }
-  show_('🤖 Знімок оновлено', [link_(r.url, ADV_DOC) + ' (' + r.chars + ' знаків).', 'Далі сам щодня після 0' + ADV_HOUR + ':00. Як підключити навичку: «🤖 Радник Gemini → 🤖 Як підключити навичку».']);
+  show_('🤖 Знімок оновлено', [link_(r.url, ADV_DOC) + ' (' + r.chars + ' знаків).', 'Далі сам щодня після 0' + ADV_HOUR + ':00. Як підключити навичку: «🧰 Ще → 🤖 Радник Gemini → 🤖 Як підключити навичку».']);
 }
 
 /** Вікно: посилання на знімок, одне повідомлення для чату Gemini (кнопка «Скопіювати») і запасні способи. */
@@ -427,7 +427,7 @@ function advisorNow() {
   const lines = [
     modOn_('advisor') ? '' : '⚠️ Модуль «🤖 Радник Gemini» вимкнено: увімкніть (' + MOD_WHERE + ') або натисніть «🔄 Оновити знімок зараз».',
     doc ? 'Знімок: ' + link_(url, ADV_DOC) + ' (на вашому Диску, оновлюється щодня). У тексті для Gemini пряме посилання на нього: Gemini відкриє знімок одразу, без пошуку.'
-      : 'Знімка ще немає: «🤖 Радник Gemini → 🔄 Оновити знімок зараз», тоді в тексті для Gemini буде пряме посилання на нього (без знімка Gemini шукатиме документ за назвою).',
+      : 'Знімка ще немає: «🧰 Ще → 🤖 Радник Gemini → 🔄 Оновити знімок зараз», тоді в тексті для Gemini буде пряме посилання на нього (без знімка Gemini шукатиме документ за назвою).',
     advSkillRelink_() ? '⚠️ Знімок на Диску створено заново: скопіюйте текст ще раз, щоб у навичці було нове посилання.' : '',
     '<b>Як підключити навичку</b> (особистий акаунт Google, 18+; навичка версії ' + ADV_SKILL.v + '):',
     '1. <button onclick="cp()">📋 Скопіювати для Gemini</button> <span id="ok"></span>',

@@ -29,7 +29,8 @@ function onEdit(e) {
     }
     return;
   }
-  if (sh.getName() === NOTIFY_SHEET) { NT_CACHE_ = null; return; }        // «🔔 Сповіщення»: наступне сповіщення прочитає заново
+  if (sh.getName() === NOTIFY_SHEET) { try { ntEdit_(e); } catch (x) { NT_CACHE_ = null; } return; }   // «🔔 Сповіщення»: режим, година; наступне сповіщення прочитає заново
+  if (sh.getName() === FOP_SHEET) { try { fopEdit_(e); } catch (x) { /* рік і плани: наступного запуску */ } return; }
   if (sh.getName() !== JOURNAL) return;
   try { protectEdit_(e); } catch (x) { /* захист не критичний: копія таблиці щоночі */ }    // стерли записане: повертаємо (14_Protect.gs)
   const r0 = e.range.getRow(), r1 = e.range.getLastRow(), c0 = e.range.getColumn(), c1 = e.range.getLastColumn();
@@ -114,6 +115,7 @@ function mbsTickDo_() {
   const did = () => { worked = true; perfWork_(); };
   try { if (schemaTick_(ss)) { did(); perfLap_('schema'); return; } } catch (e) { /* звіт: «🩺 Стан таблиці» */ }   // кроки таблиці ставлять позначку самі (schemaRun_)
   try { if (modulesIfChanged_(ss) !== null) did(); } catch (e) { did(); }
+  try { ntIfEdited_(ss); } catch (e) { /* година сповіщень: наступного запуску */ }
   perfLap_('mods');
   const dp = PropertiesService.getDocumentProperties();
   const last = Number(dp.getProperty('lastEdit') || 0);

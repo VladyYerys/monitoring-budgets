@@ -5,6 +5,8 @@
  * «🚀 Почати» у порожній таблиці проходить усі кроки. Після нового коду mbsTick (кожні 15 хв) бачить нові кроки,
  * робить копію таблиці й застосовує їх по черзі. Кожен крок спершу перевіряє, чи вже зроблено (done), і будує лише те,
  * чого бракує: аркуші з вашими даними (журнал, довідник, налаштування, залишки, правила) ніколи не перебудовуються.
+ * «Зробити копію» властивостей і розкладів не копіює, тож версія й позначки зроблених кроків стоять ще й у схованій клітинці «Налаштувань» (copyStamp_):
+ * перший клік у свіжій копії лише ставить розклади, а не проходить старі кроки знову (copyAdopt_, версія 0.6.0).
  * Новий крок: функція тут або в окремому файлі, рядок у STEPS.
  */
 
@@ -158,6 +160,12 @@ const STEPS = [
     '«в обробці» більше не зависає: імпорт питає банк від найстарішої такої операції; відомий отримувач дає категорію; закриті борги йдуть в архів, ' +
     'коли на «' + REG_SHEET + '» мало місця',
     auto: ss => stepHints56_(ss), done: ss => !ss.getSheetByName(JOURNAL) || PropertiesService.getDocumentProperties().getProperty('hints_v56') === '1' },
+  { v: 57, title: '🧾 «' + FOP_SHEET + '»: ставки, строки й ліміти на 2027 рік; податок рахується за ставкою року, за який платите (ЄСВ за IV квартал 2026 у січні: за 2026-м); ' +
+    '«✅» і «Сплачено вручну» окремо для кожного року; рік на аркуші після 20 лютого переходить сам',
+    auto: ss => stepFop57_(ss), done: ss => fopOk57_(ss) },
+  { v: 58, title: '🔕 Менше Telegram: режим «Тиша · Картинка · Усе» і година вгорі «' + NOTIFY_SHEET + '». Типово «Картинка»: щодня о 7:00 один графік «Гроші до зарплати», ' +
+    'тиждень і місяць теж картинками, без тексту й звуку; один рядок зі звуком, лише коли горить. Усе, як було: режим «Усе»',
+    auto: ss => stepQuiet58_(ss), done: ss => quietOk58_(ss) },
 ];
 /** Остання версія таблиці в цьому коді. */
 function schemaLast_() { return STEPS[STEPS.length - 1].v; }
@@ -345,7 +353,7 @@ function stepStart12_(ss) {
 function stepRules13_(ss) {
   const add = rulesUpgrade13_(ss);
   return [add.length ? 'Додано стартових правил: ' + add.length + ' (' + add.filter((x, i, a) => a.indexOf(x) === i).join(', ') + ').' : 'Нових стартових правил не треба.',
-    'Без правила: переказ між своїми рахунками, закриття плану й категорія за історією ставляться самі. «Де шукати: отримувач»: назва, IBAN чи ЄДРПОУ (меню «🔎 Сирі дані Mono»).'];
+    'Без правила: переказ між своїми рахунками, закриття плану й категорія за історією ставляться самі. «Де шукати: отримувач»: назва, IBAN чи ЄДРПОУ (меню «🧰 Ще → 🔎 Сирі дані Mono»).'];
 }
 
 /** Версія 15: «Старт» → «⚡ Швидке підключення» (стан і інструкція для ШІ); першою вкладкою, на виду. Модулі й дані не змінюються. */
@@ -620,7 +628,7 @@ function stepMoney44_(ss) {
     }
   }
   if (redo.length) out.push('«' + HISTORY_SHEET + '» має старі цифри за ' + redo.sort().map(ymName_).join(', ') + ': перезапишіть ' + (redo.length > 1 ? 'їх' : 'його') +
-    ' з меню «📚 Записати місяць в «Історію»…».');
+    ' з меню «🧰 Ще → 📚 Записати місяць в «Історію»…».');
   PropertiesService.getDocumentProperties().setProperty('refund_fix', '1');
   return out;
 }
@@ -880,11 +888,12 @@ function stepSmall49_(ss) {
   return out;
 }
 
-/** Версія 50: «🔔 Сповіщення» вже з колонкою «Графік». */
-function picsOk50_(ss) {
-  const sh = ss.getSheetByName(NOTIFY_SHEET);
-  return !!sh && sh.getMaxColumns() >= NT_PIC_COL && String(sh.getRange(NT_HEAD, NT_PIC_COL).getValue()) === NT_COLS[NT_PIC_COL - 1];
+/** Рядок заголовка таблиці на «🔔 Сповіщеннях» за колонкою «Графік» (до версії 58 він був 4-й); немає: 0. */
+function ntHeadRow_(sh) {
+  return !sh || sh.getMaxColumns() < NT_PIC_COL ? 0 : sh.getRange(1, NT_PIC_COL, NT_FIRST, 1).getValues().findIndex(r => String(r[0]) === NT_COLS[NT_PIC_COL - 1]) + 1;
 }
+/** Версія 50: «🔔 Сповіщення» вже з колонкою «Графік». */
+function picsOk50_(ss) { return ntHeadRow_(ss.getSheetByName(NOTIFY_SHEET)) > 0; }
 
 /** Версія 50 (0.5.22): колонка «Графік» на «🔔 Сповіщеннях». Ваші «так» / «ні» й умови лишаються; журнал і цифри не міняються. */
 function stepPics50_(ss) {
@@ -892,15 +901,15 @@ function stepPics50_(ss) {
   try { if (modOn_('backup') && PropertiesService.getDocumentProperties().getProperty('prot') === 'on') applyProtection_(ss); } catch (e) { /* захист не критичний */ }
   return ['Після тексту сповіщення тепер приходить відповідний графік картинкою, окремим тихим повідомленням. ' + NT.filter(x => x.pics).map(x => x.name + ': ' + tgpWhat_(x.id)).join('; ') + '.',
     '«' + NOTIFY_SHEET + '»: нова колонка «' + NT_COLS[NT_PIC_COL - 1] + '», «' + MOD_NO + '» прибирає картинку з цього сповіщення. Подивитись усі графіки одразу: ' +
-    'меню «📨 Telegram зараз → 🖼 Графіки (перевірка)».'];
+    'меню «🧰 Ще → 📨 Telegram зараз → 🖼 Графіки (перевірка)».'];
 }
 
 /** Версія 51: «📏 План і факт» уже з вибором у колонці «Графік», підказка колонки нова (про графік дня в ранковому). */
 function picsOk51_(ss) {
-  const sh = ss.getSheetByName(NOTIFY_SHEET), c = ntConf_(ss).planfact;
-  if (!sh || !c || !picsOk50_(ss)) return false;
+  const sh = ss.getSheetByName(NOTIFY_SHEET), c = ntConf_(ss).planfact, head = ntHeadRow_(sh);
+  if (!sh || !c || !head) return false;
   const v = String(sh.getRange(c.row, NT_PIC_COL).getValue());
-  return (v === MOD_YES || v === MOD_NO) && String(sh.getRange(NT_HEAD, NT_PIC_COL).getNote()).indexOf('щодня інший') >= 0;
+  return (v === MOD_YES || v === MOD_NO) && String(sh.getRange(head, NT_PIC_COL).getNote()).indexOf('щодня інший') >= 0;
 }
 
 /** Версія 51 (0.5.23): свої графіки на кожне сповіщення. На аркуші: «Графік» і для «📏 План і факт», нова підказка колонки. Ваші «так» / «ні» лишаються. */
@@ -910,7 +919,7 @@ function stepPics51_(ss) {
   try { if (modOn_('backup') && PropertiesService.getDocumentProperties().getProperty('prot') === 'on') applyProtection_(ss); } catch (e) { /* захист не критичний */ }
   return ['Графіки в Telegram тепер свої в кожного сповіщення. ' + NT.filter(x => x.pics).map(x => x.name + ': ' + tgpWhat_(x.id)).join('; ') + '.',
     'Картинки в новому вигляді: більші підписи, легенда вгорі, вісь у тисячах; головні цифри стоять у підписі під картинкою. Подивитись усі одразу: ' +
-    'меню «📨 Telegram зараз → 🖼 Графіки (перевірка)». Вимикач той самий: «' + NOTIFY_SHEET + '», колонка «' + NT_COLS[NT_PIC_COL - 1] + '».'];
+    'меню «🧰 Ще → 📨 Telegram зараз → 🖼 Графіки (перевірка)». Вимикач той самий: «' + NOTIFY_SHEET + '», колонка «' + NT_COLS[NT_PIC_COL - 1] + '».'];
 }
 
 /** Версія 53: формули «з моїх» / «з ліміту» з поверненнями; лічильник «без причини» на «Головному» лише для витрат. */
@@ -1557,12 +1566,90 @@ function journalHasAccounts_(ss) {
   return !!j && j.getMaxColumns() >= colNum_(JC.acct) && String(j.getRange(JC.acct + J_HEAD).getValue()).indexOf('Рахунок') === 0;
 }
 
+/* ---------- версія 57 (0.6.0): ФОП на новий рік ---------- */
+
+function fopOk57_(ss) {
+  const sh = ss.getSheetByName(FOP_SHEET);
+  if (!sh) return true;
+  const have = sh.getRange(FOP_RATE_FIRST, 1, FOP_RATE_LAST - FOP_RATE_FIRST + 1, 1).getValues().map(r => Number(r[0]) || 0);
+  return (FOP_RATES.every(r => have.indexOf(r[0]) >= 0) || have.every(x => x)) && String(sh.getRange('C20').getFormula()) !== '';
+}
+
+function stepFop57_(ss) {
+  const sh = ss.getSheetByName(FOP_SHEET), y = fopRatesAdd_(ss);
+  fopYearHint_(sh);
+  fopYearSync_(ss);                                                       // з якого року починаємо пам'ятати позначки кварталів
+  PropertiesService.getDocumentProperties().deleteProperty('fop_day');    // плани податків нового року: з новими ставками вже за 15 хв, а не завтра
+  return [y.length ? 'Додано ставки на ' + y.join(', ') + ' рік (таблиця «Ставки»; ваші рядки не змінено).' : 'Ставки нового року вже були.',
+    'Кожен податок рахується за ставкою свого року; після строків IV кварталу (20 лютого) рік на аркуші перейде сам, «✅» і «Сплачено вручну» минулого року не зникнуть.'];
+}
+
+/* ---------- версія 58 (0.6.0): режими сповіщень ---------- */
+
+function quietOk58_(ss) {
+  const sh = ss.getSheetByName(NOTIFY_SHEET);
+  return !sh || NT_MODES.indexOf(String(sh.getRange(NT_MODE_CELL).getValue()).trim()) >= 0;
+}
+
+/** Вибори вгорі «🔔 Сповіщень» (типово «Картинка», 7:00), розклад на нову годину. Ваші «так» / «ні» й умови в таблиці лишаються (діють у режимі «Усе»). */
+function stepQuiet58_(ss) {
+  buildNotify_(ss);
+  let slot = false;
+  try { if (tgReady_() && hasTrigger_(TRG.morning)) slot = morningSlotFix_(ss); } catch (e) { /* годину поставить наступний запуск */ PropertiesService.getDocumentProperties().setProperty('nt_edit', '1'); }
+  try { if (modOn_('backup') && PropertiesService.getDocumentProperties().getProperty('prot') === 'on') applyProtection_(ss); } catch (e) { /* захист не критичний */ }
+  const set = ntSet_(ss);
+  return ['Режим «' + set.mode + '»: ' + NT_MODE_WHAT[set.mode] + '. Година: ' + ntHour_(set.hour) + (slot ? ' (розклад переставлено)' : '') + '.',
+    'Рядок, коли горить: ' + NT_VOICE_WHAT + '.',
+    'Змінити: «' + NOTIFY_SHEET + '», угорі, або «🚀 Підключення», крок 2. Режим «Усе» повертає тексти й таблицю сповіщень, ваші «так» / «ні» в ній на місці.'];
+}
+
 /** Аркуші в зручному порядку; порожній стартовий аркуш прибрати. */
 function tidySheets_(ss) {
   const ours = SHEET_ORDER.filter(n => !!ss.getSheetByName(n));
   ss.getSheets().filter(s => ours.indexOf(s.getName()) < 0 && s.getLastRow() === 0 && s.getLastColumn() === 0).forEach(s => { if (ss.getSheets().length > 1) ss.deleteSheet(s); });
   if (ss.setActiveSheet && ss.moveActiveSheet) ours.forEach((n, i) => { ss.setActiveSheet(ss.getSheetByName(n)); ss.moveActiveSheet(i + 1); });
   sheetsVisibility_(ss);
+}
+
+/* ---------- свіжа копія шаблону (версія 0.6.0) ---------- */
+
+/** Позначки кроків у властивостях документа (без них крок вважався б незробленим). prot: лише «off» (захист зняли самі). */
+const COPY_FLAGS = ['reg_ex', 'reg_ex2', 'reg_ex3', 'rules_v13', 'shops_v21', 'tax_v23', 'reg_style_v25', 'jfix_v26', 'rate_v27', 'grace_rule', 'refund_fix', 'parts_v52', 'own_v53',
+  'compat_v54', 'hints_v56', 'start_layout', 'ch_shape'];
+
+/** Версію таблиці й позначки кроків: у сховану клітинку поруч з міткою шаблону. Пише лише змінене. */
+function copyStamp_(ss, v) {
+  const s = ss.getSheetByName(SETTINGS_SHEET), dp = PropertiesService.getDocumentProperties(), f = {};
+  if (!s || !(v > 0)) return;
+  COPY_FLAGS.forEach(k => { const x = dp.getProperty(k); if (x) f[k] = x; });
+  if (dp.getProperty('prot') === 'off') f.prot = 'off';
+  const t = JSON.stringify({ v: v, f: f }), c = s.getRange(SET_COPY_CELL);
+  if (String(c.getValue()) !== t) c.setValue(t).setFontColor('#ffffff');
+}
+
+/** Свіжа копія (властивостей ще немає, а клітинка є): версія, позначки кроків і стан модулів з аркуша. → true, якщо це вона */
+function copyAdopt_(ss, dp) {
+  if (dp.getProperty('schema_v')) return false;
+  const s = ss.getSheetByName(SETTINGS_SHEET);
+  let x = null;
+  try { x = JSON.parse(String(s.getRange(SET_COPY_CELL).getValue() || 'null')); } catch (e) { return false; }
+  const v = Number(x && x.v), p = {};
+  if (!(v > 0) || v > schemaLast_()) return false;
+  COPY_FLAGS.concat('prot').forEach(k => { if (x.f && x.f[k]) p[k] = String(x.f[k]).slice(0, 40); });
+  p.schema_v = String(v);
+  const mods = modRead_(ss);
+  if (mods) { p.mods = JSON.stringify(mods); MODS_CACHE_ = mods; }          // аркуші вже в цьому стані: застосовувати наново не треба
+  dp.setProperties(p);
+  try { copyStart_(ss, s); } catch (e) { /* дату можна змінити на «Налаштуваннях», B4 */ }
+  return true;
+}
+
+/** Облік у свіжій копії починається з цього місяця, а не з того, коли збирали шаблон. У журналі вже щось є (копія вашої таблиці): дату не чіпаємо. */
+function copyStart_(ss, set) {
+  const j = ss.getSheetByName(JOURNAL), tz = ss.getSpreadsheetTimeZone(), first = todayKey_(ss).slice(0, 7) + '-01';
+  if (!j || !(dateKey_(set.getRange(SET.start).getValue(), tz) < first) || j.getRange(J_FIRST, 1, J_LAST - J_FIRST + 1, 3).getValues().some(r => !r.every(blank_))) return false;
+  set.getRange(SET.start).setValue(Utilities.parseDate(first, tz, 'yyyy-MM-dd'));
+  return true;
 }
 
 /* ---------- запуск кроків ---------- */
@@ -1592,6 +1679,7 @@ function schemaRun_(ss, opt) {
   if (lock && !lock.tryLock(1000)) return { ran: false, lines: ['⚠️ Оновлення таблиці вже йде, спробуйте за хвилину.'] };
   try {
     dp.deleteProperty('fsep'); FSEP_ = null;                          // регіон таблиці могли змінити: роздільник формул визначимо заново
+    const fresh = copyAdopt_(ss, dp);                                  // свіжа копія шаблону: старі кроки вже зроблено, а копії на Диск не треба (є те, з чого копіювали)
     const from = Number(dp.getProperty('schema_v') || 0), hadData = !!ss.getSheetByName(JOURNAL);
     const rep = { t: Date.now(), from: from, to: from, steps: [], backup: null, err: '' };
     let ran = false;
@@ -1601,7 +1689,7 @@ function schemaRun_(ss, opt) {
       if (s.v <= from && done) continue;
       if (done) { rep.steps.push({ v: s.v, title: s.title, lines: ['уже було'] }); }
       else {
-        if (hadData && !rep.backup) {
+        if (hadData && !fresh && !rep.backup) {
           try { const c = backup_(ss, 'ручна'); rep.backup = { name: c.name, url: c.url }; }
           catch (e) { rep.err = 'копію перед змінами зробити не вдалося (' + String(e && e.message || e) + '), нічого не змінено'; break; }
         }
@@ -1611,10 +1699,11 @@ function schemaRun_(ss, opt) {
       if (s.v > rep.to) { rep.to = s.v; dp.setProperty('schema_v', String(s.v)); }
     }
     if (ran && !hadData) { try { tidySheets_(ss); } catch (e) { /* порядок аркушів не критичний */ } }     // лише перше збирання
+    try { copyStamp_(ss, rep.to); } catch (e) { /* копія пройде кроки сама, як раніше */ }
     dp.setProperties({ schema_last: JSON.stringify(rep), mbs_version: TEMPLATE_VERSION });
     if (rep.err) dp.setProperty('schema_fail', JSON.stringify({ t: rep.t, to: schemaLast_(), msg: rep.err }));
     else dp.deleteProperty('schema_fail');
-    if ((ran && hadData) || rep.err) {
+    if ((ran && hadData && !fresh) || rep.err) {
       try { if (tgReady_() && !ntSkip_(ss, 'update', { err: !!rep.err })) { tgSend_(schemaTg_(rep)); ntMark_(ss, 'update', '✅ версія ' + rep.to); } } catch (e) { /* звіт і так у «🩺 Стан таблиці» */ }
     }
     return { ran: ran, rep: rep, lines: schemaReport_(rep) };
@@ -1625,7 +1714,7 @@ function schemaReport_(rep) {
   const out = [(rep.err ? '⚠️ Оновлення зупинилось на версії <b>' : '✅ Таблиця має версію <b>') + rep.to + '</b>' + (rep.from !== rep.to ? ' (було ' + rep.from + ')' : '') + '.'];
   if (rep.backup) out.push('💾 Копія перед змінами: ' + link_(rep.backup.url, rep.backup.name));
   rep.steps.forEach(s => out.push('<b>' + s.v + ' · ' + esc_(s.title) + '</b><br>' + s.lines.map(esc_).join('<br>')));
-  if (rep.err) out.push('⚠️ ' + esc_(rep.err) + '<br>Сам спробує ще раз за 6 год або одразу: «🛠 Оновлення таблиці → ⬆️ Оновити зараз».');
+  if (rep.err) out.push('⚠️ ' + esc_(rep.err) + '<br>Сам спробує ще раз за 6 год або одразу: «🧰 Ще → 🛠 Оновлення таблиці → ⬆️ Оновити зараз».');
   return out;
 }
 
@@ -1644,24 +1733,31 @@ function schemaUpdateNow() {
   show_('🛠 Оновлення таблиці', schemaRun_(SpreadsheetApp.getActive()).lines);
 }
 
-/** Усе про стан таблиці в одному вікні. */
 /** Версія 0.5.29 (B-68): рядок «Стану таблиці» про ФОП без групи (або ''). */
 function fopAskLine_(ss) {
-  try { const need = fopNeedGroup_(ss, readJournal_(ss)); return need ? '⚠️ ' + need.text : ''; } catch (e) { return ''; }
+  try {
+    const need = fopNeedGroup_(ss, readJournal_(ss)), y = todayKey_(ss).slice(0, 4), sh = ss.getSheetByName(FOP_SHEET);
+    if (need) return '⚠️ ' + need.text;
+    if (!modOn_('fop') || !sh || !fopList_(ss).length || sh.getRange(FOP_RATE_FIRST, 1, FOP_RATE_LAST - FOP_RATE_FIRST + 1, 1).getValues().some(r => String(r[0]) === y)) return '';
+    return '⚠️ Ставок ФОП на ' + y + ' рік на аркуші «' + FOP_SHEET + '» немає: рахую за найновішим рядком. Оновіть шаблон або додайте рядок цього року.';
+  } catch (e) { return ''; }
 }
 
+/** Усе про стан таблиці в одному вікні. */
 function tableStatus() {
   if (!menuOk_('🩺 Стан таблиці')) return;
-  const ss = SpreadsheetApp.getActive(), dp = PropertiesService.getDocumentProperties();
+  const ss = SpreadsheetApp.getActive(), dp = PropertiesService.getDocumentProperties(), perms = permsMissing_();
   const sec = (t, l) => ['<b>' + t + '</b>'].concat(l.filter(Boolean)).join('<br>');
   const cur = Number(dp.getProperty('schema_v') || 0), fail = jsonProp_(dp, 'schema_fail'), cs = checkState_(ss);
   const ver = ['Код шаблону: ' + TEMPLATE_VERSION + ' · версія таблиці: <b>' + cur + '</b> з ' + schemaLast_() + (cur >= schemaLast_() ? ' ✓' : ': нові кроки застосуються самі протягом 15 хв'),
     verLines_(ss, true).join('<br>'),
     fail && fail.to === schemaLast_() ? '⚠️ Оновлення зупинилось: ' + esc_(fail.msg) : '',
-    hasTrigger_(TRG.tick) ? '' : '⚠️ Розкладу немає: «🛠 Оновлення таблиці → ⬆️ Оновити зараз».',
+    hasTrigger_(TRG.tick) ? '' : '⚠️ Розкладу немає: «🧰 Ще → 🛠 Оновлення таблиці → ⬆️ Оновити зараз».',
     'Роздільник у формулах: «' + esc_(fsep_(ss)) + '» · часовий пояс: ' + esc_(ss.getSpreadsheetTimeZone()),
     'Код відкритий: ' + link_(REPO_URL, 'github.com/VladyYerys/monitoring-budgets') + ' (MIT).'];
-  show_('🩺 Стан таблиці', [sec('🛠 Версія', ver),
+  show_('🩺 Стан таблиці', [supportButton_(ss),
+    perms ? '⚠️ <b>Google дав не всі дозволи</b>' + (perms.names.length ? ': бракує ' + perms.names.map(esc_).join('; ') : '') + '. ' + (perms.url ? link_(perms.url, 'Відкрити екран згоди') : 'Відкрийте «🚀 Підключення»') + ' і поставити всі галочки.' : '',
+    sec('🛠 Версія', ver),
     sec('✔️ Перевірка', cs.none ? ['аркуша немає'] : cs.bad.length ? ['⚠️ ' + cs.bad.length + ': ' + cs.bad.map(esc_).join('; ')] : ['усе OK (' + cs.ok + ')']),
     sec('⏱ Швидкість', perfStatusLines_(ss)),                           // версія 0.5.22: скільки тривають запуски скрипта
     sec('💾 Копії', backupStatusLines_(ss)), sec('🏦 Імпорт з банку', bankStatusLines_(ss)), sec('📨 Telegram', tgStatusLines_(ss)),

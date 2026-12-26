@@ -1,9 +1,11 @@
 /** 43_Update.gs: Чи вийшла нова версія шаблону, і «📦 Перенести дані зі старої копії» в нову. */
 
 /*
- * Нова версія: раз на день скрипт читає публічний файл version.json з репозиторію (номер версії, посилання «Зробити копію»,
+ * Нова версія: раз на день скрипт читає публічний файл version.json з гілки stable репозиторію (номер версії, посилання «Зробити копію»,
  * що нового). Це звичайне читання відкритого файла: таблиця нічого про себе не надсилає, автор не бачить, хто перевіряв.
- * Показується в «🩺 Стан таблиці» і один раз у ранковому Telegram.
+ * Показується в «🩺 Стан таблиці» і один раз підказкою, коли відкриваєте таблицю (режим «Усе»: ще й у ранковому Telegram).
+ * Поле critical { below, text } (версія 0.6.0): у версіях, старших за below, знайшли помилку в грошах. Про неї кажемо й під ранковою картинкою, а
+ * підказка в таблиці лишається, доки не оновитесь.
  * Як оновитись: «Зробити копію» нового шаблону → у НОВІЙ копії «📦 Перенести дані зі старої копії» (посилання на стару).
  * Переносяться значення: журнал (з банківськими полями й рахунками), довідник, правила, налаштування, залишки банку, рахунки,
  * ФОП, борги, історія, модулі. Не переносяться: токени, розклади, підключення (їх робите заново: вони прив'язані до копії).
@@ -19,7 +21,7 @@ function verCmp_(a, b) {
   return 0;
 }
 
-/** Прочитати version.json. → { version, copy, notes[] } або виняток. */
+/** Прочитати version.json. → { version, copy, notes[], critical: { below, text } | null } або виняток. */
 function verFetch_() {
   let res;
   try { res = UrlFetchApp.fetch(VERSION_URL, { muteHttpExceptions: true, followRedirects: true }); }
@@ -29,7 +31,8 @@ function verFetch_() {
   try { j = JSON.parse(res.getContentText()); } catch (e) { throw new Error('version.json не читається'); }
   if (!j || !/^\d+\.\d+\.\d+$/.test(String(j.version || ''))) throw new Error('у version.json немає номера версії');
   const url = u => (/^https:\/\/docs\.google\.com\/spreadsheets\/d\/[\w-]+\/copy/.test(String(u || '')) ? String(u) : '');
-  return { version: String(j.version), copy: url(j.copy), notes: (Array.isArray(j.notes) ? j.notes : []).slice(0, 8).map(n => String(n).slice(0, 200)) };
+  const c = j.critical, bad = c && /^\d+\.\d+\.\d+$/.test(String(c.below || '')) ? { below: String(c.below), text: String(c.text || 'помилку в сумах').slice(0, 160) } : null;
+  return { version: String(j.version), copy: url(j.copy), notes: (Array.isArray(j.notes) ? j.notes : []).slice(0, 8).map(n => String(n).slice(0, 200)), critical: bad };
 }
 
 /** Кеш перевірки (властивість ver_info). force: прочитати зараз. → { t, version, copy, notes, err } */
@@ -52,6 +55,17 @@ function verIfDue_(ss) {
 }
 
 function verNewer_(info) { return !!(info && info.version && verCmp_(info.version, TEMPLATE_VERSION) > 0); }
+/** У вашій версії є помилка в грошах, яку вже виправлено: { below, text }, інакше null. */
+function verCritical_(info) { return verNewer_(info) && info.critical && verCmp_(TEMPLATE_VERSION, info.critical.below) < 0 ? info.critical : null; }
+
+/** Коли відкрили таблицю: раз про кожну нову версію; виправлено помилку в грошах: щоразу, доки не оновитесь. */
+function verToast_(ss) {
+  const dp = PropertiesService.getDocumentProperties(), info = jsonProp_(dp, 'ver_info'), bad = verCritical_(info);
+  if (!verNewer_(info) || (!bad && dp.getProperty('ver_toast') === info.version)) return false;
+  dp.setProperty('ver_toast', info.version);
+  ss.toast((bad ? 'У вашій версії ' + TEMPLATE_VERSION + ' знайшли й виправили ' + bad.text + '. ' : 'Вийшла версія ' + info.version + '. ') + 'Як оновитись: «🩺 Стан таблиці».', bad ? '⚠️ Оновіть шаблон' : '🆕 Нова версія', bad ? 20 : 10);
+  return true;
+}
 
 /** Рядки для «🩺 Стан таблиці». fetch: перевірити зараз, якщо кеш старий. */
 function verLines_(ss, fetch) {
@@ -59,10 +73,11 @@ function verLines_(ss, fetch) {
   if (fetch) { try { info = verCheck_(false); } catch (e) { /* лишаємо кеш */ } }
   if (!info || !info.version) return ['Нова версія: ще не перевірялось' + (info && info.err ? ' (⚠️ ' + esc_(info.err) + ')' : '') + '.'];
   if (!verNewer_(info)) return ['Нова версія: немає, у вас найновіша ✓' + (info.err ? ' (остання перевірка: ⚠️ ' + esc_(info.err) + ')' : '')];
-  return ['🆕 <b>Вийшла версія ' + esc_(info.version) + '</b> (у вас ' + TEMPLATE_VERSION + ').']
+  const bad = verCritical_(info);
+  return [bad ? '⚠️ <b>Оновіть шаблон</b>: у вашій версії ' + TEMPLATE_VERSION + ' знайшли й виправили ' + esc_(bad.text) + '.' : '', '🆕 <b>Вийшла версія ' + esc_(info.version) + '</b> (у вас ' + TEMPLATE_VERSION + ').'].filter(Boolean)
     .concat(info.notes.length ? ['Що нового: ' + info.notes.map(esc_).join('; ')] : [])
     .concat(['Як оновитись: ' + (info.copy ? link_(info.copy, 'зробіть копію нового шаблону') : 'зробіть копію нового шаблону (посилання в README репозиторію)') +
-      ', у НОВІЙ копії «🛠 Оновлення таблиці → 📦 Перенести дані зі старої копії». Стара копія лишиться як є.',
+      ', у НОВІЙ копії «🧰 Ще → 🛠 Оновлення таблиці → 📦 Перенести дані зі старої копії». Стара копія лишиться як є.',
       'Або вставте новий Code.gs у «Розширення → Apps Script» цієї таблиці: ' + link_(REPO_URL + '/releases', 'випуски на GitHub') + '.']);
 }
 
@@ -70,7 +85,8 @@ function verLines_(ss, fetch) {
 function morningVersion_(m) {
   const info = jsonProp_(m.dp, 'ver_info');
   if (!verNewer_(info) || m.dp.getProperty('ver_told') === info.version) return;
-  m.lines.push('🆕 Вийшла версія шаблону ' + esc_(info.version) + ': «🩺 Стан таблиці» підкаже, як оновитись.');
+  const bad = verCritical_(info);
+  m.lines.push((bad ? '⚠️ <b>Оновіть шаблон</b>: у вашій версії виправили ' + esc_(bad.text) + '. ' : '') + '🆕 Вийшла версія шаблону ' + esc_(info.version) + ': «🩺 Стан таблиці» підкаже, як оновитись.');
   if (!m.opts.test) m.dp.setProperty('ver_told', info.version);
 }
 
@@ -100,6 +116,7 @@ function migratePlan_() {
     { sheet: DEBTS_SHEET, debts: true },                                 // старий аркуш «Борги» (до версії 30) → рядки «Регулярних»
     { sheet: DASH_SHEET, ranges: [rows(colStr_(DASH_LIMIT_COL) + (DASH_HOLE_HEAD + 1), colStr_(DASH_LIMIT_COL) + (DASH_HOLE_HEAD + CH_HOLES))] },
     { sheet: SETTINGS_SHEET, mods: true },                               // модулі: блок на «Налаштуваннях» (у старих копіях ще на «Старті»)
+    { sheet: NOTIFY_SHEET, notify: true },                               // режим, година, «коли горить» і ваші «так» / «ні» за id рядка (версія 0.6.0)
     { sheet: HISTORY_SHEET, history: H_COLS.length },
     { sheet: H_CAT_SHEET, history: 6 },
   ];
@@ -163,6 +180,23 @@ function migrateCore_(src, dst) {
       total += cells;
       return;
     }
+    if (p.notify) {
+      const was = ntRead_(a), to = ntRead_(b).by, own = NT_MODES.indexOf(String(a.getRange(NT_MODE_CELL).getValue()).trim()) >= 0;   // стара копія ще без режимів: лишаються типові
+      if (own) { b.getRange(NT_MODE_CELL + ':' + NT_VOICE_CELL).setValues([[was.set.mode], [ntHour_(was.set.hour)], [was.set.voice ? MOD_YES : MOD_NO]]); cells++; }
+      Object.keys(was.by).filter(id => to[id]).forEach(id => {
+        const x = was.by[id], d = ntDef_(id);
+        b.getRange(to[id].row, 4).setValue(x.on ? MOD_YES : MOD_NO);
+        if ((d.conds || []).indexOf(x.cond) >= 0) b.getRange(to[id].row, 5).setValue(x.cond);
+        if (d.pics) b.getRange(to[id].row, NT_PIC_COL).setValue(x.pic ? MOD_YES : MOD_NO);
+        cells++;
+      });
+      NT_CACHE_ = null;
+      ntRowsShow_(dst);
+      PropertiesService.getDocumentProperties().setProperty('nt_edit', '1');     // розклад на свою годину: найближчий запуск
+      lines.push('«' + p.sheet + '»: ' + (own ? 'режим «' + was.set.mode + '», ' + ntHour_(was.set.hour) : 'режим «' + ntSet_(dst).mode + '» (у старій копії режимів не було)'));
+      total += cells;
+      return;
+    }
     if (p.history) {
       const last = a.getLastRow();
       if (last >= H_FIRST) {
@@ -199,6 +233,13 @@ function migrateCore_(src, dst) {
     total += cells;
     lines.push('«' + p.sheet + '»: заповнених рядків ' + cells + (skipped ? ' (діапазонів, яких немає в старій копії: ' + skipped + ')' : ''));
   });
+  const fop = dst.getSheetByName(FOP_SHEET);                           // версія 0.6.0: рядок ставок нового року, якого в старій копії не було; позначки кварталів належать року з B20
+  if (fop) {
+    const y = fopRatesAdd_(dst), dp = PropertiesService.getDocumentProperties();
+    if (y.length) lines.push('«' + FOP_SHEET + '»: ставки ' + y.join(', ') + ' року на місці');
+    dp.setProperty('fop_seen', String(Number(fop.getRange(FOP_YEAR).getValue()) || ''));
+    ['fop_marks', 'fop_auto'].forEach(k => dp.deleteProperty(k));
+  }
   return { lines: lines, n: total };
 }
 

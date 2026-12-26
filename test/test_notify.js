@@ -17,6 +17,7 @@ function setup(items) {
   }, promptText: TOKEN });
   env.ss.insertSheet('Аркуш1');
   env.ctx.setupTemplate();
+  env.ntMode('Усе');                                                 // таблиця сповіщень діє в режимі «Усе»; інші режими: test_quiet.js
   env.state = state; env.sent = sent;
   env.userProps.setProperties({ tg_token: BOT, tg_chat: '42' });
   return env;
@@ -36,7 +37,7 @@ t('sheet: on view after «charts_mob», every notification a row (when, what for
   const env = setup(), c = env.ctx, s = sh(env);
   assert.ok(s && !s.isSheetHidden());
   assert.strictEqual(env.ss.getSheetByName('⚡ Швидке підключення').isSheetHidden(), true);
-  const NT = K(c, 'NT'), v = s.getRange('A5:G' + (4 + NT.length)).getValues();
+  const NT = K(c, 'NT'), v = s.getRange('A7:G' + (6 + NT.length)).getValues();
   assert.strictEqual(JSON.stringify(v.map(r => r[6])), JSON.stringify(NT.map(x => x.id)));
   assert.ok(v.every(r => r[0] && r[1] && r[2] && r[3] === 'так'), 'назва, коли, навіщо, «так»');
   ['morning', 'import', 'importFail', 'period', 'week', 'month', 'update', 'm.debts', 'm.forecast', 'm.check'].forEach(id => assert.ok(rowOf(env, id) >= 5, id));
@@ -46,7 +47,7 @@ t('sheet: on view after «charts_mob», every notification a row (when, what for
   assert.strictEqual(s.getRange(rowOf(env, 'm.soon'), 5).getValue(), '', 'частини ранкового: лише так / ні');
   assert.ok(s.isColumnHiddenByUser(7));
   const p = s.prots.find(x => /Monitoring Budgets/.test(x.getDescription()));
-  assert.ok(p && p.unprot.length === 2 && /^D5:E/.test(p.unprot[0]) && /^H5:H/.test(p.unprot[1]), JSON.stringify(p && p.unprot));   // «Надсилати», «Умова» і «Графік» (0.5.22)
+  assert.ok(p && p.unprot.length === 3 && p.unprot[0] === 'B2:B4' && /^D7:E/.test(p.unprot[1]) && /^H7:H/.test(p.unprot[2]), JSON.stringify(p && p.unprot));   // режим, година, «коли горить»; «Надсилати», «Умова» і «Графік»
   // повторне збирання: ваші «ні» й умови лишаються
   set(env, 'week', 'ні'); set(env, 'morning', undefined, 'лише якщо є тривоги');
   c.buildNotify_(env.ss);

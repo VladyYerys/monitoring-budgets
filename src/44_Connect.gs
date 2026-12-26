@@ -8,7 +8,7 @@
  *      й ліміт (модуль «Ліміт»), рахунок ФОП (модуль «ФОП», лишається вказати групу), імпорт за розкладом. Інше: Приват
  *      для ФОП, виписка з папки, «без банку» (лише вид картки). День доходу: поле тут же.
  *   2. 📨 Telegram: токен від @BotFather (QR веде прямо в BotFather), далі QR «Відкрити бота» → Start; панель сама бачить
- *      натискання (getUpdates) і надсилає перше повідомлення. Окремий QR для сімейної групи (startgroup).
+ *      натискання (getUpdates) і надсилає перше повідомлення. Окремий QR для сімейної групи (startgroup). Тут же режим і година сповіщень.
  *   3. 🔁 Регулярні: пошук повторюваних платежів і надходжень в операціях (журнал; з Mono ще й виписка за 2 місяці
  *      без запису в журнал) → галочки → аркуш «Регулярні». Свій платіж: форма.
  *   4. 🤖 Gemini: «Мої правила», знімок на Диску й одне повідомлення для чату Gemini (Gemini сам створює навичку); запасний шлях: поля навички й SKILL.md.
@@ -41,7 +41,8 @@ function startWizard() { cnOpen_(0); }
 
 /** Відкрити панель; step: одразу на цьому кроці (5: «Модулі»), 0: на першому незробленому. */
 function cnOpen_(step) {
-  const ss = SpreadsheetApp.getActive();
+  if (permsAsk_(CN_TITLE)) return;                                       // версія 0.6.0: зняли галочку на екрані згоди Google: пояснюємо, а не падаємо посеред роботи
+  const ss = SpreadsheetApp.getActive();                                 // після перевірки: без дозволу на Таблиці падає вже цей рядок
   try { guard_(ss, true); } catch (e) { show_(CN_TITLE, ['⚠️ ' + esc_(e.message)]); return; }
   try { schemaRun_(ss, { allowEmpty: true }); } catch (e) { show_(CN_TITLE, ['⚠️ ' + esc_(e.message)]); return; }
   SpreadsheetApp.getUi().showSidebar(HtmlService.createHtmlOutput(cnHtml_(step)).setTitle(CN_TITLE));
@@ -67,6 +68,7 @@ function cnState() {
       last: dp.getProperty('bank_last_ok') || '',
     },
     tg: { bot: tgBot, connected: tgConnected_(), on: modOn_('tg'), link: tgBot && tgCode && !tgConnected_() ? cnTgLinks_(tgBot, tgCode) : null },
+    nt: Object.assign({ modes: NT_MODES.map(m => ({ id: m, what: NT_MODE_WHAT[m].replace('цьому аркуші', 'аркуші «' + NOTIFY_SHEET + '»') })), hours: NT_HOURS, voiceWhat: NT_VOICE_WHAT }, ntSet_(ss)),
     qrBotFather: qrSvg_(CN_BOTFATHER, 132),
     reg: { items: reg.map(r => ({ name: r.name, cat: r.cat, amount: r.amt, day: r.day, per: r.per, on: r.on, state: String((regState[r.i] || [''])[0]) })) },
     cats: cnCats_(ss),
@@ -223,10 +225,22 @@ function cnTgPoll() {
   up.setProperty('tg_chat', String(m.chat.id));
   cnMod_(ss, 'tg', true);
   modulesApply_(ss, false);
-  if (!hasTrigger_(TRG.morning)) ensureMorningTrigger_();
+  morningSlotFix_(ss);
   try { tgCall_(token, 'getUpdates', { offset: upd[upd.length - 1].update_id + 1, limit: 1 }); } catch (e) { /* черга не критична */ }
-  tgSend_('✅ <b>' + APP_NAME + '</b> підключено. Підсумок: щодня о ' + pad2_(TG_HOUR) + ':00.');
+  tgSend_(tgHello_(ss), true);
+  ntStatus_(ss);
+  try { if (ntSet_(ss).mode === NT_MODE.pic) picsOnly_(ss, 'morning', { keys: ['pay'], max: 1 }); } catch (e) { /* перша картинка: завтра вранці */ }   // операції вже є: одразу видно, що приходитиме
   return { ok: true, chat: m.chat.type === 'private' ? 'особисті повідомлення' : 'група «' + String(m.chat.title || '') + '»' };
+}
+
+/** Режим сповіщень, година й «рядок, коли горить» з панелі: у клітинки «🔔 Сповіщень» і одразу в розклад. */
+function cnNotify(mode, hour, voice) {
+  const ss = cnSs_(), h = Number(hour);
+  if (NT_MODES.indexOf(String(mode)) < 0 || NT_HOURS.indexOf(h) < 0) throw new Error('Невідомий режим чи година.');
+  const sh = ss.getSheetByName(NOTIFY_SHEET) || buildNotify_(ss);
+  sh.getRange(NT_MODE_CELL).setValue(String(mode)); sh.getRange(NT_HOUR_CELL).setValue(ntHour_(h)); sh.getRange(NT_VOICE_CELL).setValue(voice === false ? MOD_NO : MOD_YES);
+  ntApply_(ss);
+  return cnState();
 }
 
 /* ---------- 3. регулярні ---------- */

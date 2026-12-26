@@ -1,10 +1,10 @@
 /** 32_Reports.gs: Бюджети категорій, тижневий звіт (понеділок), закриття місяця й підсумок місяця (1-го числа). */
 
 /*
- * Обидва звіти йдуть у Telegram одразу після ранкового підсумку, кожен окремим повідомленням:
+ * Обидва звіти йдуть у Telegram одразу після ранкового, кожен окремо (режим «Картинка»: лише графіками, «Тиша»: не йдуть):
  * тижневий у понеділок (за минулий пн…нд), місячний 1-го числа (за минулий місяць). Не вийшло: наступного ранку.
  * Закриття місяця: 1-го числа після 05:00 скрипт записує минулий місяць в «Історію місяців» значеннями
- * (пізні правки в журналі історію вже не змінюють). Перезаписати свідомо: меню «📚 Записати місяць в «Історію»…».
+ * (пізні правки в журналі історію вже не змінюють). Перезаписати свідомо: меню «🧰 Ще → 📚 Записати місяць в «Історію»…».
  * Бюджети: категорії типу «Витрати» з планом на місяць у «Довіднику» (колонка F).
  */
 
@@ -176,12 +176,13 @@ function monthCloseIfDue_(ss) {
 /** Після ранкового підсумку: тиждень (понеділок) і місяць (1-го), кожен окремим повідомленням; не вийшло: наступного ранку. */
 function extraReports_(ss) {
   const dp = PropertiesService.getDocumentProperties(), today = todayKey_(ss), w = weekOf_(today), ym = prevYm_(today.slice(0, 7));
-  const out = [], start = startKey_(ss);
+  const out = [], start = startKey_(ss), mode = ntSet_(ss).mode, pic = mode === NT_MODE.pic;   // версія 0.6.0: «Картинка»: лише графіки; «Тиша»: нічого
   if (dp.getProperty('rep_week') !== w.key) {
     if (w.to >= start) {                                                               // тиждень до старту обліку: без звіту
       const ops = readJournal_(ss).filter(o => !o.blank && o.key >= w.from && o.key <= w.to && !isPlan_(o.e) && !isDone_(o.e) && Number(o.m) !== 1).length;
-      const why = ntSkip_(ss, 'week', { weekOps: ops });                                // «🔔 Сповіщення»
+      const why = pic && !ops ? 'за тиждень операцій не було' : pic ? '' : ntSkip_(ss, 'week', { weekOps: ops });   // «🔔 Сповіщення»
       if (why) ntMark_(ss, 'week', '⏭ ' + why);
+      else if (pic) { if (picsSent_(ss, 'week', {})) out.push('тиждень'); }
       else { tgSend_(weeklyText_(ss, today)); ntMark_(ss, 'week', '✅ надіслано'); tgPics_(ss, 'week', { mark: '✅ надіслано' }); out.push('тиждень'); }
     }
     dp.setProperty('rep_week', w.key);
@@ -189,17 +190,26 @@ function extraReports_(ss) {
   if (dp.getProperty('rep_month') !== ym && ym < start.slice(0, 7)) dp.setProperty('rep_month', ym);
   if (dp.getProperty('rep_month') !== ym) {
     try { monthCloseIfDue_(ss); } catch (e) { /* звіт напише, що рядка ще немає */ }
-    if (ntOn_('month', ss)) { tgSend_(monthText_(ss, ym)); ntMark_(ss, 'month', '✅ надіслано'); tgPics_(ss, 'month', { mark: '✅ надіслано', ym: ym }); out.push('місяць'); }
+    if (pic) { if (picsSent_(ss, 'month', { ym: ym })) out.push('місяць'); }
+    else if (mode === NT_MODE.quiet) ntMark_(ss, 'month', '⏭ режим «' + mode + '»');
+    else if (ntOn_('month', ss)) { tgSend_(monthText_(ss, ym)); ntMark_(ss, 'month', '✅ надіслано'); tgPics_(ss, 'month', { mark: '✅ надіслано', ym: ym }); out.push('місяць'); }
     else ntMark_(ss, 'month', '⏭ вимкнено');
     try {                                                                              // версія 39: «📏 План і факт» за минулий місяць
-      const pf = ntOn_('planfact', ss) ? planFactText_(ss, ym) : null;
-      if (pf === null) ntMark_(ss, 'planfact', '⏭ вимкнено');
+      const pf = mode === NT_MODE.all && ntOn_('planfact', ss) ? planFactText_(ss, ym) : null;
+      if (pf === null) ntMark_(ss, 'planfact', '⏭ ' + (mode === NT_MODE.all ? 'вимкнено' : 'режим «' + mode + '»'));
       else if (!pf) ntMark_(ss, 'planfact', '⏭ виконаних регулярних планів не було');
       else { tgSend_(pf); ntMark_(ss, 'planfact', '✅ надіслано'); tgPics_(ss, 'planfact', { mark: '✅ надіслано', ym: ym }); out.push('план і факт'); }
     } catch (e) { /* без цього звіту */ }
     dp.setProperty('rep_month', ym);
   }
   return out;
+}
+
+/** Режим «Картинка»: графіки звіту без тексту й позначка на «🔔 Сповіщеннях». → чи щось надіслано */
+function picsSent_(ss, id, opt) {
+  const p = picsOnly_(ss, id, opt), ok = !!(p.n || p.text);
+  ntMark_(ss, id, ok ? (p.n ? '✅ графіків: ' + p.n : '✅ рядок (графік не вийшов)') : '⏭ ' + (p.err || TGP_NO_DATA));
+  return ok;
 }
 
 /* ---------- меню ---------- */
