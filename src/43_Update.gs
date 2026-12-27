@@ -201,11 +201,9 @@ function migrateCore_(src, dst) {
       return;
     }
     if (p.goal) {                                                       // мета: чотири колонки вводу; дату порахує перший запуск
-      const n = GL.have - GL.name + 1, v = a.getRange(GL.name, GOAL_COL, n, GOAL_N).getValues(), g = b.getRange(GL.name, GOAL_COL, n, GOAL_N), dv = g.getDataValidations();
-      if (String(a.getRange(GL.name, 1).getValue()) !== GOAL_LABELS.name) { lines.push('«' + p.sheet + '»: у старій копії інша будова, пропущено'); return; }
-      g.clearDataValidations();
-      try { g.setValues(v); } finally { g.setDataValidations(dv); }
-      cells = v[0].filter(x => String(x).trim()).length;
+      const keep = goalKeep_(a);                                       // за підписами: у старій копії рядки могли стояти інакше
+      goalPut_(b, keep);
+      cells = (keep.name || []).filter(x => String(x).trim()).length;
       PropertiesService.getDocumentProperties().setProperty('goal_due', '1');
       lines.push('«' + p.sheet + '»: цілей ' + cells);
       total += cells;

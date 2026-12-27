@@ -34,6 +34,7 @@ function makeEnv(opts = {}) {
   function DVB(spec) { this.spec = spec || {}; }
   // reject: setAllowInvalid(false), як у Таблицях: запис значення не зі списку падає з помилкою
   DVB.prototype.requireValueInList = function (l) { this.spec = { kind: 'list', list: l.slice() }; return this; };
+  DVB.prototype.requireCheckbox = function () { this.spec = { kind: 'checkbox' }; return this; };
   DVB.prototype.requireValueInRange = function (r) { this.spec = { kind: 'range', range: r.getA1Notation(), sheet: r.getSheet().getName() }; return this; };
   DVB.prototype.setAllowInvalid = function (a) { this.reject = a === false; return this; };
   DVB.prototype.requireDate = function () { this.spec = { kind: 'date' }; return this; };
@@ -88,7 +89,7 @@ function makeEnv(opts = {}) {
   S.showColumns = function (c, n) { this.hidden = this.hidden.filter(h => !(h[0] === c && h[1] === n)); this.shownCols = (this.shownCols || []).concat([[c, n]]); };
   S.isColumnHiddenByUser = function (c) { return this.hidden.some(h => c >= h[0] && c < h[0] + h[1]); };
   S.setFrozenRows = function () { }; S.setFrozenColumns = function () { }; S.setColumnWidth = function () { }; S.setRowHeight = function () { };
-  S.setColumnWidths = function () { return this; }; S.setRowHeights = function () { return this; };
+  S.setColumnWidths = function () { return this; }; S.setRowHeights = function () { return this; }; S.autoResizeRows = function () { return this; };
   S.setHiddenGridlines = function (v) { this.noGrid = !!v; return this; };
   // як у Таблицях: рядки r…r+n−1 зникають, нижчі піднімаються
   S.deleteRows = function (r, n) {

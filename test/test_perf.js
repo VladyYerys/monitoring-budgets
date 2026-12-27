@@ -104,7 +104,8 @@ t('імпорт з банку: один запуск «imp» (runImport_ з impo
   assert.ok(m.ok, JSON.stringify(m));
   p = perf(env);
   assert.ok(p.n === 3 && p.k.morning && p.k.morning.last.st.build >= 100, JSON.stringify(p.k.morning));
-  assert.ok(env.docProps.getProperty('perf').length < 3000 && !/TECHNOMIX|340|₴/.test(env.docProps.getProperty('perf')), 'лише час, без сум і назв');
+  const text = env.docProps.getProperty('perf');                       // мітки часу прибираємо: у 1798334099518 теж є «340», і набір падав залежно від хвилини запуску
+  assert.ok(text.length < 3000 && !/TECHNOMIX|\b340(00)?\b|₴/.test(text.replace(/"t":\d+/g, '')), 'лише час, без сум і назв');
 });
 
 t('секундомір не ламає роботу: властивість не пишеться (помилка), а запуск усе одно впорядковує журнал і повертає результат імпорту', () => {

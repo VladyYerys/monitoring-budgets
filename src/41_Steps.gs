@@ -169,6 +169,9 @@ const STEPS = [
   { v: 59, title: '🎯 Нова вкладка «' + GOAL_SHEET + '»: куди йдете, коли дійдете і що рухає цю дату. Впишіть мету, і ранкова картинка починатиметься з неї, а не з витрат; ' +
     'поки мінус, видно місяць, з якого буде плюс, і який платіж закриється першим',
     auto: ss => stepGoal59_(ss), done: ss => goalOk59_(ss) },
+  { v: 60, title: '⏱ «П\'ять хвилин» на «' + GOAL_SHEET + '»: нове за тиждень запитаннями з відповіддю в один дотик і три місії на вибір, біля кожної, що станеться з датою мети. ' +
+    'Щоп\'ятниці о 18:00 тихе нагадування, відповісти боту можна цифрою. Обрали чернетці категорію, і її вже враховано',
+    auto: ss => stepFive60_(ss), done: ss => fiveOk60_(ss) },
 ];
 /** Остання версія таблиці в цьому коді. */
 function schemaLast_() { return STEPS[STEPS.length - 1].v; }
@@ -1624,7 +1627,7 @@ function stepQuiet58_(ss) {
 
 function goalOk59_(ss) {
   const sh = ss.getSheetByName(GOAL_SHEET);
-  return !!sh && !!ss.getSheetByName(GOAL_LOG) && GOAL_INPUTS.every(k => String(sh.getRange(GL[k], 1).getValue()) === GOAL_LABELS[k]) && (!ss.getSheetByName(SETTINGS_SHEET) || modHas_(ss, 'goal'));
+  return !!sh && !!ss.getSheetByName(GOAL_LOG) && goalRowOf_(sh, GOAL_LABELS.name) > 0 && (!ss.getSheetByName(SETTINGS_SHEET) || modHas_(ss, 'goal'));   // будова може бути й старішою: її ставлять наступні кроки
 }
 
 /** Вкладка «🎯 Моя мета» першою, схований «Щоденник мети», рядок модуля. Журналу, планів і ваших налаштувань не чіпає. */
@@ -1643,6 +1646,22 @@ function stepGoal59_(ss) {
     s && s.win ? 'Найближча перемога вже видна: ' + namesText_(s.win.names) + ' (' + ymName_(s.win.ym) + ').' : '',
     s && s.noEnd.length ? 'Щоб дата була точною, на «' + REG_SHEET + '» у «Лишилось» (' + RC.left + ') бракує цифри в рядках: ' + namesText_(s.noEnd, 5) + '.' : '',
     'Мети не вписано: вранці, як і досі, «Гроші до зарплати». Вимкнути зовсім: модуль «' + modName_('goal') + '» (' + MOD_WHERE + ').'];
+}
+
+/* ---------- версія 60 (0.8.0): п'ять хвилин ---------- */
+
+function fiveOk60_(ss) { const sh = ss.getSheetByName(GOAL_SHEET); return !!sh && goalLaid_(sh); }
+
+/** Блок «П'ять хвилин» під датою мети; вписана мета лишається (goalKeep_). Журналу й планів крок не чіпає. */
+function stepFive60_(ss) {
+  buildGoal_(ss);
+  try { if (modOn_('backup') && PropertiesService.getDocumentProperties().getProperty('prot') === 'on') applyProtection_(ss); } catch (e) { /* захист не критичний */ }
+  let s = null;
+  try { s = goalSync_(ss, null, { force: true }); } catch (e) { PropertiesService.getDocumentProperties().setProperty('goal_due', '1'); }
+  const x = fiveGet_(), n = Number(PropertiesService.getDocumentProperties().getProperty('five_left') || 0);
+  return ['«' + GOAL_SHEET + '», одразу під датою: ' + (n ? 'запитань до вас ' + n : 'нового немає') + (x.mis && x.mis.length ? ', місій на вибір ' + x.mis.length : '') + '. Відповідь у жовтій клітинці, решту зробить таблиця.',
+    'Нагадування: ' + (x.when || FV_WHEN_DEF) + ', без звуку (змінити чи вимкнути: праворуч від «' + FV_HEAD + '»). На нього можна відповісти боту цифрою 1, 2 чи 3.',
+    'Чернетці обрали категорію: одразу «✅ факт», без ще одного дотику. Хочете, як раніше: «Налаштування», B35 «ні».', s && s.sum ? '' : 'Мети ще не вписано: повідомлення не приходитиме, а блок працює й так.'];
 }
 
 /** Аркуші в зручному порядку; порожній стартовий аркуш прибрати. */

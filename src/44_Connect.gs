@@ -363,14 +363,7 @@ function cnRegAdd(list) {
     if (!ok && x && x.name) bad.push(String(x.name));
     return ok;
   });
-  const v = sh.getRange(REG_FIRST, 1, REG_LAST - REG_FIRST + 1, 1).getValues();
-  let k = 0;
-  v.forEach((r, i) => {
-    if (k >= rows.length || String(r[0]).trim()) return;
-    const x = rows[k++];
-    sh.getRange(REG_FIRST + i, 1, 1, 9).setValues([[String(x.name).trim().slice(0, 60), x.cat, round2_(Number(x.amount)), Math.round(Number(x.day)),
-      REG_PER.indexOf(x.per) >= 0 ? x.per : REG_PER[0], '', '', familyMode_(ss) && x.who ? x.who : '', MOD_YES]]);
-  });
+  const k = regAddRows_(ss, rows);                                       // 54_Five.gs: те саме, що «так, щомісяця» у «П'яти хвилинах»
   const st = k ? regPlansSync_(ss) : { added: 0 };
   return { added: k, plans: st.added, skipped: bad, full: k < rows.length, state: cnState() };
 }
