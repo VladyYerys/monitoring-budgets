@@ -346,8 +346,10 @@ function morningLimitIn_(m) {
 }
 
 function morningSoon_(m) {
-  const soon = m.rows.filter(o => (isPlan_(o.e) || Number(o.m) === 1) && !isBudPlan_(o) && (o.key === m.today || o.key === addDays_(m.today, 1)));
+  const soon = m.rows.filter(o => (isPlan_(o.e) || Number(o.m) === 1) && o.e !== STATUS_WAIT && !isBudPlan_(o) && (o.key === m.today || o.key === addDays_(m.today, 1)));
   if (soon.length) m.lines.push('🗓 Сьогодні/завтра за планом: ' + mList_(soon.map(mLabel_), 6));
+  const wait = m.rows.filter(o => o.e === STATUS_WAIT && o.key && o.key <= addDays_(m.today, 7));    // версія 0.9.0: ще не прийшли, у прогнозі їх немає
+  if (wait.length) m.lines.push('⏳ Чекаємо (у прогноз не йде): ' + mList_(wait.map(mLabel_), 4));
 }
 
 function morningBudgets_(m) {
@@ -357,7 +359,7 @@ function morningBudgets_(m) {
 }
 
 function morningDue_(m) {
-  const due = m.rows.filter(o => isPlan_(o.e) && !isBudPlan_(o) && o.key < m.today);
+  const due = m.rows.filter(o => isPlan_(o.e) && o.e !== STATUS_WAIT && !isBudPlan_(o) && o.key < m.today);
   // версія 0.5.28 (B-38): такі плани рахуються сьогоднішнім днем (у «моїх» періоду й у прогнозі), доки ви не вирішите
   if (due.length) m.alerts.push('⏰ <b>Плани з минулою датою: ' + due.length + '</b> на ' + money0_(due.reduce((s, o) => s + (Number(o.b) || 0), 0)) + ' (рахуються сьогоднішнім днем): ' +
     mList_(due.map(mLabel_), 5) + '. Сплатили: «' + STATUS_DONE + '»; ще ні: змініть дату; не треба: видаліть рядок.');

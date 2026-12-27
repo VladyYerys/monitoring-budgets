@@ -141,7 +141,7 @@ function advRulesLines_(ss) {
 /** Розділ знімка «Де що в таблиці»: куди підказати вписати те, чого бракує. */
 function advMapLines_(ss) {
   const out = ['## Де що в таблиці',
-    '- «' + JOURNAL + '»: кожна операція рядком: A дата, B сума (додатна; мінус: повернення за покупку, зменшує витрати категорії), C категорія, D коментар, E статус (' + STATUS_FACT + ', ' + STATUS_PLAN + ', ' + STATUS_DRAFT + '; ' + STATUS_DONE + ': виконаний план, факт окремим рядком, не рахуй), ' +
+    '- «' + JOURNAL + '»: кожна операція рядком: A дата, B сума (додатна; мінус: повернення за покупку, зменшує витрати категорії), C категорія, D коментар, E статус (' + STATUS_FACT + ', ' + STATUS_PLAN + ', ' + STATUS_DRAFT + '; ' + STATUS_WAIT + ': гроші ще не прийшли, у прогнозі їх немає; ' + STATUS_DONE + ': виконаний план, факт окремим рядком, не рахуй), ' +
       'F непомітна вручну, G хто' + (modOn_('credit') ? ', H причина, якщо з ліміту' : '') + '. Чернетки з банку підтверджують тут.',
     '- «' + DICT_SHEET + '»: категорії (A), групи (C), непомітні (D), F план на місяць (бюджет категорії)' + (familyMode_(ss) ? ', G чий бюджет' : '') + '.',
     '- «' + REG_SHEET + '»: повторювані платежі й доходи (назва, категорія, сума, день, як часто, увімкнено). З них самі стають плани в журналі. ' +
@@ -276,7 +276,8 @@ function snapshotText_(ss, opt) {
   out.push('');
   // плани на 2 місяці
   const horizon = lastDayOf_(addDays_(lastDayOf_(ym0), 1).slice(0, 7));
-  const plans = rows.filter(o => (isPlan_(o.e) || (o.e === '' && o.key > today)) && o.key >= today && o.key <= horizon).sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+  const wait = rows.filter(o => o.e === STATUS_WAIT && o.key).sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+  const plans = rows.filter(o => (isPlan_(o.e) || (o.e === '' && o.key > today)) && o.e !== STATUS_WAIT && o.key >= today && o.key <= horizon).sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
   out.push('## Плани до ' + advDate_(horizon));
   if (!plans.length) out.push('- Планів немає.');
   else if (lv === 0) {
@@ -290,6 +291,7 @@ function snapshotText_(ss, opt) {
       (typeof o.j === 'number' ? ' · «мої» після: ' + advMoney_(o.j) : '') + (o.k ? ' · ' + o.k.replace(/₴/g, 'грн') : '')));
     if (plans.length > 80) out.push('- … ще ' + (plans.length - 80));
   }
+  if (wait.length) out.push('- Чекаємо (гроші ще не прийшли, у прогноз не враховано): ' + wait.slice(0, 12).map(o => advDate_(o.key) + ' ' + advMoney_(o.b) + (o.c ? ' (' + o.c + ')' : '')).join('; '));
   out.push('');
   let flex = null;
   try { flex = planFlexFn_(regList_(ss), regDict_(ss).dict); } catch (e) { flex = null; }                // як у ранковому: лише плани, які можна переносити

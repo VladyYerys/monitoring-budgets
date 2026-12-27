@@ -19,6 +19,7 @@ const FV_PROP = 'five', FV_NO_PROP = 'five_no', FV_EDIT_PROP = 'five_edit';
 const FV_WHEN = { 'пт о 18:00': [5, 18], 'сб о 11:00': [6, 11], 'нд о 19:00': [0, 19], 'без нагадування': [5, 0] };
 const FV_WHEN_DEF = 'пт о 18:00', FV_MUTE = 'без нагадування';
 const FV_DAYS = 14, FV_IDLE_MS = 10 * 60 * 1000, FV_WAIT_MS = 48 * 3600 * 1000, FV_LATE_MS = 24 * 3600 * 1000;   // операції за 14 днів; список не рухаємо, доки ви відповідаєте
+const FV_CAME = 'прийшли', FV_MONTH = 'перенести на місяць', FV_OFF = 'більше не чекаю';
 const FV_PAID = 'вже сплачено', FV_WEEK = 'перенести на тиждень', FV_PAYDAY = 'після зарплати', FV_YES = 'так, щомісяця', FV_NO = 'ні, не треба';
 const FV_SUG_N = 2, FV_SUG_MONTHS = 3, FV_REST = { sub: 56, hole: 14, debt: 28 }, FV_REST_NO = 21, FV_EARN = [
   ['earn1', 'Підніміть ціну своєї роботи або спитайте про підвищення'], ['earn2', 'Візьміть одне додаткове замовлення чи зміну'], ['earn3', 'Відмовтесь від роботи, яка майже нічого не дає']];
@@ -128,6 +129,9 @@ function fiveAsk_(a) {
   a.rows.filter(o => Number(o.m) === 1 && isPlan_(o.e) && o.key && o.key < a.today && !isBudPlan_(o) && TYPES_IN.indexOf(o.i) < 0 && Number(o.b) > 0)
     .sort((x, y) => Number(y.b) - Number(x.b)).forEach(o => out.push({ key: 'late|' + fiveRowKey_(o), kind: 'late', list: [FV_PAID, FV_WEEK].concat(a.payday ? [FV_PAYDAY + ' ' + dd_(a.payday)] : []),
       text: q(planName_(o)) + '\nплан ' + dd_(o.key) + ' · ' + money0_(o.b) + ': сплачено?' }));
+  // гроші, яких чекали, а дата минула: без докорів, лише нова дата (версія 0.9.0)
+  a.rows.filter(o => o.e === STATUS_WAIT && o.key && o.key < a.today && Number(o.b) > 0).sort((x, y) => (x.key < y.key ? -1 : 1)).forEach(o => out.push({ key: 'wait|' + fiveRowKey_(o), kind: 'wait',
+    list: [FV_CAME, FV_WEEK, FV_MONTH].concat(o.d.indexOf(REG_TAG) === 0 ? [] : [FV_OFF]), text: q(waitName_(o)) + '\nчекали ' + dd_(o.key) + ' · ' + money0_(o.b) + ': прийшли?' }));
   (a.sug || []).forEach(x => out.push({ key: 'reg|' + x.name, kind: 'reg', list: [FV_YES, FV_NO], text: q(x.name) + '\n' + money0_(x.amount) + ' · ' + x.day + '-го: щомісяця?' }));
   const g = {}, ops = [], from = addDays_(a.today, -FV_DAYS);
   a.rows.filter(o => o.e === STATUS_DRAFT && looseCat_(o.c) && o.bank && o.bank[0] && o.key >= a.start && o.key >= from && o.key <= a.today).forEach(o => {
@@ -144,6 +148,10 @@ function fiveAsk_(a) {
   });
   return out;
 }
+/** Чиста функція: як назвати рядок «⏳ чекаємо»: назва правила «Регулярних» або початок коментаря. */
+function waitName_(o) { return o.d.indexOf(REG_TAG) === 0 ? planName_(o) : String(o.d).split(' · ')[0].trim() || o.c; }
+/** Чиста функція: той самий день наступного місяця (31-го немає: останній). */
+function plusMonth_(k) { const last = lastDayOf_(nextYm_(k.slice(0, 7))); return last.slice(0, 8) + (k.slice(8) < last.slice(8) ? k.slice(8) : last.slice(8)); }
 /** Ключ запитання зі схованої колонки F (після табуляції: останній пункт списку відповідей). */
 function fiveKey_(v) { return String(v || '').split('\t')[0]; }
 /** Позначка рядка плану, що не міняється від сортування. */
@@ -207,6 +215,19 @@ function fiveAnswer_(ss, key, v) {
     }
     dp.setProperty('lastEdit', String(Date.now()));
     return { ok: true, text: 'виконано' };
+  }
+  if (kind === 'wait') {
+    const o = rows.find(y => y.e === STATUS_WAIT && fiveRowKey_(y) === id), today = todayKey_(ss), a = String(v);
+    if (!o) return { ok: true, text: 'рядка вже немає' };
+    dp.setProperty('lastEdit', String(Date.now()));
+    if (a === FV_CAME) { put(o, JC.status, STATUS_DONE); return { ok: true, date: true, text: 'чудово' }; }
+    if (a === FV_OFF) {
+      j.getRange(o.row, 1, 1, J_INPUT_N).setValues([Array(J_INPUT_N).fill('')]); j.getRange(o.row, colNum_(JC.bankId), 1, J_MOVE_N).setValues([emptyBank_().concat(['', ''])]);
+      return { ok: true, date: true, text: 'рядок прибрано' };
+    }
+    const to = a === FV_MONTH ? plusMonth_(today) : addDays_(today, 7);
+    put(o, JC.date, Utilities.parseDate(to, ss.getSpreadsheetTimeZone(), 'yyyy-MM-dd'));
+    return { ok: true, date: true, text: 'чекаємо ' + dd_(to) };
   }
   // операція з банку: категорія, статус (П-1) і правило на майбутнє, як після вашої правки в «Журналі»
   const cat = String(v).trim(), ids = id.split(','), auto = autoFact_(ss), mine = rows.filter(o => o.bank && ids.indexOf(String(o.bank[0])) >= 0 && o.e === STATUS_DRAFT);

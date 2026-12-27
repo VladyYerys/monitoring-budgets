@@ -1088,6 +1088,7 @@ function regPlansSyncDo_(ss, sh) {
   try { regDoneSync_(ss, rows, w); } catch (e) { /* «☑ план виконано»: наступного разу */ }
   try { paceCoverSync_(ss, rows, w, rules, types, today); } catch (e) { /* темп «як зараз»: наступного разу */ }
   perfLap_('reg.want');
+  try { waitSync_(ss, rows, rules, types, today); } catch (e) { /* «⏳ чекаємо»: наступного разу */ }   // версія 0.9.0 (48_Forecast.gs)
   const r = tagPlansSync_(ss, REG_TAG, w.want, rows, w.paid, { keep: REG_KEEP_PROP });   // версія 0.5.21 (B-16): ваші сума й дата плану лишаються
   perfLap_('reg.plans');
   try { pfSync_(ss, rows, today); } catch (e) { /* «📏 План і факт»: наступного разу */ }
@@ -1161,7 +1162,7 @@ function regDoneSync_(ss, rows, w) {
   let n = 0;
   (w.done || []).forEach(x => {
     if (!x.date) return;
-    const r = rows.find(o => o.e === STATUS_REG && o.d === x.key) || rows.find(o => o.e === STATUS_REG && of(o, x.key) && !doneParse_(o.d)) ||
+    const live = o => o.e === STATUS_REG || o.e === STATUS_WAIT, r = rows.find(o => live(o) && o.d === x.key) || rows.find(o => live(o) && of(o, x.key) && !doneParse_(o.d)) ||
       rows.find(o => isDone_(o.e) && of(o, x.key));
     if (!r) return;
     const tail = planTail_(r.d, x.key);                                   // версія 0.5.21 (B-16): ваш дописаний текст лишається й у виконаному
@@ -1186,8 +1187,8 @@ function regDoneSync_(ss, rows, w) {
     if (!c) return;
     const tail = planTail_(c.d, x.key), back = x.key + (tail ? ' · ' + tail : '');
     if (c.d.indexOf(' · ' + HAND_MARK) > 0) { sh.getRange(c.row, 4).setValue(back); c.d = back; n++; return; }   // був ваш «☑»: знову ваш, не план
-    sh.getRange(c.row, 4, 1, 2).setValues([[back, STATUS_REG]]);
-    c.e = STATUS_REG; c.d = back; c.m = 1; n++;
+    c.e = x.wait ? STATUS_WAIT : STATUS_REG; c.d = back; c.m = x.wait ? J_DONE_M : 1; n++;
+    sh.getRange(c.row, 4, 1, 2).setValues([[back, c.e]]);
   });
   return n;
 }

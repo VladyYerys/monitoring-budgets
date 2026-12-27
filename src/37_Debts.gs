@@ -265,7 +265,7 @@ function regDebtWanted_(rule, rows, facts, claimed, today, horizon, want, paid, 
   future.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)).forEach(f => {
     if (rem !== null && rem <= 0.005) return;
     const body = rem === null ? rule.amt : bodyOf(rem), amount = f.b ? round2_(f.b) : round2_(body + fee);
-    want.push({ key: f.key, date: f.date, amount: amount, cat: rule.cat, who: rule.who, rule: rule.i });
+    want.push({ key: f.key, date: f.date, amount: amount, cat: rule.cat, who: rule.who, rule: rule.i, wait: rule.kind === RK.lent });   // «мені винні»: чекаємо, а не є (0.9.0)
     if (!st.next || f.date < st.next) { st.next = f.date; st.nextAmt = amount; }
     if (rem !== null) rem = round2_(rem - body);
     cnt++; st.last = f.date; st.lastAmt = amount;

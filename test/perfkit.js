@@ -110,7 +110,7 @@ function recalc(env) {
   const n = 3000, v = j.getRange(5, 1, n, 5).getValues(), f = j.getRange(5, 9, n, 7).getFormulas(), tz = env.ss.getSpreadsheetTimeZone();
   const out = v.map((x, i) => {
     const a = x[0], b = x[1], cat = String(x[2] || ''), e = String(x[4] || '');
-    const m = a === '' || b === '' ? 0 : e === '☑ план виконано' ? 3 : e === DRAFT || cat === TRANSFER || cat === '' ? 2 : e === 'план' || e === REG ? 1 :
+    const m = a === '' || b === '' ? 0 : e === '☑ план виконано' || e === '⏳ чекаємо' ? 3 : e === DRAFT || cat === TRANSFER || cat === '' ? 2 : e === 'план' || e === REG ? 1 :
       e === '' && c.dateKey_(a, tz) > today ? 1 : 0;
     const type = cat === '' ? '' : cat === TRANSFER ? '↔ уточніть' : types[cat] || '⚠ невідома категорія';
     return { I: type, M: m, N: m === 1 ? Number(b) || 0 : 0, O: b === '' ? '' : m >= 1 ? 0 : b, f: f[i] };

@@ -8,7 +8,7 @@
  */
 
 const TEMPLATE_MARK = 'monitoring-budgets-template';   // мітка шаблону: її шукає CI перед заливкою (ci/guard.js)
-const TEMPLATE_VERSION = '0.8.0';
+const TEMPLATE_VERSION = '0.9.0';
 const SUPPORT_URL = 'https://send.monobank.ua/jar/6ChdYHjkd9';   // «❤️ Підтримати автора»: публічна банка автора
 const APP_NAME = 'Monitoring Budgets';
 const REPO_URL = 'https://github.com/VladyYerys/monitoring-budgets';                 // відкритий код, «Що нового», питання (issues)
@@ -67,8 +67,10 @@ const J_MOVE_N = BANK_N + 2;                              // Y…AF: їдуть 
 const STATUS_FACT = '✅ факт', STATUS_DRAFT = '🏦 чернетка', STATUS_PLAN = 'план', STATUS_REG = '🔁 план регулярний';
 /** Версія 39: виконаний регулярний план лишається рядком (дата й сума плану, у коментарі факт), ні в «мої», ні в статистику не йде (M = 3). */
 const STATUS_DONE = '☑ план виконано';
-const STATUSES = [STATUS_FACT, STATUS_DRAFT, STATUS_PLAN, STATUS_REG, STATUS_DONE];
-function isPlan_(e) { return e === STATUS_PLAN || e === STATUS_REG; }
+/** Версія 0.9.0: гроші, які ще не прийшли (вам винні, оплата за роботу): стоять у журналі з датою, але ні в прогноз, ні в «можна на день» не йдуть (M теж 3). */
+const STATUS_WAIT = '⏳ чекаємо';
+const STATUSES = [STATUS_FACT, STATUS_DRAFT, STATUS_PLAN, STATUS_REG, STATUS_WAIT, STATUS_DONE];
+function isPlan_(e) { return e === STATUS_PLAN || e === STATUS_REG || e === STATUS_WAIT; }
 function isDone_(e) { return e === STATUS_DONE; }
 const CAT_TRANSFER = '↔ Переказ (уточніть)';
 const CAT_SELF = 'Заплати собі', CAT_INVEST = 'Інвестиції';

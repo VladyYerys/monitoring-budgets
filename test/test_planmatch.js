@@ -234,7 +234,7 @@ t('синхронізація «Регулярних»: факт раніше, �
 t('Е: «💡 схоже, вже сплачено» в «Прогнозі» плану (службова Z), зникає, коли переказу дали іншу категорію; звіт імпорту й Telegram', () => {
   const env = setup(), c = env.ctx, j = env.ss.getSheetByName('Журнал'), today = day(env, 0);
   const k = j.getRange('K5').getFormula();
-  assert.ok(/LEFT\(Z5,5\)="схоже","💡 "&Z5,IF\(OR\(LEFT\(Z5,1\)="✎",LEFT\(Z5,1\)="◔"\),Z5,""\)\),""\)\)\)$/.test(k), k.slice(-120));   // 0.5.21 (B-16): «✎ ваша сума …»; 0.5.28 (B-38): «◔ сплачено … з …»
+  assert.ok(/LEFT\(Z5,5\)="схоже","💡 "&Z5,IF\(OR\(LEFT\(Z5,1\)="✎",LEFT\(Z5,1\)="◔"\),Z5,""\)\),""\)\)\)\)$/.test(k), k.slice(-120));   // 0.5.21 (B-16): «✎ ваша сума …»; 0.5.28 (B-38): «◔ сплачено … з …»
   const reg = env.ss.getSheetByName('Регулярні'), r0 = 5 + reg.getRange('A5:A60').getValues().findIndex(r => !r[0]);
   const pd = day(env, 9);
   reg.getRange(r0, 1, 1, 5).setValues([['Оренда', 'Оренда житла', 10000, Number(pd.slice(8)), 'щомісяця']]);
@@ -324,7 +324,7 @@ t('назва «наступного платежу X»: «Погашення н
 
 t('крок 38 на старій таблиці: «Прогноз» без підказки → з підказкою; заголовок N; крок зроблено', () => {
   const env = setup(), c = env.ctx, j = env.ss.getSheetByName('Журнал'), reg = env.ss.getSheetByName('Регулярні');
-  const strip = f => f.replace(/,IF\(M(\d+)=1,IF\(LEFT\(Z\1,5\)="схоже","💡 "&Z\1,IF\(OR\(LEFT\(Z\1,1\)="✎",LEFT\(Z\1,1\)="◔"\),Z\1,""\)\),""\)\)\)$/, '))');   // з 0.5.21 і «✎», з 0.5.28 і «◔»
+  const strip = f => f.replace(/,IF\(M(\d+)=1,IF\(LEFT\(Z\1,5\)="схоже","💡 "&Z\1,IF\(OR\(LEFT\(Z\1,1\)="✎",LEFT\(Z\1,1\)="◔"\),Z\1,""\)\),""\)\)\)\)$/, ')))');   // з 0.5.21 і «✎», з 0.5.28 і «◔»
   [5, 3004].forEach(r => j.getRange('K' + r).setFormula(strip(j.getRange('K' + r).getFormula())));
   assert.ok(!/LEFT\(Z5/.test(j.getRange('K5').getFormula()));
   reg.getRange(4, 14).setValue('Назва в банку (з опису Mono)');
@@ -339,8 +339,8 @@ t('крок 38 на старій таблиці: «Прогноз» без пі�
 t('☑ план виконано в журналі: M = 3 (ні в «мої», ні в статистику), J і K порожні, сірий; зарплатою, що відкриває період, не буває; банк не бере його за «ваш рядок»', () => {
   const env = setup(), c = env.ctx, j = env.ss.getSheetByName('Журнал');
   const f = col => j.getRange(col + '5').getFormula();
-  assert.ok(f('M').indexOf('IF(E5="☑ план виконано",3,') > 0, f('M'));
-  assert.ok(f('J').indexOf('=IF(M5=3,"",') === 0 && f('K').indexOf('=IF(OR(M5=3,J5="до старту"),"",') === 0, 'K порожній і в рядках до старту обліку');
+  assert.ok(f('M').indexOf('IF(OR(E5="☑ план виконано",E5="⏳ чекаємо"),3,') > 0, f('M'));
+  assert.ok(f('J').indexOf('=IF(M5=3,"",') === 0 && f('K').indexOf('IF(OR(M5=3,J5="до старту"),"",') > 0, 'K порожній і в рядках до старту обліку');
   assert.ok(/'Журнал'!\$M\$5:\$M\$3004,"<>3",'Журнал'!\$M\$5:\$M\$3004,IF\(M5=1,"<>9","<>1"\)\)/.test(f('AJ')), f('AJ'));
   assert.ok(/\$M\$5:\$M\$3004,"<>3",'Журнал'!\$M\$5:\$M\$3004,"<>1"\)/.test(env.ss.getSheetByName('Дні').getRange('I6').getFormula()), '«Дні»: період без виконаних планів');
   const cf = j.cf.find(x => x.spec.formula === '=$M5=3');

@@ -38,7 +38,7 @@ t('journal: headers, formulas in every row 5…3004, lists for status / category
     assert.strictEqual(j.cell(3005, env.colNum(c)).f, '', c + '3005');
   });
   assert.ok(/'Довідник'!\$A\$5:\$B\$84/.test(j.getRange('I5').getFormula()));
-  assert.strictEqual(JSON.stringify(j.getRange('E5').getDataValidation().getCriteriaValues()[0]), JSON.stringify(['✅ факт', '🏦 чернетка', 'план', '🔁 план регулярний', '☑ план виконано']));
+  assert.strictEqual(JSON.stringify(j.getRange('E5').getDataValidation().getCriteriaValues()[0]), JSON.stringify(['✅ факт', '🏦 чернетка', 'план', '🔁 план регулярний', '⏳ чекаємо', '☑ план виконано']));
   assert.ok(j.hidden.some(h => h[0] === 12 && h[1] === 26));                        // L…AK (AJ, AK: період «моїх», версія 34)
   assert.strictEqual(j.getRange('K4').getValue(), 'Прогноз (для планів)');
   assert.strictEqual(j.getRange('Y4').getValue(), 'Банк: номер операції');

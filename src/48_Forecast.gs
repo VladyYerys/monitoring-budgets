@@ -10,6 +10,46 @@
  * що потроху витрачається; щодня вони перераховуються.
  */
 
+/* ---------- «⏳ чекаємо»: гроші, які ще не прийшли (версія 0.9.0) ---------- */
+
+const WAIT_PROP = 'wait_own';
+/** Чиста функція: категорії надходжень, на які можна покластись: зарплата й усе, що щомісяця стоїть на «Регулярних» («мені винні» ні). → { категорія: true } */
+function sureIn_(rules, types) {
+  const out = { 'Зарплата': true };
+  (rules || []).forEach(r => { if (r.on && !r.debt && !r.budget && (types || {})[r.cat] === T_IN) out[r.cat] = true; });
+  return out;
+}
+
+/**
+ * Ваші плани надходжень, яких немає на «Регулярних» (замовлення, борг, премія): статус «⏳ чекаємо», доки гроші не прийдуть. Раз на рядок: повернули «план»
+ * (ви певні), і він лишається. rows міняє на місці. → скільки змінено
+ */
+function waitSync_(ss, rows, rules, types, today) {
+  const sh = ss.getSheetByName(JOURNAL), dp = PropertiesService.getDocumentProperties(), sure = sureIn_(rules, types), seen = jsonProp_(dp, WAIT_PROP) || [];
+  let n = 0;
+  rows.forEach(o => {
+    const id = String(o.ord || '');
+    if (o.blank || !o.key || !id || !(Number(o.b) > 0) || (types || {})[o.c] !== T_IN || sure[o.c] || (o.bank && o.bank[0]) || [REG_TAG, DEBT_TAG, FOP_TAG].some(t => o.d.indexOf(t) === 0)) return;
+    if (!(o.e === STATUS_PLAN || (o.e === '' && o.key > today)) || seen.indexOf(id) >= 0) return;
+    sh.getRange(o.row, colNum_(JC.status)).setValue(STATUS_WAIT);
+    o.e = STATUS_WAIT; o.m = J_DONE_M; o.ai = 0; seen.push(id); n++;
+  });
+  if (n) dp.setProperty(WAIT_PROP, JSON.stringify(seen.slice(-200)));
+  return n;
+}
+
+/** Чиста функція: усе, чого чекаємо: [{ name, date, sum, over (дата минула) }] за датою. «Мені винні» з «Регулярних»: увесь залишок; решта: рядки «⏳ чекаємо» журналу. */
+function waitList_(rows, rules, state, today) {
+  const out = (rules || []).filter(r => r.on && r.kind === RK.lent && !r.closed && (state[r.i] || {}).left !== 0).map(r => {
+    const s = state[r.i] || {}, row = rows.filter(o => o.e === STATUS_WAIT && o.key && o.d.indexOf(REG_TAG + r.name + ':') === 0).sort((a, b) => (a.key < b.key ? -1 : 1))[0];
+    return { name: r.name, date: row ? row.key : s.next || '', sum: round2_(s.left > 0 ? s.left : r.amt) };
+  });
+  rows.forEach(o => { if (o.e === STATUS_WAIT && o.key && o.d.indexOf(REG_TAG) !== 0) out.push({ name: String(o.d).split(' · ')[0].trim() || o.c, date: o.key, sum: round2_(Number(o.b) || 0) }); });
+  return out.map(x => Object.assign(x, { over: !!x.date && x.date < today })).sort((a, b) => (a.date || '9') < (b.date || '9') ? -1 : 1);
+}
+
+/* ---------- що переносити ---------- */
+
 /** Чиста функція: чи можна переносити плани правила. dict: { категорія: [тип, група] } */
 function regFlex_(rule, dict) {
   if (rule.flexSet === REG_FLEX.yes) return true;

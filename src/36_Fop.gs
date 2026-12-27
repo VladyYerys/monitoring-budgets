@@ -255,7 +255,7 @@ function tagPlansSync_(ss, tag, want, rows, drop, opt) {
     const w = byKey[o.d.split(' · ')[0]];
     if (w && Math.abs(dayDiff_(o.key, w.date)) <= 40) delete byKey[w.key];
   });
-  const mine = rows.filter(o => o.e === STATUS_REG && o.d.indexOf(tag) === 0), got = new Map();
+  const mine = rows.filter(o => (o.e === STATUS_REG || o.e === STATUS_WAIT) && o.d.indexOf(tag) === 0), got = new Map();   // «⏳ чекаємо» (0.9.0): плани «мені винні»
   mine.forEach(o => { const w = byKey[o.d]; if (w) { got.set(o, w); delete byKey[o.d]; } });
   mine.forEach(o => {                                              // версія 0.5.21 (B-16): з вашим текстом після « · »: той самий план (спершу рядки без нього)
     if (got.has(o) || doneParse_(o.d)) return;
@@ -296,7 +296,7 @@ function tagPlansSync_(ss, tag, want, rows, drop, opt) {
     let lastUsed = -1;
     rows.forEach((r, i) => { if (!r.blank || r.bank.some(x => x !== '' && x !== null) || (r.ord !== '' && r.ord !== null) || r.acct) lastUsed = i; });
     const fit = add.slice(0, Math.max(0, rows.length - lastUsed - 1));
-    if (fit.length) sh.getRange(J_FIRST + lastUsed + 1, 1, fit.length, J_INPUT_N).setValues(fit.map(w => [D(w.date), w.amount, w.cat, w.key, STATUS_REG, '', w.who || '', '']));
+    if (fit.length) sh.getRange(J_FIRST + lastUsed + 1, 1, fit.length, J_INPUT_N).setValues(fit.map(w => [D(w.date), w.amount, w.cat, w.key, w.wait ? STATUS_WAIT : STATUS_REG, '', w.who || '', '']));
     if (keep) fit.forEach(w => { seen[id(w)] = sig(w); });
     st.added = fit.length;
   }

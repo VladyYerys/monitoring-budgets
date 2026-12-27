@@ -197,7 +197,7 @@ function planOrder_(rows, today, opt) {
   used.forEach(o => {
     o.k = o.x.key || today;
     // версія 0.5.28 (B-38): план з минулою датою рахується сьогоднішнім днем і стоїть угорі, одразу під рядками для вводу (дата в рядку та сама)
-    o.late = o.k < today && (o.x.v[4] === STATUS_REG || o.x.v[4] === STATUS_PLAN) && !empty(o.x.v[1]) ? 1 : 0;
+    o.late = o.k < today && isPlan_(o.x.v[4]) && !empty(o.x.v[1]) ? 1 : 0;
     if (o.late) { o.was = o.k; o.k = today; }
     if (empty(o.x.s) || isNaN(Number(o.x.s))) { o.x.s = opt.now + o.i; fresh = true; }
   });

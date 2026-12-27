@@ -341,7 +341,7 @@ t('крок 55 на таблиці версії 54: формули журнал�
     AJ: '=IF(OR(A{r}="",B{r}=""),"",' + K(c, "periodKeyF_('A{r}', 'Q{r}', 'IF(M{r}=1,' + PAY_ANY + ',' + PAY_ACTUAL + ')')") + ')',
     AK: '=IF(ISNUMBER(J{r}),IF(AND(J{r}<0,J{r}-IF(M{r}=1,N(AI{r}),N(S{r})-N(T{r}))>=0),A{r},""),"")',
     K: fx.K.replace('IF(AND(M{r}=1,A{r}<TODAY()),"⏰ з "&TEXT(A{r},"dd.mm")&", рахується сьогодні",""),', '').replace('IF(OR(LEFT(Z{r},1)="✎",LEFT(Z{r},1)="◔"),Z{r},"")', 'IF(LEFT(Z{r},1)="✎",Z{r},"")') };
-  assert.ok(old.K !== fx.K && old.K.indexOf('⏰') < 0 && old.K.indexOf('◔') < 0);
+  assert.ok(old.K !== fx.K && old.K.indexOf('⏰ з') < 0 && old.K.indexOf('◔') < 0);
   [5, 3004].forEach(r => ['AJ', 'AK', 'K'].forEach(col => j.getRange(col + r).setFormula(c.rowF_(old[col], r))));
   j.setConditionalFormatRules(j.getConditionalFormatRules().filter(x => { const b = x.getBooleanCondition && x.getBooleanCondition(); return !(b && String(b.getCriteriaValues()[0]) === '=LEFT($K5)="⏰"'); }));
   j.getRange('A2').setValue('💳 На картці'); j.getRange('I2').setValue('Комісія');

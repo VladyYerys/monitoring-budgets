@@ -248,7 +248,7 @@ function layout70(env) {
 
 t('крок 60 на таблиці з 0.7.0: блок під датою, мета на місці, крок 59 не повторюється; вдруге нічого; «📦 Перенести дані» зі старої будови теж', () => {
   const env = setup(), c = env.ctx; layout70(env); env.docProps.setProperties({ schema_v: '59', prot: 'on' });
-  const r = c.schemaRun_(env.ss); eq([r.rep.err, r.rep.steps.map(x => x.v)], ['', [60]]); const L = GL(env), v = k => G(env).getRange(L[k], 2).getValue();
+  const r = c.schemaRun_(env.ss); eq([r.rep.err, r.rep.steps.filter(x => x.lines[0] !== 'уже було').map(x => x.v)], ['', [60]]); const L = GL(env), v = k => G(env).getRange(L[k], 2).getValue();
   eq([v('name'), v('sum'), v('cur'), env.Utilities.formatDate(v('by'), TZ, 'yyyy-MM-dd'), v('why'), v('have')], ['Море', 90000, '₴', '2028-08-31', 'щоб відпочити', 4300]); eq([G(env).getRange(L.five, 1, 1, 2).getValues()[0], G(env).getRange('A17').getValue() !== 'Як рахуємо'], [['⏱ П\'ять хвилин', 'пт о 18:00'], true]);
   assert.ok(/місій на вибір 3/.test(r.rep.steps[0].lines[0]) && mis(env)[0][0], r.rep.steps[0].lines[0]); assert.ok(G(env).prots.some(p => p.unprot && p.unprot.indexOf('B' + L.q + ':B' + (L.q + 7)) >= 0), 'відповіді не під захистом'); assert.strictEqual(c.schemaRun_(env.ss).ran, false);
   const old = setup(), dst = setup({ goal: false }); layout70(old); dst.ctx.migrateCore_(old.ss, dst.ss); eq(['name', 'sum', 'have'].map(k => G(dst).getRange(L[k], 2).getValue()), ['Море', 90000, 4300]);

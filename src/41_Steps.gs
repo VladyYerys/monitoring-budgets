@@ -172,6 +172,9 @@ const STEPS = [
   { v: 60, title: '⏱ «П\'ять хвилин» на «' + GOAL_SHEET + '»: нове за тиждень запитаннями з відповіддю в один дотик і три місії на вибір, біля кожної, що станеться з датою мети. ' +
     'Щоп\'ятниці о 18:00 тихе нагадування, відповісти боту можна цифрою. Обрали чернетці категорію, і її вже враховано',
     auto: ss => stepFive60_(ss), done: ss => fiveOk60_(ss) },
+  { v: 61, title: '⏳ Гроші, які ще не прийшли, це «чекаємо», а не «є»: новий статус у журналі. Вам винні чи заплатять за роботу: рядок стоїть з датою, але в «мої», ' +
+    '«можна на день» і прогноз не йде, доки гроші не прийдуть',
+    auto: ss => stepWait61_(ss), done: ss => waitOk61_(ss) },
 ];
 /** Остання версія таблиці в цьому коді. */
 function schemaLast_() { return STEPS[STEPS.length - 1].v; }
@@ -1650,7 +1653,7 @@ function stepGoal59_(ss) {
 
 /* ---------- версія 60 (0.8.0): п'ять хвилин ---------- */
 
-function fiveOk60_(ss) { const sh = ss.getSheetByName(GOAL_SHEET); return !!sh && goalLaid_(sh); }
+function fiveOk60_(ss) { const sh = ss.getSheetByName(GOAL_SHEET); return !!sh && goalRowOf_(sh, FV_HEAD) > 0; }   // нинішню будову ставлять наступні кроки
 
 /** Блок «П'ять хвилин» під датою мети; вписана мета лишається (goalKeep_). Журналу й планів крок не чіпає. */
 function stepFive60_(ss) {
@@ -1662,6 +1665,45 @@ function stepFive60_(ss) {
   return ['«' + GOAL_SHEET + '», одразу під датою: ' + (n ? 'запитань до вас ' + n : 'нового немає') + (x.mis && x.mis.length ? ', місій на вибір ' + x.mis.length : '') + '. Відповідь у жовтій клітинці, решту зробить таблиця.',
     'Нагадування: ' + (x.when || FV_WHEN_DEF) + ', без звуку (змінити чи вимкнути: праворуч від «' + FV_HEAD + '»). На нього можна відповісти боту цифрою 1, 2 чи 3.',
     'Чернетці обрали категорію: одразу «✅ факт», без ще одного дотику. Хочете, як раніше: «Налаштування», B35 «ні».', s && s.sum ? '' : 'Мети ще не вписано: повідомлення не приходитиме, а блок працює й так.'];
+}
+
+/* ---------- версія 61 (0.9.0): «чекаємо», а не «є» ---------- */
+
+function waitOk61_(ss) {
+  return (!ss.getSheetByName(JOURNAL) || [JC.state, JC.forecast].every(c => journalColOk_(ss, c))) && (!ss.getSheetByName(GOAL_SHEET) || goalLaid_(ss.getSheetByName(GOAL_SHEET)));
+}
+
+/**
+ * Журнал: формули M і K, статус «⏳ чекаємо» у списку E, колір; плани «мені винні» і ваші плани надходжень, яких немає на «Регулярних», стають «⏳ чекаємо».
+ * Дати, суми й категорії не змінюються. Прогноз після кроку менший рівно на ці суми: крок каже, які.
+ */
+function stepWait61_(ss) {
+  const j = ss.getSheetByName(JOURNAL), out = [];
+  if (j) {
+    const fs = journalFormulas_();
+    [JC.state, JC.forecast].filter(c => !journalColOk_(ss, c)).forEach(c => {
+      const rows = [];
+      for (let r = J_FIRST; r <= J_LAST; r++) rows.push([rowF_(fs[c], r)]);
+      setF_(j.getRange(J_FIRST, colNum_(c), rows.length, 1), rows);
+    });
+    j.getRange('E' + J_FIRST + ':E' + J_LAST).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(STATUSES).setAllowInvalid(true).build());
+    journalForecastLook_(j); journalColors_(j);
+    const reg = ss.getSheetByName(REG_SHEET), rules = reg ? regList_(ss) : [], types = catTypes_(ss), today = todayKey_(ss), rows = readJournal_(ss), lent = {};
+    rules.filter(r => r.kind === RK.lent).forEach(r => { lent[r.name] = true; });
+    const turned = rows.filter(o => !o.blank && o.e === STATUS_REG && o.d.indexOf(REG_TAG) === 0 && lent[planName_(o)]);
+    turned.forEach(o => { j.getRange(o.row, colNum_(JC.status)).setValue(STATUS_WAIT); o.e = STATUS_WAIT; });
+    const before = {}; rows.forEach(o => { before[o.row] = o.e; });
+    waitSync_(ss, rows, rules, types, today);
+    const all = turned.concat(rows.filter(o => o.e === STATUS_WAIT && before[o.row] !== STATUS_WAIT));
+    out.push(all.length ? '⏳ Тепер «' + STATUS_WAIT + '»: ' + all.length + ' ' + plural_(all.length, 'рядок', 'рядки', 'рядків') + ' на ' + money0_(all.reduce((a, o) => a + (Number(o.b) || 0), 0)) + ': ' +
+      all.slice(0, 6).map(o => waitName_(o) + ' ' + money0_(o.b) + ' (' + dd_(o.key) + ')').join('; ') + (all.length > 6 ? '; …' : '') + '. Прогноз став на ці суми обережнішим.' : 'Таких рядків зараз немає.');
+    out.push('Зарплату й інші щомісячні надходження з «' + REG_SHEET + '» прогноз рахує, як і раніше. Певні, що гроші прийдуть саме тоді: поставте рядку статус «' + STATUS_PLAN + '», і він знову в прогнозі.');
+    out.push('Дата минула, а грошей немає: «П\'ять хвилин» спитають нову дату, без докорів.');
+  }
+  if (ss.getSheetByName(GOAL_SHEET) && !goalLaid_(ss.getSheetByName(GOAL_SHEET))) buildGoal_(ss);
+  try { if (modOn_('backup') && PropertiesService.getDocumentProperties().getProperty('prot') === 'on') applyProtection_(ss); } catch (e) { /* захист не критичний */ }
+  try { goalSync_(ss, null, { force: true }); } catch (e) { PropertiesService.getDocumentProperties().setProperty('goal_due', '1'); }
+  return out;
 }
 
 /** Аркуші в зручному порядку; порожній стартовий аркуш прибрати. */

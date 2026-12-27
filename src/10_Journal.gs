@@ -95,7 +95,7 @@ function incomeMonthF_(x) {
  * відкриває період тільки для планів (прогноз). Інакше план зарплати на сьогодні обнуляв «мої», хоч грошей ще немає.
  */
 const PAY_ACTUAL = '"<>1"', PAY_ANY = '"<>9"';
-const J_DONE_M = 3;                                                  // M виконаного плану (версія 39): зарплатою, що відкриває період, не буває            // критерій M: лише справжні зарплати / і плани теж
+const J_DONE_M = 3;                                                  // M виконаного плану (версія 39) і «⏳ чекаємо» (0.9.0): у цифри не йде, зарплатою, що відкриває період, не буває            // критерій M: лише справжні зарплати / і плани теж
 /** agg (MAXIFS / MINIFS) дат зарплат: op ('<=', '>' …) відносно x (вираз дати); m: критерій стану M (PAY_ACTUAL, PAY_ANY чи вираз). */
 function payF_(agg, op, x, m) {
   const R = J_RANGE, min = 'N(' + SET_REF('bmin') + ')', cat = SET_REF('bcat');
@@ -124,7 +124,8 @@ const K_NOTE = '▶ новий період «моїх»: з цієї зарпл
   '↔ можна перенести на наступну зарплату (позначка «↔ Можна переносити» на «Регулярних»). 💡 схоже, план уже сплачено: оберіть операції категорію плану. ' +
   '✎ ви змінили суму чи дату синього плану: лише цього місяця, на «Регулярних» інакше (змініть там, щоб діяло щомісяця). ' +
   '⏰ план з минулою датою: рахується сьогоднішнім днем (у «моїх» цього періоду й у прогнозі) і стоїть угорі, доки не прийде оплата; сплатили: ' +
-  '«☑ план виконано», ще ні: змініть дату на майбутню, не треба: видаліть рядок. ◔ частину плану вже сплачено платежами його категорії: лишився залишок.';
+  '«☑ план виконано», ще ні: змініть дату на майбутню, не треба: видаліть рядок. ◔ частину плану вже сплачено платежами його категорії: лишився залишок. ' +
+  '⏳ гроші, які ще не прийшли («' + STATUS_WAIT + '»): стоять з датою, але в «мої», «можна на день» і прогноз не йдуть. Певні, що прийдуть: статус «' + STATUS_PLAN + '».';
 function journalForecastLook_(sh) {
   sh.getRange(J_HEAD, colNum_(JC.forecast)).setValue(J_HEADERS.K).setNote(K_NOTE);
   sh.getRange(J_FIRST, colNum_(JC.forecast), J_LAST - J_FIRST + 1, 1).setFontSize(10).setWrap(false);
@@ -171,7 +172,7 @@ function journalFormulas_() {
       R('AJ') + ',AJ{r},' + R('A') + ',"<"&A{r})+SUMIFS($AI$' + J_FIRST + ':$AI{r},$AJ$' + J_FIRST + ':$AJ{r},AJ{r},$A$' + J_FIRST + ':$A{r},A{r})),' +
       'IF(U{r}<>"",U{r},IF(AND(Q{r}<>"",N(Q{r})<' + start + '),"' + J_BEFORE + '","")))))',
     // ⛔ касовий розрив (картка з лімітом на кінець дня за прогнозом «Днів» нижче нуля), ⚠ нижче межі B8, ▲ понад «мої»; частини через « · »
-    K: '=IF(OR(M{r}=' + J_DONE_M + ',J{r}="' + J_BEFORE + '"),"",TEXTJOIN(" · ",TRUE,' + late + ',' + main + ',' + end + ',' + adv + ',' + hint + '))',
+    K: '=IF(E{r}="' + STATUS_WAIT + '",IF(N(A{r})<TODAY(),"' + K_LATE + ' чекали "&TEXT(A{r},"dd.mm")&": нова дата?","⏳ ще не прийшли: у прогноз не йдуть"),IF(OR(M{r}=' + J_DONE_M + ',J{r}="' + J_BEFORE + '"),"",TEXTJOIN(" · ",TRUE,' + late + ',' + main + ',' + end + ',' + adv + ',' + hint + ')))',
     // план: як змінить «мої» (+ надходження, - відкладення й витрати з моїх); факти: 0
     AI: '=IF(N(M{r})<>1,0,IF(R{r}="' + MINE_IN + '",N{r},IF(R{r}="' + MINE_SET_ASIDE + '",-N{r},IF(OR(I{r}="",' + inList('I{r}', TYPES_IN.concat([T_RESERVE])) +
       ',AG{r}="' + K_FOP + '"),0,-N{r}))))',
@@ -182,7 +183,7 @@ function journalFormulas_() {
     // версія 0.5.19 (крок 44): будь-який рядок з банку сумою банку, незалежно від типу («Резерв» теж; «разом з»: уся сума в першому рядку, у «#2» нуль)
     L: '=IF(OR(AND(C{r}="' + CAT_OWN_MOVE + '",Y{r}<>""),AND(B{r}<>"",Y{r}<>"",AA{r}<>"")),IF(OR(AG{r}="' + K_MAIN + '",AG{r}=""),N(AA{r}),0),' +
       'IF(AH{r}="","",IF(OR(AG{r}="' + K_MAIN + '",AG{r}=""),AH{r},0)))',
-    M: '=IF(OR(A{r}="",B{r}=""),0,IF(E{r}="' + STATUS_DONE + '",' + J_DONE_M + ',IF(OR(E{r}="' + STATUS_DRAFT + '",C{r}="' + CAT_TRANSFER + '",C{r}=""),2,IF(OR(E{r}="' + STATUS_PLAN + '",E{r}="' + STATUS_REG +
+    M: '=IF(OR(A{r}="",B{r}=""),0,IF(OR(E{r}="' + STATUS_DONE + '",E{r}="' + STATUS_WAIT + '"),' + J_DONE_M + ',IF(OR(E{r}="' + STATUS_DRAFT + '",C{r}="' + CAT_TRANSFER + '",C{r}=""),2,IF(OR(E{r}="' + STATUS_PLAN + '",E{r}="' + STATUS_REG +
       '"),1,IF(AND(E{r}="",N(A{r})>TODAY()),1,0)))))',
     N: '=IF(M{r}=1,N(B{r}),0)',
     O: '=IF(B{r}="","",IF(M{r}>=1,0,B{r}))',
@@ -261,6 +262,7 @@ const J_CF = [
   // плани з прогнозом (версія 0.5.13): ці правила раніше за синій «план», щоб їх було видно; ⛔ з версії 34 лише сама клітинка «Прогнозу».
   // Версія 36: план синій усім рядком (A…K); у клітинці діє перше правило, тож плани з ▶, ⚠, ▲ і мінусом у J мають синій фон у своїх правилах
   { f: '=LEFT($K5)="' + K_GAP + '"', bg: '#f8cfcb', fc: '#a50e0e', cols: 'K:K' },
+  { f: '=$E5="' + STATUS_WAIT + '"', bg: '#f1ecfb', fc: '#5b3fa8', cols: 'A:K' },                 // ⏳ чекаємо (версія 0.9.0): бузковий, щоб не плутати з планом
   { f: '=$M5=3', bg: '#f1f3f4', fc: '#9aa0a6', cols: 'A:K' },                               // ☑ план виконано (версія 39): сірий (K у нього порожня)
   { f: '=(LEFT($K5)="' + K_NEW + '")*($M5=1)', bg: J_PLAN_BG, fc: '#137333', cols: 'K:K' },
   { f: '=LEFT($K5)="' + K_NEW + '"', fc: '#137333', cols: 'K:K' },
@@ -377,7 +379,7 @@ function readJournal_(ss) {
   return v.map((r, i) => ({
     row: J_FIRST + i, key: dateKey_(r[0], tz), a: r[0], b: r[1], c: String(r[2] === null ? '' : r[2]), d: String(r[3] || ''), e: String(r[4] || ''),
     f: String(r[5] || ''), g: String(r[6] || ''), h: String(r[7] || ''), i: String(r[8] || ''), j: r[9], k: String(r[10] || ''), ai: r[34],
-    l: r[11], m: String(r[4] || '') === STATUS_DONE ? J_DONE_M : r[12], o: r[14], p: String(r[15] || ''), q: r[16], r: String(r[17] || ''), s: r[18], t: r[19], v: r[21], w: r[22], x: String(r[23] || ''),
+    l: r[11], m: String(r[4] || '') === STATUS_DONE || String(r[4] || '') === STATUS_WAIT ? J_DONE_M : r[12], o: r[14], p: String(r[15] || ''), q: r[16], r: String(r[17] || ''), s: r[18], t: r[19], v: r[21], w: r[22], x: String(r[23] || ''),
     aj: r[35], ak: r[36], ajKey: dateKey_(r[35], tz),
     bank: r.slice(24, 24 + BANK_N), ord: r[30], acct: String(r[31] || ''), kind: r[31] ? kinds[String(r[31])] || K_MAIN : K_MAIN, all: r[33],
     blank: r.slice(0, J_INPUT_N).every(empty),

@@ -96,10 +96,11 @@ t('sheet: columns K…U and the limits table W…AC; part payments get commissio
   assert.strictEqual(r.getRange('B' + A).getValue(), 'Кредит / розстрочка', 'категорія за видом'); assert.strictEqual(r.getRange('M' + A).getValue(), 0, 'частинами: комісія 0');
   assert.strictEqual(r.getRange('B' + L).getValue(), 'Мені повернули борг');
   assert.strictEqual(r.getRange('M' + B).getValue(), 150, 'розстрочка: ваша комісія');
-  const plans = c.readJournal_(env.ss).filter(o => o.e === '🔁 план регулярний' && o.d.indexOf('[Регулярний] ') === 0);
+  const plans = c.readJournal_(env.ss).filter(o => ['🔁 план регулярний', '⏳ чекаємо'].indexOf(o.e) >= 0 && o.d.indexOf('[Регулярний] ') === 0);
   assert.ok(plans.some(o => /^\[Регулярний\] Телефон: \d\d\.\d{4}$/.test(o.d) && o.b === 1150), JSON.stringify(plans.map(o => [o.d, o.b])));
   assert.ok(plans.some(o => o.d.indexOf('[Регулярний] Навушники:') === 0 && o.b === 1250));
   assert.ok(plans.some(o => o.d.indexOf('[Регулярний] Іван:') === 0 && o.c === 'Мені повернули борг'));
+  assert.ok(plans.every(o => (o.e === '⏳ чекаємо') === (o.d.indexOf('[Регулярний] Іван:') === 0)), 'мені винні: чекаємо, а не є (0.9.0)');
   const q = r.getRange('Q' + B + ':U' + B).getValues()[0];
   assert.strictEqual(q[1], 6000); assert.ok(/платеж/.test(q[3]) && /▱/.test(q[4]), JSON.stringify(q));
   assert.ok(/лишилось 6 000 ₴/.test(r.getRange('J' + B).getValue()), r.getRange('J' + B).getValue());
