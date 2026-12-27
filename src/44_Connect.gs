@@ -386,6 +386,7 @@ function cnAdvisor(rules) {
 function cnModule(id, on) {
   const ss = cnSs_();
   if (!MODS.some(m => m.id === id)) throw new Error('Невідомий модуль: ' + id);
+  if (id === RCT_MOD && on && !rctAsk_()) return { lines: [RCT_T + ': ключ не вписано, модуль лишився вимкненим.'], s: cnState() };   // 60_Receipts.gs
   cnMod_(ss, id, !!on);
   PropertiesService.getDocumentProperties().setProperty('mods_seen', '1');
   const lines = modulesApply_(ss, false);

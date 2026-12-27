@@ -1975,5 +1975,5 @@ function tableStatus() {
     sec('⏱ Швидкість', perfStatusLines_(ss)),                           // версія 0.5.22: скільки тривають запуски скрипта
     sec('💾 Копії', backupStatusLines_(ss)), sec('🏦 Імпорт з банку', bankStatusLines_(ss)), sec('📨 Telegram', tgStatusLines_(ss)),
     sec('📆 Календар платежів', calLines_(ss)), sec('🛡 Захист', [protectionOn_(ss) ? 'з попередженням ✓' : 'вимкнено']),
-    sec('🧩 Модулі', modLines_().concat(['Змінити: ' + MOD_WHERE + '.', fopAskLine_(ss)])), sec('🤖 Радник Gemini', advisorLines_(ss))]);
+    sec('🧩 Модулі', modLines_().concat(['Змінити: ' + MOD_WHERE + '.', fopAskLine_(ss), rctLine_(ss)])), sec('🤖 Радник Gemini', advisorLines_(ss))]);
 }

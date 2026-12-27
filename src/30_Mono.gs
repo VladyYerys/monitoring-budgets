@@ -210,6 +210,7 @@ function importNow() {
   let r;
   try { r = importBank_(SpreadsheetApp.getActive()); } catch (e) { show_('🏦 Імпорт з банку', ['⚠️ ' + esc_(e.message)]); return; }
   show_('🏦 Імпорт з банку', importReport_(r));
+  rctAfter_(SpreadsheetApp.getActive());
 }
 
 /* ---------- 🔎 сирі дані Mono: що банк реально віддає (нічого не пише в таблицю) ---------- */
@@ -558,6 +559,7 @@ function runImportDo_(attempt) {
     }
     perfLap_('tg');
     impHist_(rec);
+    if (rctAfter_(ss)) perfLap_('rct');                                    // модуль «🧾 Чеки» (60_Receipts.gs): типово вимкнений
     return r;
   }
   beat_('import', false, err);

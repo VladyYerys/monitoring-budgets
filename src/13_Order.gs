@@ -185,6 +185,7 @@ function sortCore_(ss) {
   // значення, а не набрані формули на зразок «=B40», які інакше дивилися б уже на інший рядок
   sh.getRange(J_FIRST, 1, plan.length, J_INPUT_N).setValues(nv);
   sh.getRange(J_FIRST, y, plan.length, J_MOVE_N).setValues(nb);
+  if (modOn_(RCT_MOD)) { try { rctCarry_(sh, rows.map(x => String(x.b[0] || '')), nb.map(x => String(x[0] || ''))); } catch (e) { /* «🧾 …» поставить наступний обмін */ } }   // 60_Receipts.gs
   shadowKeep_(ss, nv.concat(ah.slice(nv.length)), nb.concat(bk.slice(nb.length)));
   return true;
 }

@@ -217,7 +217,7 @@ t('upgrade of a version-11 table to 12: the module block moves from «Старт
 t('panel step 5: a checkbox switches a module at once (sheets, rows, schedules), the block on «Налаштування» follows; «apply all» repairs; unknown id refused', () => {
   const env = setup(), c = env.ctx;
   let s = c.cnState();
-  assert.strictEqual(s.mods.length, 11); assert.strictEqual(s.modsSeen, false);
+  assert.strictEqual(s.mods.length, 12); assert.strictEqual(s.modsSeen, false);
   const r = c.cnModule('debts', true);
   assert.ok(r.lines.some(l => /Борги й розстрочки: увімкнено/.test(l)), r.lines.join(' | '));
   assert.strictEqual(c.modOn_('debts'), true);

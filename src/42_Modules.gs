@@ -32,6 +32,7 @@ const MODS = [
     '» і службові (схованими вони працюють так само)', def: false },
   { id: 'goal', name: '🎯 Моя мета', what: 'вкладка «' + GOAL_SHEET + '»: куди йдете й коли дійдете; ранкова картинка починається з мети', def: true },
   { id: 'work', name: '💼 Друга робота', what: 'вкладка «' + WORK_SHEET + '»: хто, скільки й коли винен, межа на матеріали, скільки робота дає чистими', def: false },
+  { id: 'receipts', name: '🧾 Чеки', what: 'обмін із Вареником, ботом для чеків: туди лише покупки «Продукти» (дата, сума, магазин), назад «🧾 20 товарів» приміткою до суми; поки на пробі в автора', def: false },
 ];
 /** На виду (мета й робота: за своїми модулями). */
 const VISIBLE_SHEETS = [GOAL_SHEET, WORK_SHEET, PAY_SHEET, JOURNAL, REG_SHEET, DASH_SHEET, MOB_SHEET, NOTIFY_SHEET, PF_SHEET];
@@ -197,6 +198,7 @@ const MOD_APPLY = {
     return on ? 'увімкнено ✓: вкладка «' + GOAL_SHEET + '»' : 'вимкнено: вкладку сховано, вранці приходить «Гроші до зарплати»; вписане лишається';
   },
   work: (ss, on) => workApply_(ss, on),
+  receipts: (ss, on, was) => rctApply_(ss, on, was),
 };
 
 /**
