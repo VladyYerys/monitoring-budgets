@@ -463,7 +463,7 @@ function regLimitF_(r) {
   const gen = 'IF(' + xs + '="",IF(' + Z + '>0,"впишіть «не більше» (X)",""),IF(' + Z + '>' + X + ',"⛔ понад ліміт на "&' + T(Z + '-' + X) +
     ',IF(' + Z + '*10>=' + X + '*9,"⚠ вільно лише "&' + T(X + '-' + Z) + ',"✓ вільно "&' + T(X + '-' + Z) + ')))';
   const st = r < REG_LIM_FIRST + 2 ? 'IF(AND(' + ys + '<>"",' + xs + '<>"",ABS(' + X + '-' + Z + '-' + Y + ')>=1),"⚠️ не сходиться з Mono на "&' + T(X + '-' + Z + '-' + Y) +
-    '&": загальний ≈ "&' + T(Y + '+' + Z) + '&"? «так» у AC запише",IF(AND(' + xs + '="",' + ys + '<>""),"загальний ≈ "&' + T(Y + '+' + Z) + '&"? «так» у AC запише в X",' + gen + '))' : gen;
+    '&": «Доступно» (Y) давнє? Впишіть свіже. Або загальний ≈ "&' + T(Y + '+' + Z) + '&"? «так» у AC запише",IF(AND(' + xs + '="",' + ys + '<>""),"загальний ≈ "&' + T(Y + '+' + Z) + '&"? «так» у AC запише в X",' + gen + '))' : gen;
   return [['=IF(' + W + '="","",' + used + ')', '=IF(OR(' + W + '="",' + xs + '=""),"",' + X + '-' + Z + ')', '=IF(' + W + '="","",' + st + ')']];
 }
 
@@ -483,7 +483,7 @@ function regLimitsBuild_(sh) {
   sh.getRange(REG_LIM_FIRST, c0, 3, 1).setFontWeight('bold');
   sh.getRange(REG_LIM_FIRST, colNum_(RL.state), n, 1).setWrap(true).setFontColor('#3c4043');
   sh.getRange(REG_HEAD, c0).setNote('Ліміти боргів. Рядки ' + REG_LIM_FIRST + '–' + (REG_LIM_FIRST + 1) + ': ліміти Mono (застосунок → «Кредити»): X загальний ліміт, ' +
-    'Y доступно зараз; не сходиться: «так» у AC запише X = Y + зайнято. Рядок ' + (REG_LIM_FIRST + 2) + ' «' + REG_LIM_ALL + '»: усі залишки «я винен». ' +
+    'Y доступно зараз (поруч стає день, коли вписали); не сходиться: «так» у AC запише X = Y + зайнято. Рядок ' + (REG_LIM_FIRST + 2) + ' «' + REG_LIM_ALL + '»: усі залишки «я винен». ' +
     'Нижче ваші: назва тут, а в рядку боргу та сама назва в колонці O «Входить у ліміт». Понад ліміт: ⛔ тут, у шапці й у Telegram.');
   [[RL.name, 210], [RL.max, 110], [RL.avail, 110], [RL.used, 100], [RL.free, 100], [RL.state, 260], [RL.ok, 90], ['V', 18], ['AD', 18]]
     .forEach(x => { try { sh.setColumnWidth(colNum_(x[0]), x[1]); } catch (e) { /* ширина не критична */ } });
@@ -508,6 +508,22 @@ function regLimits_(ss, calc) {
       over: max !== null && used > max + 0.005, near: max !== null && max > 0 && used <= max + 0.005 && used * 10 >= max * 9,
       mismatch: max !== null && avail !== null && Math.abs(max - used - avail) >= 1 };
   }).filter(Boolean);
+}
+
+/**
+ * Версія 1.0.1 (B-59): «Доступно в Mono» (Y5:Y6) вписуєте ви, і цифра старіє: поруч з числом видно день, коли її вписано («41 000 · 10.03»). Це лише формат: число лишається числом.
+ * day: 'рррр-мм-дд'; '' : дня не знаємо («дата?»).
+ */
+function regLimitDay_(sh, r, day) {
+  const c = sh.getRange(r, colNum_(RL.avail)), v = c.getValue();
+  c.setNumberFormat(v === '' || v === null ? '#,##0' : '#,##0" · ' + (day ? dd_(day) : 'дата?') + '"');
+}
+/** Правка «Доступно в Mono» (mbsEdit). → true: була */
+function regLimitDayEdit_(range) {
+  const sh = range.getSheet(), c = colNum_(RL.avail), a = Math.max(range.getRow(), REG_LIM_FIRST), b = Math.min(range.getLastRow(), REG_LIM_FIRST + 1);
+  if (sh.getName() !== REG_SHEET || range.getColumn() > c || range.getLastColumn() < c || a > b) return false;
+  for (let r = a; r <= b; r++) regLimitDay_(sh, r, todayKey_(sh.getParent()));
+  return true;
 }
 
 /** Правка «так» в AC рядків Mono (5–6)? */

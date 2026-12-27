@@ -40,7 +40,7 @@ const GOAL_LABELS = { name: 'Що', sum: 'Скільки', cur: 'Валюта', 
 const GOAL_INPUTS = ['name', 'sum', 'cur', 'by', 'why', 'jar', 'have'];
 const GOAL_HEADS = ['Куди йду', 'Головна мета'], GOAL_CALC_HEAD = 'Як рахуємо', GOAL_ROAD_HEAD = 'Коли стає легше';
 const GOAL_CUR = ['₴', '$', '€'], GOAL_CUR_CODE = { '$': 840, '€': 978 };
-const GOAL_PROP = 'goal_state', GOAL_SNAP_PROP = 'goal_snap', GOAL_BASE_PROP = 'goal_base', FX_PROP = 'fx', SAV_FX_PROP = 'sav_fx';
+const GOAL_PROP = 'goal_state', GOAL_SNAP_PROP = 'goal_snap', GOAL_BASE_PROP = 'goal_base', GOAL_TOLD_PROP = 'goal_told', FX_PROP = 'fx', SAV_FX_PROP = 'sav_fx';
 const GOAL_MONTHS = 600, GOAL_KEEP = 24, GOAL_FAR = 120;                 // рахуємо до 50 років; показуємо 24 місяці; далі, ніж за 10 років, дату не називаємо
 const GOAL_LIFE_MONTHS = 3, GOAL_SHIFT_SAY = 3;                          // життя: скільки повних місяців; про зсув дати кажемо від трьох днів
 const GOAL_LOG_COLS = ['Дата', 'Мета', 'Дата мети', 'Плюс з', 'Уже є', 'Лишається на місяць, ₴', 'Що змінилось', 'Рішення'], GOAL_LOG_MAX = 1500;
@@ -165,10 +165,11 @@ function goalLines_(rules, state, types, today) {
 /**
  * Чиста функція: життя на місяць за фактом: «Витрати» останніх повних місяців (до трьох, від старту обліку) понад те, що стоїть рядками «Регулярних»: інакше оренда
  * порахувалась би двічі, і платежем, і життям. У кожній категорії віднімаємо оплати, що закрили плани, але не менше за суму її рядків (plan: { категорія: ₴ на місяць }):
- * місяці, яких скрипт ще не вів, планів у журналі не мають. Чернетка без категорії теж життя. → { per, n } або null
+ * місяці, яких скрипт ще не вів, планів у журналі не мають. Чернетка без категорії теж життя. Версія 1.0.1: місяць з окремим бюджетом (свята): без цих грошей, але не дешевший за
+ * звичайний, інакше дорогий грудень усю зиму відсував би мету вдруге. → { per, n } або null
  */
 function goalLife_(rows, used, rules, types, today, start, plan) {
-  const vals = [];
+  const vals = [], year = addMonths_(today.slice(0, 7), 12), seas = (rules || []).filter(r => r.budget && r.on && r.amt > 0 && r.to && r.to.slice(0, 7) < year);
   for (let ym = prevYm_(today.slice(0, 7)), k = 0; k < GOAL_LIFE_MONTHS && (!start || ym + '-01' >= start); k++, ym = prevYm_(ym)) {
     const from = ym + '-01', to = addDays_(lastDayOf_(ym), 1), by = {}, paid = {};
     (rows || []).forEach(o => {
@@ -178,9 +179,15 @@ function goalLife_(rows, used, rules, types, today, start, plan) {
     });
     coveredSpend_(rows, used, rules, types, from, to, today, paid);
     const cats = Object.keys(by);
-    if (cats.reduce((a, c) => a + by[c], 0) > 0.5) vals.push(cats.reduce((a, c) => a + Math.max(0, by[c] - Math.max(paid[c] || 0, Math.min(by[c], (plan || {})[c] || 0))), 0));
+    if (!(cats.reduce((a, c) => a + by[c], 0) > 0.5)) continue;
+    const own = {}, extra = {};
+    cats.forEach(c => { own[c] = Math.max(0, by[c] - Math.max(paid[c] || 0, Math.min(by[c], (plan || {})[c] || 0))); });
+    seas.filter(r => r.to >= from && (!r.from || r.from < to)).forEach(r => { extra[r.cat] = (extra[r.cat] || 0) + r.amt; });
+    vals.push({ v: cats.reduce((a, c) => a + own[c], 0), more: Object.keys(extra).reduce((a, c) => a + extra[c], 0), in: Object.keys(extra).reduce((a, c) => a + Math.min(own[c] || 0, extra[c]), 0) });
   }
-  return vals.length ? { per: round2_(vals.reduce((a, b) => a + b, 0) / vals.length), n: vals.length } : null;
+  const plain = vals.filter(x => !x.more), usual = plain.length ? plain.reduce((a, x) => a + x.v, 0) / plain.length : 0;
+  const one = x => (!x.more ? x.v : plain.length ? Math.max(Math.min(x.v, usual), x.v - x.more) : x.v - x.in);
+  return vals.length ? { per: round2_(vals.reduce((a, x) => a + one(x), 0) / vals.length), n: vals.length } : null;
 }
 
 /**
@@ -327,30 +334,41 @@ function goalWin_(lines, today) {
 
 /* ---------- що змінилось від учора ---------- */
 
-/** Відбиток того, що рухає дату: дохід, рядки { назва: [₴, 0 платіж, 1 борг, 2 борг одним платежем, 3 бюджет на певні місяці] }, життя, зібране, мета, курс, частки інших цілей. */
+/** Відбиток того, що рухає дату: дохід, рядки { назва: [₴, 0 платіж, 1 борг, 2 борг одним платежем, 3 бюджет на певні місяці] }, життя, зібране, мета, курс, частки інших цілей, разові
+ * плани наступних місяців, мінус на картці на кінець місяця. */
 function goalSnap_(f, g, have, fx) {
   const l = {};
   f.lines.filter(x => x.kind !== 'in').forEach(x => { l[x.name.slice(0, 40)] = [Math.round(x.per), x.kind === 'debt' ? (x.once ? 2 : 1) : x.short ? 3 : 0]; });
   return { in: Math.round(f.lines.filter(x => x.kind === 'in').reduce((a, x) => a + x.per, 0)), l: l, life: Math.round(f.life.per), have: Math.round(have || 0), goal: [g.sum, g.cur, g.by, g.name].join('|'),
-    fx: g.cur !== '₴' && fx && fx[g.cur] ? fx[g.cur].sell : 0, sh: Math.round((f.others || []).reduce((a, x) => a + x.share, 0) * 100) };
+    fx: g.cur !== '₴' && fx && fx[g.cur] ? fx[g.cur].sell : 0, sh: Math.round((f.others || []).reduce((a, x) => a + x.share, 0) * 100),
+    ones: Math.round((f.ones || []).reduce((a, x) => a + x.sum, 0)), hole: Math.round(-(f.start || 0)) };
 }
 
-/** Чиста функція: чим b відрізняється від a, від найважливішого. → [рядки] */
-function goalWhy_(a, b, cur) {
+/**
+ * Чиста функція: чим відбиток b відрізняється від a: [{ t: текст, d: куди це рухає дату (1 далі, −1 ближче, 0 будь-куди), w: вага, ₴ на місяць }]. Разове й мінус на картці
+ * зважуємо як шосту частину: стільки це на місяць за пів року.
+ */
+function goalWhyList_(a, b, cur) {
   if (!a || !b) return [];
-  const out = [], m = v => money0_(v), keys = Object.keys(Object.assign({}, a.l, b.l));
-  if (a.goal !== b.goal) out.push('змінили мету');
-  if ((a.sh || 0) !== (b.sh || 0)) out.push('частка головної мети ' + (100 - (a.sh || 0)) + ' → ' + (100 - (b.sh || 0)) + ' %');
-  if (a.in !== b.in) out.push('дохід ' + m(a.in) + ' → ' + m(b.in) + ' на місяць');
-  const mon = x => (x[1] > 1 ? '' : ' на місяць');
-  keys.filter(k => a.l[k] && !b.l[k]).sort((x, y) => a.l[y][0] - a.l[x][0]).forEach(k => out.push(a.l[k][1] === 3 ? 'бюджет «' + k + '» закінчився' : (a.l[k][1] ? 'закрито «' : 'більше немає «') + k + '», ' + m(a.l[k][0]) + mon(a.l[k]) + ' вільні'));
-  keys.filter(k => !a.l[k] && b.l[k]).sort((x, y) => b.l[y][0] - b.l[x][0]).forEach(k => out.push((b.l[k][1] === 3 ? 'бюджет «' : 'новий платіж «') + k + '», ' + m(b.l[k][0]) + mon(b.l[k])));
-  keys.filter(k => a.l[k] && b.l[k] && a.l[k][0] !== b.l[k][0]).forEach(k => out.push('«' + k + '»: ' + m(a.l[k][0]) + ' → ' + m(b.l[k][0])));
-  if (Math.abs(b.have - a.have) >= 1) out.push((b.have > a.have ? 'зібрано ще ' : 'з мети взято ') + goalMoney_(Math.abs(b.have - a.have), cur));
-  if (Math.abs(b.life - a.life) > Math.max(1, a.life * 0.03)) out.push('життя ' + m(a.life) + ' → ' + m(b.life) + ' на місяць');
-  if (a.fx && b.fx && Math.abs(b.fx - a.fx) > a.fx * 0.005) out.push('курс ' + a.fx.toFixed(2).replace('.', ',') + ' → ' + b.fx.toFixed(2).replace('.', ','));
+  const out = [], m = v => money0_(v), keys = Object.keys(Object.assign({}, a.l, b.l)), add = (t, d, w) => out.push({ t: t, d: d, w: Math.abs(w) }), sign = v => (v > 0 ? 1 : -1), num = v => typeof v === 'number';
+  if (a.goal !== b.goal) add('змінили мету', 0, 1e9);
+  if ((a.sh || 0) !== (b.sh || 0)) add('частка головної мети ' + (100 - (a.sh || 0)) + ' → ' + (100 - (b.sh || 0)) + ' %', sign((b.sh || 0) - (a.sh || 0)), 1e6);
+  if (a.in !== b.in) add('дохід ' + m(a.in) + ' → ' + m(b.in) + ' на місяць', sign(a.in - b.in), b.in - a.in);
+  const mon = x => (x[1] > 1 ? '' : ' на місяць'), w = x => (x[1] > 1 ? x[0] / 6 : x[0]);
+  keys.filter(k => a.l[k] && !b.l[k]).sort((x, y) => a.l[y][0] - a.l[x][0]).forEach(k => add(a.l[k][1] === 3 ? 'бюджет «' + k + '» закінчився' : (a.l[k][1] ? 'закрито «' : 'більше немає «') + k + '», ' + m(a.l[k][0]) + mon(a.l[k]) + ' вільні', -1, a.l[k][1] === 3 ? 0 : w(a.l[k])));
+  keys.filter(k => !a.l[k] && b.l[k]).sort((x, y) => b.l[y][0] - b.l[x][0]).forEach(k => add((b.l[k][1] === 3 ? 'бюджет «' : 'новий платіж «') + k + '», ' + m(b.l[k][0]) + mon(b.l[k]), 1, w(b.l[k])));
+  keys.filter(k => a.l[k] && b.l[k] && a.l[k][0] !== b.l[k][0]).forEach(k => add('«' + k + '»: ' + m(a.l[k][0]) + ' → ' + m(b.l[k][0]), sign(b.l[k][0] - a.l[k][0]), b.l[k][0] - a.l[k][0]));
+  if (num(a.ones) && num(b.ones) && a.ones - b.ones >= 1) add('разовий план на ' + m(a.ones - b.ones), 1, (a.ones - b.ones) / 6);
+  if (Math.abs(b.have - a.have) >= 1) add((b.have > a.have ? 'зібрано ще ' : 'з мети взято ') + goalMoney_(Math.abs(b.have - a.have), cur), sign(a.have - b.have), (b.have - a.have) * (b.fx || 1) / 6);
+  if (Math.abs(b.life - a.life) > Math.max(1, a.life * 0.03)) add('життя ' + m(a.life) + ' → ' + m(b.life) + ' на місяць', sign(b.life - a.life), b.life - a.life);
+  if (num(a.hole) && num(b.hole) && Math.abs(b.hole - a.hole) >= Math.max(100, a.hole * 0.03)) add('мінус на картці на кінець місяця ' + m(a.hole) + ' → ' + m(b.hole), sign(b.hole - a.hole), (b.hole - a.hole) / 6);
+  if (a.fx && b.fx && Math.abs(b.fx - a.fx) > a.fx * 0.005) add('курс ' + a.fx.toFixed(2).replace('.', ',') + ' → ' + b.fx.toFixed(2).replace('.', ','), sign(b.fx - a.fx), 1);
   return out;
 }
+/** Те саме рядками для «Щоденника мети», від найважливішого. */
+function goalWhy_(a, b, cur) { return goalWhyList_(a, b, cur).map(x => x.t); }
+/** Чиста функція (версія 1.0.1): одна причина для картинки: найвагоміша з тих, що рухають дату саме туди, куди вона зрушила. '' : такої не видно */
+function goalWhyTop_(list, days) { const l = list.filter(x => !x.d || !days || x.d === (days > 0 ? 1 : -1)).sort((x, y) => y.w - x.w); return l.length ? l[0].t : ''; }
 
 /* ---------- аркуш ---------- */
 
@@ -383,6 +401,9 @@ function goalSync_(ss, m, opt) {
   const snap = goalSnap_(f, g, have, fx), last = jsonProp_(dp, GOAL_PROP), base = goalBase_(dp, last, today);
   s.shift = base ? goalShift_(base, s) : null;
   s.why_ = base ? goalWhy_(base.snap, snap, g.cur) : [];
+  const told = jsonProp_(dp, GOAL_TOLD_PROP);                            // версія 1.0.1: і від дати, яку ви бачили в останній ранковій картинці
+  const from = told && told.snap ? told : base, sh_ = from ? goalShift_(from, s) : null;
+  s.tell = from ? { shift: sh_, why: goalWhyTop_(goalWhyList_(from.snap, snap, g.cur), sh_ ? sh_.days : 0) } : null;
   goalWrite_(sh, s, g);
   try { goalOweDraw_(sh, nbsp_(goalOwe_(f))); } catch (e) { /* борги: наступного разу */ }
   try { moreDraw_(sh, more, s); } catch (e) { /* інші цілі: наступного разу */ }
@@ -405,6 +426,12 @@ function goalBase_(dp, last, today) {
   const b = { d: last.d, date: last.date, plus: last.plus, snap: jsonProp_(dp, GOAL_SNAP_PROP) };
   dp.setProperty(GOAL_BASE_PROP, JSON.stringify(b));
   return b;
+}
+
+/** Версія 1.0.1: ранкова картинка пішла: запам'ятати, яку дату ви бачили. Наступна каже, що змінилось саме від неї (goalCap_), навіть коли зміну ви зробили ввечері. */
+function goalTold_() {
+  const dp = PropertiesService.getDocumentProperties(), s = jsonProp_(dp, GOAL_PROP);
+  if (s && s.sum) dp.setProperty(GOAL_TOLD_PROP, JSON.stringify({ d: s.d, date: s.date, plus: s.plus, snap: jsonProp_(dp, GOAL_SNAP_PROP) }));
 }
 
 /** Чиста функція: стан мети з фактів. kind: none (мети немає), sum (не вписано, скільки), rate (немає курсу), income (немає доходу), done, date, plus, minus. */
@@ -466,7 +493,7 @@ function goalTexts_(s) {
 
 /** Підпис ранкової картинки: один-два короткі рядки. */
 function goalCap_(s, t, x) {
-  const out = [], sh = s.shift, why = (s.why_ || []).slice(0, 1).join('');
+  const out = [], by = s.tell || { shift: s.shift, why: (s.why_ || [])[0] || '' }, sh = by.shift, why = by.why;
   let one = t.title + ': ';
   if (s.kind === 'date') one += (x.dateName ? (x.near ? 'не пізніше, ніж ' : '') + x.dateName : 'понад десять років') + (x.inTime ? ', у темпі' : '') + (x.pct > 0 ? ' · є ' + x.pct + ' %' : '');
   else if (s.kind === 'plus') one += 'плюс з ' + ymGen_(s.plus, s.d) + (x.pct > 0 ? ' · є ' + x.pct + ' %' : '');

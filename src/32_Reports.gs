@@ -134,6 +134,8 @@ function monthText_(ss, ym) {
   if (h['Топ-5 категорій']) lines.push('Найбільше: ' + esc_(h['Топ-5 категорій']));
   if (n('Непомітні разом')) lines.push('🕳 Непомітні: ' + money0_(n('Непомітні разом')) + (h['Непомітні: з чого'] ? ' (' + esc_(h['Непомітні: з чого']) + ')' : ''));
   if (credit && h['З ліміту: причини']) lines.push('Чому з ліміту: ' + esc_(h['З ліміту: причини']));
+  const fix = jsonProp_(PropertiesService.getDocumentProperties(), 'mh_fix');
+  if (fix && fix.ym === ym) lines.push('↻ ' + tgpCap1_(ymName_(fix.of)) + ' уточнено за журналом: ' + esc_(fix.what.join(', ')) + '.');   // версія 1.0.1 (B-55)
   const out = lines.filter(x => x !== ''), sup = supportLine_(ss, ym);
   if (sup) out.push('', sup);
   return out.join('\n');
@@ -169,6 +171,8 @@ function monthCloseIfDue_(ss) {
   try {
     const r = historyWrite_(ss, ym);
     dp.setProperty('mh_last', ym);
+    dp.deleteProperty('mh_fix');
+    try { const f = historyRefresh_(ss, prevYm_(ym)); if (f) dp.setProperty('mh_fix', JSON.stringify({ ym: ym, of: f.ym, what: f.what })); } catch (e) { /* попередній місяць: як записано */ }   // версія 1.0.1 (B-55)
     return r;
   } finally { lock.releaseLock(); }
 }
@@ -281,9 +285,10 @@ function pfAdvice_(list) {
 
 /**
  * Чиста функція: таблиці «📏 План і факт». months: останні PF_MONTHS місяців (за датою плану, новіші зверху); cats і rules: останні PF_RECENT місяців
- * (найбільша розбіжність угорі); missed: прострочені плани. → { months, cats, rules, total, missed }
+ * (найбільша розбіжність угорі); missed: прострочені плани. live (версія 1.0.1, B-56): { назва: true } увімкнених і не закритих рядків «Регулярних»: порада лише їм
+ * (null: усім). → { months, cats, rules, total, missed }
  */
-function pfStats_(rows, today, types) {
+function pfStats_(rows, today, types, live) {
   const items = pfItems_(rows, types), ym0 = today.slice(0, 7), months = [];
   const missed = rows.filter(o => isPlan_(o.e) && String(o.d).indexOf(REG_TAG) === 0 && o.key && o.key < addDays_(today, -REG_CLOSE_DAYS));
   let ym = ym0;
@@ -308,7 +313,7 @@ function pfStats_(rows, today, types) {
   }).sort((x, y) => Math.abs(y.diff) - Math.abs(x.diff) || (x.cat < y.cat ? -1 : 1));
   const rules = Object.keys(byRule).map(r => {
     const list = byRule[r].sort((x, y) => (x.planKey < y.planKey ? -1 : 1)), a = pfAgg_(list);
-    return Object.assign({ name: r, cat: list[0].cat, advice: pfAdvice_(list) }, a);
+    return Object.assign({ name: r, cat: list[0].cat, advice: live && !live[r] ? '' : pfAdvice_(list) }, a);
   }).sort((x, y) => Math.abs(y.pct) - Math.abs(x.pct) || Math.abs(y.days) - Math.abs(x.days) || (x.name < y.name ? -1 : 1));
   return { months: months, cats: cats, rules: rules, total: pfAgg_(recent), missed: missed.length, from: from };
 }
@@ -325,11 +330,19 @@ function buildPlanFact_(ss) {
   return sh;
 }
 
+/** Версія 1.0.1 (B-56): рядки «Регулярних», яким є що радити: закритий борг, вимкнений чи видалений рядок поради не потребують. → { назва: true } або null: аркуша немає */
+function pfLive_(ss) {
+  if (!ss.getSheetByName(REG_SHEET)) return null;
+  const out = {};
+  regListAll_(ss).forEach(r => { if (r.name && r.on && !r.closed) out[r.name] = true; });
+  return out;
+}
+
 /** «📏 План і факт» з журналу (аркуша немає: нічого). */
 function pfSync_(ss, rows, today) {
   const sh = ss.getSheetByName(PF_SHEET);
   if (!sh) return false;
-  const s = pfStats_(rows || readJournal_(ss), today || todayKey_(ss), catTypes_(ss)), tz = ss.getSpreadsheetTimeZone();
+  const s = pfStats_(rows || readJournal_(ss), today || todayKey_(ss), catTypes_(ss), pfLive_(ss)), tz = ss.getSpreadsheetTimeZone();
   const pct = x => x.plan ? x.pct : '', out = [], blocks = [];
   const block = (title, cols, lines, f) => {
     const at = out.length, data = lines.length ? lines : [['немає даних'].concat(Array(cols.length - 1).fill(''))];
@@ -341,12 +354,12 @@ function pfSync_(ss, rows, today) {
   };
   block('📅 Місяці (за датою плану)', ['Місяць', 'Виконано', 'План, ₴', 'Факт, ₴', 'Різниця, ₴', 'Різниця, %', 'Дні (сер.)', 'Раніше', 'Пізніше', 'Прострочено'],
     s.months.map(m => [ymName_(m.ym), m.n, m.plan, m.fact, m.diff, pct(m), m.n ? m.days : '', m.early, m.late, m.missed]), 'm');
-  block('🏷 Категорії: з ' + ymName_(s.from), ['Категорія', 'Виконано', 'План, ₴', 'Факт, ₴', 'Різниця, ₴', 'Різниця, %', 'Дні (сер.)', 'Раніше', 'Пізніше', 'Найбільше розійшлось'],
+  block('🏷 Категорії: з ' + ymGen_(s.from), ['Категорія', 'Виконано', 'План, ₴', 'Факт, ₴', 'Різниця, ₴', 'Різниця, %', 'Дні (сер.)', 'Раніше', 'Пізніше', 'Найбільше розійшлось'],
     s.cats.map(c => [c.cat, c.n, c.plan, c.fact, c.diff, pct(c), c.days, c.early, c.late, c.worst]), 'c');
-  block('🔁 Правила: з ' + ymName_(s.from), ['Правило', 'Категорія', 'Разів', 'План сер., ₴', 'Факт сер., ₴', 'Різниця, %', 'Дні (сер.)', '', '', 'Порада'],
+  block('🔁 Правила: з ' + ymGen_(s.from), ['Правило', 'Категорія', 'Разів', 'План сер., ₴', 'Факт сер., ₴', 'Різниця, %', 'Дні (сер.)', '', '', 'Порада'],
     s.rules.map(r => [r.name, r.cat, r.n, round2_(r.plan / r.n), round2_(r.fact / r.n), pct(r), r.days, '', '', r.advice]), 'r');
   // версія 0.5.22 (фаза 2 оптимізації): аркуш переписується, лише коли зміст змінився; раніше очищався й писався наново за кожної синхронізації
-  const head = 'Оновлено ' + Utilities.formatDate(new Date(), tz, 'dd.MM.yyyy HH:mm') + ' · виконаних планів з ' + ymName_(s.from) + ': ' + s.total.n +
+  const head = 'Оновлено ' + Utilities.formatDate(new Date(), tz, 'dd.MM.yyyy HH:mm') + ' · виконаних планів з ' + ymGen_(s.from) + ': ' + s.total.n +
     (s.total.n ? ' · план ' + money0_(s.total.plan) + ', факт ' + money0_(s.total.fact) + ' (' + (s.total.diff > 0 ? '+' : '') + money0_(s.total.diff) + ')' : '') +
     ' · прострочено зараз: ' + s.missed;
   const n0 = Math.max(sh.getLastRow() - PF_FIRST + 1, out.length);         // лише заповнена частина: нижче нічого немає
@@ -390,7 +403,7 @@ function planFactText_(ss, ym) {
     else lines.push('✓ Усе за планом.');
   }
   if (missed.length) lines.push('⚠️ Прострочено (план без факту): ' + missed.length + ': ' + esc_(missed.slice(0, 4).map(o => planName_(o)).join(', ')) + (missed.length > 4 ? ', …' : ''));
-  const adv = pfStats_(rows, today, types).rules.filter(r => r.advice && r.advice !== '✓ точно').slice(0, 3);
+  const adv = pfStats_(rows, today, types, pfLive_(ss)).rules.filter(r => r.advice && r.advice !== '✓ точно').slice(0, 3);
   if (adv.length) lines.push('Порада для «' + REG_SHEET + '»:\n' + adv.map(r => '• «' + esc_(r.name) + '»: ' + esc_(r.advice)).join('\n'));
   lines.push('Деталі: аркуш «' + PF_SHEET + '».');
   return lines.join('\n');

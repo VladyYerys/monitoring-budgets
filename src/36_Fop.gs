@@ -245,6 +245,7 @@ function fopRatesAdd_(ss) {
  */
 function tagPlansSync_(ss, tag, want, rows, drop, opt) {
   const sh = ss.getSheetByName(JOURNAL), tz = ss.getSpreadsheetTimeZone(), st = { added: 0, updated: 0, removed: 0, kept: 0 };
+  let dated = 0;
   if (!sh) return st;
   const today = todayKey_(ss), byKey = {};
   rows = rows || readJournal_(ss);
@@ -279,7 +280,7 @@ function tagPlansSync_(ss, tag, want, rows, drop, opt) {
     if (keep) seen[id(w)] = sig(w);
     if (own) st.kept++;                                                 // ви змінили суму чи дату, а скрипт хоче те саме, що й минулого разу: лишаємо ваше
     if ((moved && !own) || o.c !== w.cat || o.g !== (w.who || '')) {
-      if (moved && !own) sh.getRange(o.row, 1, 1, 3).setValues([[D(w.date), w.amount, w.cat]]);
+      if (moved && !own) { sh.getRange(o.row, 1, 1, 3).setValues([[D(w.date), w.amount, w.cat]]); if (o.key !== w.date) dated++; }
       else if (o.c !== w.cat) sh.getRange(o.row, 3).setValue(w.cat);
       if (o.g !== (w.who || '')) sh.getRange(o.row, 7).setValue(w.who || '');
       st.updated++;
@@ -301,7 +302,7 @@ function tagPlansSync_(ss, tag, want, rows, drop, opt) {
     st.added = fit.length;
   }
   if (keep) { const v = JSON.stringify(seen); if (v !== dp.getProperty(opt.keep)) dp.setProperty(opt.keep, v); }
-  if (st.added || st.removed) sortCore_(ss);                       // нові плани: угору, до майбутнього
+  if (st.added || st.removed || dated) sortCore_(ss);              // нові плани: угору, до майбутнього; нова дата (тиждень бюджету після півночі, версія 1.0.1, B-60): теж на своє місце
   return st;
 }
 

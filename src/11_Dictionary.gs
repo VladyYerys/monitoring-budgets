@@ -259,7 +259,8 @@ function settingsReasons_(sh) {
  *   4) велика сума: від суми з «Налаштувань» (B38) або від 15 % надходжень у «мої» за бюджетний місяць → «📦 Планова велика покупка»;
  *   5) «чорна діра» (кава, доставка, таксі, дрібні покупки) → «🛒 Імпульс / не втримався»;
  *   6) решта → «📅 Не вистачило до зарплати».
- * Повернення (версія 0.5.26, B-44), що зменшило «з ліміту»: причина тієї покупки (reasonBack_), інакше ті самі сходинки: «чому з ліміту» сходиться.
+ * Повернення (версія 0.5.26, B-44), що зменшило «з ліміту»: причина тієї покупки (reasonBack_), інакше ті самі сходинки: «чому з ліміту» сходиться. Причину покупки
+ * змінили: повернення йде слідом, якщо його причину ставив скрипт (версія 1.0.1, B-72). Гроші, зняті з банки: найбільша причина бюджетного місяця (reasonTop_).
  * Причину шукаємо в списку за словом (перейменували «Здоров'я» в «🏥 Лікування й здоров'я»: теж знайдеться); такої немає: наступна сходинка.
  * Лише факти за останні 40 днів; рядок, куди скрипт уже ставив причину, вдруге не чіпаємо (ви зітерли: так і лишиться). Ваша звичка рахує лише
  * ваші причини (не ті, що поставив скрипт і ви не змінили).
@@ -324,6 +325,17 @@ function reasonBack_(o, rows) {
   return buy ? String(buy.h).trim() : '';
 }
 
+/**
+ * Чиста функція (версія 1.0.1, B-72): гроші з банки чи депозиту зменшили «з ліміту» (рядок o): причина, на яку до того дня цього бюджетного місяця пішло
+ * найбільше, якщо її стільки є; інакше ''. Так у «чому з ліміту» немає від'ємного «Інше». monOf: бюджетний місяць рядка
+ */
+function reasonTop_(o, rows, monOf) {
+  const by = {}, q = monOf(o);
+  rows.forEach(x => { const h = String(x.h || '').trim(); if (x !== o && h && x.key && x.key <= o.key && monOf(x) === q) by[h] = (by[h] || 0) + (Number(x.w) || 0); });
+  const top = Object.keys(by).sort((a, b) => by[b] - by[a])[0];
+  return top && by[top] >= Math.abs(Number(o.w)) - 0.005 ? top : '';
+}
+
 /** Причини «з ліміту» в журнал (модуль «💳 Кредитний ліміт», «Налаштування» B37 не «ні»). → скільки поставлено */
 function reasonsSync_(ss, rows) {
   const j = ss.getSheetByName(JOURNAL), d = ss.getSheetByName(DICT_SHEET), set = ss.getSheetByName(SETTINGS_SHEET);
@@ -339,14 +351,19 @@ function reasonsSync_(ss, rows) {
   try { auto = JSON.parse(dp.getProperty('reason_auto') || '{}') || {}; } catch (e) { auto = {}; }
   const fixed = set ? Number(set.getRange(SET.bigBuy).getValue()) || 0 : 0, inc = {};
   rows.forEach(o => { const q = dateKey_(o.q, tz); if (q) inc[q] = (inc[q] || 0) + (Number(o.s) || 0); });
-  const learned = reasonLearn_(rows, auto), from = addDays_(today, -REASON_DAYS), h = colNum_(JC.reason);
+  const learned = reasonLearn_(rows, auto), from = addDays_(today, -REASON_DAYS), h = colNum_(JC.reason), monOf = x => dateKey_(x.q, tz);
   let n = 0;
   rows.forEach(o => {
-    if (o.blank || o.e !== STATUS_FACT || !(Math.abs(Number(o.w)) > 0.005) || String(o.h || '').trim() || !o.key || o.key < from || o.key > today) return;
-    const k = reasonKey_(o);
-    if (!k || auto[k] !== undefined) return;
+    if (o.blank || o.e !== STATUS_FACT || !(Math.abs(Number(o.w)) > 0.005) || !o.key || o.key < from || o.key > today) return;
+    const k = reasonKey_(o), h0 = String(o.h || '').trim();
+    if (h0 && k && Number(o.w) < 0 && auto[k] === h0) {                      // повернення, причину якого ставив скрипт: покупці дали іншу
+      const again = reasonBack_(o, rows);
+      if (again && again !== h0) { j.getRange(o.row, h).setValue(again); auto[k] = again; o.h = again; n++; }
+      return;
+    }
+    if (h0 || !k || auto[k] !== undefined) return;
     const q = dateKey_(o.q, tz), big = fixed > 0 ? fixed : Math.round((inc[q] || 0) * REASON_BIG_SHARE);
-    const back = Number(o.w) < 0, r = (back && reasonBack_(o, rows)) || reasonFor_(back ? Object.assign({}, o, { b: Math.abs(Number(o.b) || 0) }) : o, { list: list, types: types, holes: holes, learned: learned, big: big });
+    const back = Number(o.w) < 0, r = (back && (reasonBack_(o, rows) || (types[o.c] === T_SAVE ? reasonTop_(o, rows, monOf) : ''))) || reasonFor_(back ? Object.assign({}, o, { b: Math.abs(Number(o.b) || 0) }) : o, { list: list, types: types, holes: holes, learned: learned, big: big });
     if (!r) return;
     j.getRange(o.row, h).setValue(r);
     auto[k] = r; o.h = r; n++;

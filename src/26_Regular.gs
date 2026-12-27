@@ -954,6 +954,9 @@ function regWanted_(rules, rows, today, horizon, types) {
           if (!st.next || plan.key < st.next) { st.next = plan.key; st.nextAmt = a; }
         } else if (plan && got > 0 && Math.abs(Number(plan.b) - amt) >= 0.005) {  // прострочений план після частини: сума на залишок
           want.push({ key: key, date: plan.key, amount: amt, cat: rule.cat, who: rule.who, rule: rule.i });
+        } else if (!plan && !got) {                                               // версія 1.0.1 (B-58): «☑ · ✓ факт …», а такого факту вже немає: знову план, хоч дата й минула
+          const lost = doneLost_(rows, facts, key);
+          if (lost) want.push({ key: key, date: lost.key, amount: round2_(Number(lost.b) || rule.amt), cat: rule.cat, who: rule.who, rule: rule.i });
         }
         continue;
       }
@@ -1272,6 +1275,17 @@ function regRevertSync_(ss, rows, rules) {
  */
 function doneByHand_(rows, key) {
   return rows.find(o => isDone_(o.e) && !!o.key && (o.d === key || o.d.indexOf(key + ' · ') === 0) && !doneParse_(o.d));
+}
+
+/**
+ * Чиста функція (версія 1.0.1, B-58): рядок «☑ план виконано», який закрив скрипт («✓ факт …»), а такого факту в журналі вже немає: операцію видалили чи дали
+ * їй іншу категорію. Факт на місці, якщо є операція з тегом цього плану, або тієї ж категорії того самого дня, або та сама сума цієї категорії поруч
+ * (±5 днів). Ваш «☑»: ніколи. facts: регулярні факти журналу. → рядок або undefined
+ */
+function doneLost_(rows, facts, key) {
+  const of = d => d === key || String(d).indexOf(key + ' · ') === 0, o = rows.find(x => isDone_(x.e) && !!x.key && of(x.d) && String(x.d).indexOf(' · ' + HAND_MARK) < 0 && !!doneParse_(x.d)), p = o && doneParse_(o.d);
+  if (!p) return undefined;
+  return facts.some(f => of(f.d) || (f.c === o.c && (f.key === p.date || (Math.abs(dayDiff_(f.key, p.date)) <= REG_CLOSE_DAYS && Math.abs(Number(f.b) - Math.abs(p.fact)) < 1)))) ? undefined : o;
 }
 
 /**

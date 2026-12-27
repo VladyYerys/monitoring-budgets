@@ -182,6 +182,8 @@ const STEPS = [
   { v: 64, title: '🎯 Ще до трьох цілей поруч з головною на «' + GOAL_SHEET + '»: у кожної своя частка вільних грошей і своя дата. «П\'ять хвилин» тепер питають, кому віддати гроші закритого платежу, ' +
     'чим незвичайний наступний місяць і скільки на свята',
     auto: ss => stepGoals64_(ss), done: ss => goalsOk64_(ss) },
+  { v: 65, title: '🔎 Цифри, яким можна вірити: «Історія місяців» сама враховує пізні правки, «☑ план виконано» без факту знову стає планом, біля «Доступно в Mono» видно, коли її вписано',
+    auto: ss => stepTails65_(ss), done: ss => tailsOk65_(ss) },
 ];
 /** Остання версія таблиці в цьому коді. */
 function schemaLast_() { return STEPS[STEPS.length - 1].v; }
@@ -1769,6 +1771,26 @@ function stepGoals64_(ss) {
     'Разові плани наступних місяців («' + JOURNAL + '») тепер теж рухають дату мети.'];
 }
 
+/* ---------- версія 65 (1.0.1): дрібне, що псувало довіру до цифр ---------- */
+
+function tailsOk65_(ss) {
+  const sh = ss.getSheetByName(REG_SHEET);
+  return !sh || !regIsX_(sh) || [REG_LIM_FIRST, REG_LIM_FIRST + 1].every(r => String(sh.getRange(r, colNum_(RL.state)).getFormula()).indexOf('давнє?') > 0);
+}
+
+/** Формула стану двох лімітів Mono, «дата?» біля вже вписаного «Доступно», напис «Історії місяців». Ваших цифр і журналу не чіпає. */
+function stepTails65_(ss) {
+  const sh = ss.getSheetByName(REG_SHEET), h = ss.getSheetByName(HISTORY_SHEET), out = [];
+  if (sh && regIsX_(sh)) {
+    [REG_LIM_FIRST, REG_LIM_FIRST + 1].forEach(r => { setF_(sh.getRange(r, colNum_(RL.used), 1, 3), regLimitF_(r)); regLimitDay_(sh, r, ''); });
+    out.push('«' + REG_SHEET + '», «Доступно в Mono»: поруч з числом видно день, коли його вписано; біля давнього «дата?»: впишіть свіже із застосунку.');
+  }
+  if (h) h.getRange(2, 1).setValue(H_NOTE);
+  out.push('1-го числа таблиця звіряє з журналом ще й попередній місяць «Історії», тож підсумок порівнює зі свіжими цифрами.');
+  out.push('План, закритий фактом, якого вже немає (видалили чи дали іншу категорію), знову стане планом: «П\'ять хвилин» спитають, чи сплачено.');
+  return out;
+}
+
 /** Аркуші в зручному порядку; порожній стартовий аркуш прибрати. */
 function tidySheets_(ss) {
   const ours = SHEET_ORDER.filter(n => !!ss.getSheetByName(n));
@@ -1872,7 +1894,8 @@ function schemaRun_(ss, opt) {
     }
     if (ran && !hadData) { try { tidySheets_(ss); } catch (e) { /* порядок аркушів не критичний */ } }     // лише перше збирання
     try { copyStamp_(ss, rep.to); } catch (e) { /* копія пройде кроки сама, як раніше */ }
-    dp.setProperties(Object.assign({ schema_last: JSON.stringify(rep) }, rep.err ? {} : { mbs_version: TEMPLATE_VERSION }));      // помилка: спробуємо ще раз за 6 год
+    const keep = steps => dp.setProperties(Object.assign({ schema_last: JSON.stringify(Object.assign({}, rep, { steps: steps })) }, rep.err ? {} : { mbs_version: TEMPLATE_VERSION }));   // помилка: спробуємо ще раз за 6 год
+    try { keep(rep.steps); } catch (e) { keep(rep.steps.map(s => ({ v: s.v, lines: [] }))); }                  // версія 1.0.1: багато кроків за раз, а Google обіцяє лише 9 КБ на значення
     if (ran && hadData && !fresh) { try { dp.setProperty(SCHEMA_REP_PROP, schemaRep_(rep)); } catch (e) { /* без звіту в «Стані таблиці» */ } }
     if (rep.err) dp.setProperty('schema_fail', JSON.stringify({ t: rep.t, to: schemaLast_(), msg: rep.err }));
     else dp.deleteProperty('schema_fail');

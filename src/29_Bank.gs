@@ -42,12 +42,13 @@
  */
 
 const CAT_FEE = 'Комісії й відсотки банку', HOLE_FEE = '🏦 Банківські комісії';
-const ACC_HEAD = ['Назва (не перейменовуйте: так записано в журналі)', 'Банк', 'Чий', 'Вид', 'ФОП (для рахунку ФОП)', 'Ключ (службовий)', 'Останній імпорт', 'Примітка'];
+const ACC_HEAD = ['Назва (не перейменовуйте: так записано в журналі)', 'Банк', 'Чий', 'Вид', 'ФОП (для рахунку ФОП)', 'Ключ (службовий)', 'Останній імпорт', 'Примітка', 'Свої гроші зараз, ₴ (без ліміту)'];
+const ACC_BAL = 9;                                                              // версія 1.0.1 (П-5): I: залишок з банку
 
 /* ---------- «Рахунки» ---------- */
 
 function buildAccounts_(ss) {
-  const sh = ensureSize_(sheetOf_(ss, ACC_SHEET), ACC_LAST, 8), set = ss.getSheetByName(SETTINGS_SHEET);
+  const sh = ensureSize_(sheetOf_(ss, ACC_SHEET), ACC_LAST, ACC_BAL), set = ss.getSheetByName(SETTINGS_SHEET);
   sh.getRange(1, 1).setValue('💳 Рахунки').setFontWeight('bold').setFontSize(14);
   sh.getRange(2, 1).setValue('З\'являються самі, коли підключаєте банк чи імпортуєте виписку. Ви можете змінити «Чий», «Вид» і «ФОП». ' +
     'Основна картка: з неї «Дні» й залишки; інші картки: у «мої» й «Місяці»; рахунок ФОП: лише на аркуші «ФОП».').setFontColor('#5f6368');
@@ -88,6 +89,16 @@ function accEnsure_(ss, o) {
 function accTouch_(ss, acc) {
   const sh = ss.getSheetByName(ACC_SHEET);
   if (sh && acc && acc.row) sh.getRange(acc.row, 7).setValue(new Date());
+}
+
+/** Версія 1.0.1 (П-5): свої гроші на рахунку зараз (без кредитного ліміту), як сказав банк: колонка I «Рахунків». */
+function accBalance_(ss, acc, own) {
+  const sh = ss.getSheetByName(ACC_SHEET);
+  if (!sh || !acc || !acc.row) return;
+  ensureSize_(sh, ACC_LAST, ACC_BAL);
+  const head = sh.getRange(ACC_FIRST - 1, ACC_BAL), c = sh.getRange(acc.row, ACC_BAL);
+  if (head.getValue() !== ACC_HEAD[ACC_BAL - 1]) head.setValue(ACC_HEAD[ACC_BAL - 1]).setFontWeight('bold').setWrap(true);
+  if (c.getValue() !== own) c.setValue(own).setNumberFormat('#,##0.00');
 }
 
 /** У сімейному режимі: чиї рахунки (вікно); інакше порожньо. null: скасовано. */
@@ -2047,6 +2058,18 @@ function writeDrafts_(sh, journal, plan, tz, acc) {
     if (u.bank) sh.getRange(u.row, y, 1, BANK_N).setValues([u.bank]);   // давня «⏳» (0.5.29): дані банку ті самі
   });
   return { written: fit.length, lost: plan.drafts.length - fit.length, taken: (plan.takes || []).length };
+}
+
+/**
+ * Чиста функція (версія 1.0.1): знак суми, коли категорію операції з банку обрали ви (у «Журналі» чи в «П'яти хвилинах»). Надходження з категорією витрат, боргів чи накопичень:
+ * мінусом у ній, як в імпорті (B-30), бо це гроші назад, а не ще одна витрата. Передумали й обрали категорію надходжень: знову плюсом. o: { b (сума рядка), d (коментар),
+ * amt (сума банку зі знаком), kind (вид рахунку) } → { b, d } або null: міняти нічого
+ */
+function inflowSign_(o, cat, types) {
+  const b = Number(o.b), tp = (types || {})[cat];
+  if (!(Number(o.amt) > 0) || !b || o.kind === K_FOP || !tp || looseCat_(cat) || cat === CAT_OWN_MOVE) return null;
+  const back = TYPES_IN.indexOf(tp) < 0, d = String(o.d || '').replace(/ · ↩ мінусом: надходження в «[^»]*»/, '');
+  return back && b > 0 ? { b: -b, d: d + ' · ↩ мінусом: надходження в «' + cat + '»' } : !back && b < 0 ? { b: -b, d: d } : null;
 }
 
 /**

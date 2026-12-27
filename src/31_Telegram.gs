@@ -246,6 +246,7 @@ function sendMorningDo_(ss, test) {
   status('✅ надіслано ' + stamp() + (test ? ' (вручну)' : ''));
   if (!test) { dp.setProperty('tg_sent_day', rep.today); dp.setProperty('tg_prev_day', rep.today); }
   const pics = tgPics_(ss, 'morning', { mark: '✅ надіслано' + (test ? ' (вручну)' : ''), rows: rep.rows });   // графіки: після позначки «сьогодні надіслано», щоб збій картинки не дав повтору тексту
+  if (!test && pics.n) { try { goalTold_(); } catch (e) { /* завтра порівняємо з учорашнім днем */ } }   // версія 1.0.1
   if (!test) {
     try { extraReports_(ss); } catch (e) { /* тиждень / місяць: наступного ранку */ }
     perfLap_('extra');

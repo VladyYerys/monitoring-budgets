@@ -425,13 +425,14 @@ t('«📏 План і факт»: місяці, категорії, правил
   // аркуш
   const sh = env.ss.getSheetByName('📏 План і факт');
   assert.ok(sh, 'аркуш є після створення шаблону');
+  const rg = env.ss.getSheetByName('Регулярні'), r0 = 5 + rg.getRange('A5:A54').getValues().findIndex(r => !r[0]); rg.getRange(r0, 1, 1, 9).setValues([['Оренда', 'Оренда житла', 10000, 28, 'щомісяця', '', '', '', 'так']]);   // порада лише чинним рядкам (1.0.1)
   c.pfSync_(env.ss, rows, today);
   const v = sh.getRange('A5:J40').getValues(), at = t => v.findIndex(x => x[0] === t);
   assert.ok(at('📅 Місяці (за датою плану)') === 0 && v[1][0] === 'Місяць' && v[2][0] === 'грудень 2026' && v[2][1] === 3 && v[2][9] === 1, JSON.stringify(v.slice(0, 4)));
   const ci = v.findIndex(x => /^🏷 Категорії/.test(x[0])), ri = v.findIndex(x => /^🔁 Правила/.test(x[0]));
   assert.ok(ci > 0 && ri > ci && v[ci + 2][0] === 'Зарплата' && v[ri + 1][9] === 'Порада', JSON.stringify(v[ci + 2]));
   assert.ok(v.some(x => x[0] === 'Оренда' && x[9] === 'сума ≈ 10 500 ₴ (зараз 10 000 ₴); день ≈ 2 (зараз 28)'));
-  assert.ok(/^Оновлено .+ виконаних планів з жовтень 2026: 5/.test(sh.getRange('A3').getValue()), sh.getRange('A3').getValue());
+  assert.ok(/^Оновлено .+ виконаних планів з жовтня 2026: 5/.test(sh.getRange('A3').getValue()), sh.getRange('A3').getValue());
   // Telegram
   const jj = env.ss.getSheetByName('Журнал'), D = x => env.Utilities.parseDate(x, 'Europe/Kiev', 'yyyy-MM-dd');
   jj.getRange(5, 1, rows.length, 5).setValues(rows.map(o => [D(o.key), o.b, o.c, o.d, o.e]));

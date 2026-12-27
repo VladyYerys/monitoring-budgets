@@ -152,7 +152,7 @@ t('усі борги одним рядком: ліміт, банк, люди, с
 t('крок 64 на таблиці з 0.10.0: блоки сховані, вписане, запас і галочка роботи на місці, дата та сама; удруге нічого', () => {
   const env = setup({ res: { resHave: 1100, resPer: 900 } }), c = env.ctx, L = GL(env), g = G(env), d = state(env).date, v = g.getRange(L.resHead, 1, 45, 2).getValues();
   g.getRange(L.m0, 1, 70, 2).breakApart(); g.getRange(L.m0, 1, 70, 2).clearDataValidations(); g.getRange(L.m0, 1, 70, 2).setValues(Array.from({ length: 70 }, (x, i) => v[i] || ['', '']));      // будова 0.10.0: одразу «Запас»
-  eq(c.goalLaid_(g), false); env.docProps.setProperty('schema_v', '63'); const r = c.schemaRun_(env.ss); eq([r.rep.err, r.rep.steps.map(x => x.v)], ['', [64]]);
+  eq(c.goalLaid_(g), false); env.docProps.setProperty('schema_v', '63'); const r = c.schemaRun_(env.ss); eq([r.rep.err, r.rep.steps.filter(x => x.lines[0] !== 'уже було').map(x => x.v)], ['', [64]]);
   eq([cell(env, 'name').getValue(), cell(env, 'sum').getValue(), cell(env, 'resHave').getValue(), cell(env, 'resPer').getValue(), cell(env, 'work').getValue(), shown(env, L.m0), cell(env, 'moreAdd').getValue(), state(env).date], ['Дім', 90000, 1100, 900, '💼 Є друга робота чи замовлення: вести окремо', false, '➕ Ще одна мета', d]); eq(c.schemaRun_(env.ss).ran, false);
 });
 

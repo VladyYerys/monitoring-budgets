@@ -646,7 +646,7 @@ function importBankDo_(ss) {
 function emptyReport_() {
   return { drafts: 0, lost: 0, transfers: 0, uncategorized: 0, matched: 0, other: 0, updated: 0, redated: 0, changed: 0, seen: 0, fees: 0, skipped: 0, vanished: 0, settled: 0, promoted: 0, stale: [],
     pairs: 0, paired: 0, plans: 0, learned: 0, facts: 0, refunds: 0, parts: 0, saves: 0, deps: 0, partsNew: [], partsClosed: [], partsGone: [], partsKept: [], partsLost: [], partsSwap: [], partsUnsure: [], partsFill: [], partsFees: [], loans: [], cash: [], noDebt: [], ownIn: [], partial: 0, planDone: [], planMiss: [], payees: [], shared: [],
-    checkpoints: [], own: null, limit: null, newOps: [], todayOps: { out: 0, inc: 0, n: 0 }, notes: [], accounts: [] };
+    checkpoints: [], own: null, limit: null, newOps: [], todayOps: { out: 0, inc: 0, n: 0 }, notes: [], accounts: [], bal: [] };
 }
 
 /**
@@ -721,6 +721,9 @@ function importMono_(ss) {
     const found = findCard_(info.accounts, s), a = found.acc;
     if (!a) { rep.notes.push(s.name + ': рахунку більше немає в банку (перевипустили?): «🏦 Підключити Mono» ще раз'); return; }
     const k = k0, acc = accList_(ss).find(x => x.key === k) || accEnsure_(ss, { key: k, name: s.name, bank: 'Mono' });
+    const own0 = round2_((Number(a.balance) - Number(a.creditLimit || 0)) / 100);
+    rep.bal.push({ name: acc.name, kind: acc.kind, own: own0 });
+    try { accBalance_(ss, acc, own0); } catch (e) { /* залишок на «Рахунках» не критичний */ }   // версія 1.0.1 (П-5)
     if (found.changed) { dp.deleteProperty('bank_last_to:' + k); rep.notes.push(s.name + ': картку перевипущено, веду нову'); }
     if (asked++ > 0) Utilities.sleep(61 * 1000);
     // версія 0.5.29 (B-41): є рядок «⏳ в обробці» цього рахунку: питаємо від його дня (банк тримає деякі оплати довше за три дні)
@@ -1120,6 +1123,8 @@ function importText_(ss, r, meta, box) {
   lines.push('📆 Сьогодні: списано <b>' + money0_(t.out) + '</b>' + (t.inc ? ', надійшло ' + money0_(t.inc) : '') + ' (' + t.n + ' опер.)');
   if (r.own !== null) lines.push((own !== null ? '💚 Мої: <b>' + money0_(own) + '</b> · ' : '') + '💳 на основній картці <b>' + money0_(r.own) + '</b>' +
     (r.limit ? ' (з лімітом доступно ' + money0_(Number(r.own) + Number(r.limit)) + ')' : ''));
+  const oth = (r.bal || []).filter(x => x.kind !== K_MAIN);              // версія 1.0.1 (П-5): решта рахунків; гроші ФОП ще не «мої»
+  if (oth.length) lines.push('👛 Інші рахунки: ' + oth.map(x => esc_(x.name) + ' ' + money0_(x.own) + (x.kind === K_FOP ? ' (ще не «мої»)' : '')).join(' · '));
   const bud = budgetLines_(ss, rows, ops.map(o => o.cat).filter(Boolean));
   if (bud.length) lines.push(bud.map(x => x.text).join('\n'));
   const drafts = draftsFrom_(ss, rows).length;                           // версія 0.6.0 (B-50): від старту обліку, як у шапці й зранку

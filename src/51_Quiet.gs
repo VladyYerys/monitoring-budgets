@@ -55,6 +55,7 @@ function sendQuiet_(ss, test) {
     if (m.quiet && (!under || (!p.n && !p.text))) tgSend_(esc_(m.quiet));   // під картинкою задовго або картинки немає
     if (m.said) m.said();                                               // сказано: лише тепер запам'ятовуємо
     if (!p.n && !p.text) out.skipped = p.err || TGP_NO_DATA;
+    else if (!test) { try { goalTold_(); } catch (e) { /* завтра порівняємо з учорашнім днем */ } }   // версія 1.0.1
     ntMark_(ss, 'morning', out.skipped ? '⏭ ' + out.skipped : (p.n ? '✅ графік' : '✅ рядок (графік не вийшов)') + (test ? ' (вручну)' : ''));
   } else { out.skipped = 'режим «' + set.mode + '»'; ntMark_(ss, 'morning', '⏭ ' + out.skipped); }
   if (!test) dp.setProperties({ tg_sent_day: today, tg_prev_day: today });

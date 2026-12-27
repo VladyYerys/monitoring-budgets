@@ -2,7 +2,8 @@
 
 /*
  * Що записується: один рядок на місяць (підсумки) + рядки «місяць × категорія» (план і факт кожної категорії).
- * Значення, не формули: пізні правки в журналі історію не змінюють. Перезаписати місяць свідомо: меню.
+ * Значення, не формули. 1-го числа, разом із записом місяця, попередній ще раз звіряється з «Місяцями» (historyRefresh_, версія 1.0.1, B-55): пізні правки
+ * враховано, і підсумок порівнює зі свіжими цифрами. Давніші місяці самі не змінюються: перезаписати свідомо: меню.
  * Звідки: «Місяці» рахують обраний рік; якщо там інший рік, скрипт на мить ставить потрібний, читає й повертає назад.
  */
 
@@ -13,11 +14,14 @@ const H_COLS = ['Місяць', T_SPEND, T_SAVE, T_TAX, T_DEBT, 'Усі спис
 /** Колонка історії → підпис рядка на «Місяцях» (якщо відрізняється). */
 const H_FROM = { 'Витрати': T_SPEND, 'Заощадження': T_SAVE, 'Податки': T_TAX, 'Борги': T_DEBT };
 
+const H_NOTE = 'Підсумки місяців значеннями. 1-го числа записується місяць, що закінчився, і ще раз звіряється попередній: пізні правки в журналі враховано. Давніші: меню «🧰 Ще → 📚 Записати місяць в «Історію»…».';
+/** За чим видно, що місяць змінився після запису. */
+const H_FRESH = [T_SPEND, T_SAVE, T_TAX, T_DEBT, 'Усі списання', 'Всього надходжень', 'Мої надходження'];
+
 function buildHistory_(ss) {
   const sh = sheetOf_(ss, HISTORY_SHEET);
   sh.getRange(1, 1).setValue('📚 Історія місяців').setFontWeight('bold').setFontSize(14);
-  sh.getRange(2, 1).setValue('Підсумки місяців значеннями: пізні правки в журналі їх не змінюють. Записати чи перезаписати місяць: меню «📊 Monitoring Budgets».')
-    .setFontColor('#5f6368');
+  sh.getRange(2, 1).setValue(H_NOTE).setFontColor('#5f6368');
   sh.getRange(3, 1, 1, H_COLS.length).setValues([H_COLS]).setFontWeight('bold').setWrap(true);
   sh.setFrozenRows(3); sh.setFrozenColumns(1);
   const c = sheetOf_(ss, H_CAT_SHEET);
@@ -62,10 +66,11 @@ function topText_(pairs, n) {
   return pairs.filter(x => Math.abs(Number(x[1]) || 0) > 0.005).sort((a, b) => b[1] - a[1]).slice(0, n || 5).map(x => x[0] + ' ' + money0_(x[1])).join('; ');
 }
 
-/** Записує (перезаписує) місяць ym у обидві історії. → { ym, cats } */
-function historyWrite_(ss, ym) {
+/** Записує (перезаписує) місяць ym у обидві історії. m: monthsRead_ (якщо вже прочитано). → { ym, cats } */
+function historyWrite_(ss, ym, m) {
   guard_(ss);
-  const m = monthsRead_(ss, ym), sh = ss.getSheetByName(HISTORY_SHEET), cs = ss.getSheetByName(H_CAT_SHEET);
+  m = m || monthsRead_(ss, ym);
+  const sh = ss.getSheetByName(HISTORY_SHEET), cs = ss.getSheetByName(H_CAT_SHEET);
   const sumOf = h => {
     const label = { 'Усі списання': 'Усі списання', 'Всього надходжень': 'Всього надходжень' }[h] || H_FROM[h] || h;
     return m.sum[label] === undefined ? '' : m.sum[label];
@@ -82,6 +87,21 @@ function historyWrite_(ss, ym) {
   const cats = m.cats.map(c => [ym, c[0], c[1], c[2], c[3], c[4]]);
   upsertRows_(cs, H_FIRST, 6, cats, r => String(r[0]) === ym);
   return { ym: ym, cats: cats.length };
+}
+
+/**
+ * Версія 1.0.1 (B-55): місяць ym в «Історії» проти «Місяців»: після запису ви дали категорію чернетці, прийшло повернення: переписує й каже, що змінилось.
+ * Списань у журналі стало менше вдвічі (старі рядки прибрали): не чіпає. → { ym, what: ['витрати 23 550 → 24 150 ₴', …] } або null
+ */
+function historyRefresh_(ss, ym) {
+  const h = historyRow_(ss, ym);
+  if (!h) return null;
+  const m = monthsRead_(ss, ym), was = c => Number(h[c]) || 0, now = c => Number(m.sum[H_FROM[c] || c]) || 0;
+  if (was('Усі списання') > 0 && now('Усі списання') < was('Усі списання') / 2) return null;
+  const diff = H_FRESH.filter(c => Math.abs(now(c) - was(c)) >= 1);
+  if (!diff.length) return null;
+  historyWrite_(ss, ym, m);
+  return { ym: ym, what: diff.filter(c => c !== 'Усі списання' || diff.length === 1).slice(0, 4).map(c => c.toLowerCase() + ' ' + money0_(was(c)).replace(' ₴', '') + ' → ' + money0_(now(c))) };
 }
 
 /** Прибирає рядки, що підходять під same(), додає нові, сортує за першою колонкою (місяць) і пише значеннями. */

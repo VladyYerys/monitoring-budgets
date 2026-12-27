@@ -57,6 +57,11 @@ function onEdit(e) {
     const bank = sh.getRange(top, colNum_(JC.bankId), n, 4).getValues(), auto = vals.some(v => v[4] === STATUS_DRAFT) && autoFact_(ss);
     // версія 0.8.0 (П-1): обрали категорію чернетці, і операцію вже враховано: без ще одного дотику (54_Five.gs, draftReady_)
     vals.forEach((v, i) => { if (bank[i][0] && draftReady_(String(v[4]), String(v[2] || ''), String(v[3] || ''), auto)) sh.getRange(top + i, colNum_(JC.status)).setValue(STATUS_FACT); });
+    // версія 1.0.1: надходженню обрали категорію витрат: мінусом у ній, як в імпорті; передумали: знову плюсом (inflowSign_)
+    if (vals.some((v, i) => bank[i][0] && Number(bank[i][2]) > 0)) {
+      const types = catTypes_(ss), kinds = sh.getRange(top, colNum_(JC.acctKind), n, 1).getValues();
+      vals.forEach((v, i) => { const z = bank[i][0] ? inflowSign_({ b: v[1], d: v[3], amt: bank[i][2], kind: String(kinds[i][0] || '') }, String(v[2] || ''), types) : null; if (z) { sh.getRange(top + i, 2).setValue(z.b); sh.getRange(top + i, 4).setValue(z.d); } });
+    }
     if (n === 1 && bank[0][0] && bank[0][1]) learnRule_(ss, String(bank[0][1]), String(vals[0][2]), today, bank[0][3], bank[0][2]);
   }
 }
@@ -79,6 +84,7 @@ function mbsEdit(e) {
   if (name === GOAL_SHEET) { try { goalEdit_(e); } catch (x) { /* порахує mbsTick (goal_due) */ } return; }   // версія 0.7.0: мету змінено: дата одразу
   if (name === PAY_SHEET) { try { payEdit_(e); } catch (x) { /* плани оновить mbsTick (reg_edit) */ } return; }   // версія 0.10.0: форма «➕ Платіж»
   if (name === WORK_SHEET) { try { workEdit_(e); } catch (x) { /* порахує mbsTick (reg_edit) */ } return; }   // версія 0.9.1: завдання другої роботи
+  if (name === REG_SHEET) { try { regLimitDayEdit_(e.range); } catch (x) { /* лише день біля числа */ } }   // версія 1.0.1 (B-59)
   if (name === REG_SHEET && e.range.getLastRow() >= REG_FIRST) { soonPlan_(SORT_SOON_MS); return; }
   if (name !== JOURNAL || e.range.getLastRow() < J_FIRST || e.range.getColumn() > J_INPUT_N) return;
   soonPlan_(SORT_SOON_MS);
