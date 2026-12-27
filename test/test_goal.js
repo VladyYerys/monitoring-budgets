@@ -288,7 +288,7 @@ t('правка в таблиці йде через той самий mbsEdit; �
   const env = setup({ reg: PAY.concat([food(22200)]) }), c = env.ctx, sh = G(env);
   cell(env, 'name').setValue('Море'); cell(env, 'sum').setValue('90 000'); c.mbsEdit({ range: cell(env, 'sum'), source: env.ss, value: '90 000' }); eq([cell(env, 'sum').getValue(), cell(env, 'cur').getValue(), top(env)[1]], [90000, '₴', 'Вересень 2027']);
   eq([c.goalEdit_({ range: sh.getRange(GL(env).calc, 2) }), c.goalEdit_({ range: sh.getRange(GL(env).name, 1) })], [false, false]);
-  const p = c.protectList_(env.ss).filter(x => x.sheet === GOAL || x.sheet === LOG).map(x => [x.sheet, x.allow]); eq(p, [[GOAL, ['B29:E35', 'B8', 'B9:B16', 'A18', 'A21', 'A23', 'A25', 'A45', 'B38:B42']], [LOG, []]]);
+  const p = c.protectList_(env.ss).filter(x => x.sheet === GOAL || x.sheet === LOG).map(x => [x.sheet, x.allow]); eq(p, [[GOAL, ['B29:B35', 'A52', 'B8', 'B9:B16', 'A18', 'A21', 'A23', 'A25', 'B37:B40', 'B42:B45', 'B47:B50', 'A62', 'B55:B59']], [LOG, []]]);
 });
 
 t('план змінився: синхронізація планів перераховує дату сама; щодня теж', () => {

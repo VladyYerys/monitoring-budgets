@@ -62,14 +62,14 @@ function payNeed_(x) {
 /** Що це змінить у рахунку дати: параметр what для goalRun_ або null (дата не рухається). f: goalFacts_, had: наявний бюджет цієї категорії */
 function payWhat_(x, f, today, had) {
   const id = x.k.id, first = x.day ? payFirst_(x.day, today) : '', soon = first.slice(0, 7) === today.slice(0, 7), many = (per, n) => {
-    const left = n > 0 ? n - (soon ? 1 : 0) : 0, w = { once: soon ? -per : 0, add: n > 0 && !left ? [] : [{ name: x.name, per: per, n: left, from: nextYm_(today.slice(0, 7)) }] };
+    const left = n > 0 ? n - (soon ? 1 : 0) : 0, w = { once: soon ? goalNow_(f, per) : 0, add: n > 0 && !left ? [] : [{ name: x.name, per: per, n: left, from: nextYm_(today.slice(0, 7)) }] };
     return w;
   };
   if (id === 'bill' || id === 'vary') return many(x.sum, 0);
   if (id === 'parts' || id === 'loan') return many(x.sum, x.n);
   if (id === 'owe') return many(x.sum, Math.ceil(x.n / x.sum));
   if (id === 'in') return { income: x.sum };
-  if (id === 'once') return { once: -x.sum };
+  if (id === 'once') return goalOne_(f, x.date, x.cat, x.sum);
   if (id === 'bud') return { life: round2_(Math.max(f.life.bud + x.sum - (had || 0), f.life.fact) - f.life.per) };
   return null;
 }
@@ -82,6 +82,7 @@ function paySay_(a) {
   if (id === 'parts' || id === 'loan') { const last = addMonths_(payFirst_(x.day, a.today).slice(0, 7), x.n - 1); out.push('Усього ' + m(x.sum * x.n) + ', останній платіж у ' + ymIn_(last) + ' ' + last.slice(0, 4) + '.'); }
   const base = goalRun_(a.f, a.rest, null), r = goalRun_(a.f, a.rest, a.what), e = misEffect_(a.f, a.rest, base, a.what), b0 = base.months[0].free, b1 = r.months[0].free;
   if (Math.abs(b0 - b1) >= 1) out.push('Лишається на місяць: ' + m(b0) + ' → ' + m(b1) + '.');
+  if (id === 'once' && typeof a.f.end === 'number' && x.date.slice(0, 7) <= a.today.slice(0, 7)) out.push('На картці на кінець місяця: ' + m(a.f.end) + ' → ' + m(a.f.end - x.sum) + '.');   // решта місяця в дату не йде: показуємо окремо
   out.push(e.text + '.');
   if (id === 'parts' && e.days > 0 && a.win && ymDiff_(a.win.ym, a.today.slice(0, 7)) <= 6 && ymDiff_(a.win.ym, a.today.slice(0, 7)) >= 0) out.push('Або зачекати: у ' + ymIn_(a.win.ym) + ' закриється ' + namesText_(a.win.names, 1) + ', ' + m(a.win.per) + ' на місяць вільні.');
   if (a.gap) out.push('⛔ ' + dd_(a.gap.k) + ' картки не вистачить: бракуватиме ' + m(a.gap.need) + '.');
@@ -98,10 +99,10 @@ function payDoWhat_(act, rule, st, plan, val, f) {
   if (rule.debt && rule.closed && act !== PAY_DO.sum) return { err: 'Цей борг уже закрито.' };
   if (rule.kind === RK.lent || !l || l.kind === 'save') return { what: rule.budget && (act === PAY_DO.sum || act === PAY_DO.close) ? { life: round2_(Math.max(f.life.bud - rule.amt + (act === PAY_DO.sum ? val : 0), f.life.fact) - f.life.per) } : null };
   if (act === PAY_DO.day) return { what: null };
-  if (l.kind === 'in') return { what: act === PAY_DO.sum ? { income: val - rule.amt } : act === PAY_DO.close ? { income: -per } : { once: act === PAY_DO.one ? val - Number(plan.b) : -Number(plan.b) } };
+  if (l.kind === 'in') return { what: act === PAY_DO.sum ? { income: val - rule.amt } : act === PAY_DO.close ? { income: -per } : goalOne_(f, plan.key, rule.cat, act === PAY_DO.one ? Number(plan.b) - val : Number(plan.b)) };
   if (act === PAY_DO.sum) return { what: { drop: [rule.name], add: [{ name: rule.name, per: val, n: n && l.left ? Math.max(1, Math.ceil(l.left / Math.max(1, val - rule.fee))) : 0, from: nextYm_(f.today.slice(0, 7)) }] } };
   if (act === PAY_DO.close) return { what: { drop: [rule.name] } };
-  return { what: { once: act === PAY_DO.one ? Number(plan.b) - val : rule.debt ? 0 : Number(plan.b) } };
+  return { what: act === PAY_DO.skip && rule.debt ? { once: 0 } : goalOne_(f, plan.key, '', act === PAY_DO.one ? val - Number(plan.b) : -Number(plan.b)) };
 }
 
 /** Відкриті борги для звірки: [{ name, text, left }] у порядку «Регулярних». */
@@ -183,7 +184,7 @@ function payDraw_(ss, rules, state) {
 
 /* ---------- запис ---------- */
 
-/** Рядок на «Регулярні»: вільне місце або нечіпаний приклад (спершу з тією самою назвою). r: { name, cat, amt, day, from, who, kind, total, fee }. → { i, name } або null: місця немає */
+/** Рядок на «Регулярні»: вільне місце або нечіпаний приклад (спершу з тією самою назвою). r: { name, cat, amt, day, from, to, who, kind, total, fee }. → { i, name } або null: місця немає */
 function payPut_(ss, r) {
   const sh = ss.getSheetByName(REG_SHEET), rd = regRoomRead_(sh), names = rd.v.map(v => String(v[0]).trim()), low = names.map(n => n.toLowerCase());
   let i = rd.v.findIndex((v, k) => low[k] === r.name.toLowerCase() && regRank_(v, rd.notes[k]) === 2), name = r.name;
@@ -193,7 +194,7 @@ function payPut_(ss, r) {
     i = rd.room[0].i;
   }
   if (rd.v[i].some(x => x !== '' && x !== null)) regRowClear_(sh, i);
-  sh.getRange(REG_FIRST + i, 1, 1, REG_IN_N).setValues([[name, r.cat, round2_(r.amt), r.day, REG_PER[0], r.from ? Utilities.parseDate(r.from, ss.getSpreadsheetTimeZone(), 'yyyy-MM-dd') : '', '', r.who || '', MOD_YES, '', r.kind || '', r.total || '', r.kind === RK.parts ? 0 : r.fee || '', '', '', '']]);
+  sh.getRange(REG_FIRST + i, 1, 1, REG_IN_N).setValues([[name, r.cat, round2_(r.amt), r.day, REG_PER[0], r.from ? Utilities.parseDate(r.from, ss.getSpreadsheetTimeZone(), 'yyyy-MM-dd') : '', r.to ? Utilities.parseDate(r.to, ss.getSpreadsheetTimeZone(), 'yyyy-MM-dd') : '', r.who || '', MOD_YES, '', r.kind || '', r.total || '', r.kind === RK.parts ? 0 : r.fee || '', '', '', '']]);
   return { i: i, name: name };
 }
 

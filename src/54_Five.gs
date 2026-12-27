@@ -3,14 +3,16 @@
 /*
  * Раз на тиждень, з телефона. Блок стоїть одразу під датою мети:
  *   Нове: запитання, на які відповідаєте лише ви (fiveAsk_), до FV_N за раз: скільки лишилось за боргом; план з минулою датою: сплачено чи перенести;
- *         операція з банку без категорії; схоже на щомісячний платіж. Відповідь у B: скрипт одразу робить те саме, що ви зробили б у «Журналі» чи
+ *         операція з банку без категорії; схоже на щомісячний платіж; закрився платіж: кому віддати його гроші; чим незвичайний наступний місяць; свята
+ *         (58_Goals.gs). Відповідь у B: скрипт одразу робить те саме, що ви зробили б у «Журналі» чи
  *         на «Регулярних». Відповіли на всі: з'являються наступні. «Це все»: до наступного тижня.
  *   Місія: три на вибір, таблиця підбирає їх за станом (fiveMissions_): мінус, майже нуль чи плюс. Біля кожної, що станеться з датою мети (той самий
  *         рахунок goalRun_ з однією зміною). Галочка: рішення в «Щоденнику мети». Перенести платіж скрипт може сам, решту робите ви.
  * Тиждень починається тоді, коли ви обрали в B заголовка (типово п'ятниця 18:00): нові місії, підсумок минулої і тихе повідомлення «П'ять хвилин?».
  * На нього можна відповісти боту 1, 2 чи 3: mbsTick читає відповіді раз на 15 хв, лише дві доби після повідомлення й лише доки місію не обрано.
  * Перемога (закрито борг, з'явився плюс, чверть, половина мети): тихий рядок одразу. Режим «Тиша»: не приходить нічого.
- * Стан тижня: властивість five { wk, when, mis (misD день, misS дата мети, для якої пораховано), pick, done, last, sug, short, seen, wait, mile, plus }.
+ * Стан тижня: властивість five { wk, when, mis (misD день, misS дата мети, для якої пораховано), pick, done, last, sug, short, seen, wait, mile, plus,
+ *         free (закриті платежі, про які питаємо), mon (незвичайний місяць; monD: про який уже питали), holi і xmas (свята: рік, про який питаємо й уже питали) }.
  */
 
 const FV_HEAD = '⏱ П\'ять хвилин', FV_ALL = 'Це все на цей тиждень', FV_MIS_HEAD = 'Одна місія на тиждень';
@@ -58,6 +60,7 @@ function fiveStart_(ss, wk) {
   x.sug = fiveSuggest_(ss, rows, today);
   delete x.short;
   try { const sh = fiveShort_(ss, rows, today); if (sh) x.short = sh; } catch (e) { /* запас: без запитання */ }
+  fiveAhead_(x, today);
   fivePut_(x);
   const s = goalSync_(ss, { rows: rows, today: today }, { force: true }), dp = PropertiesService.getDocumentProperties();
   const late = Date.now() - Utilities.parseDate(wk + ' ' + pad2_((FV_WHEN[x.when] || FV_WHEN[FV_WHEN_DEF])[1]) + ':00:00', ss.getSpreadsheetTimeZone(), 'yyyy-MM-dd HH:mm:ss').getTime() > FV_LATE_MS;
@@ -68,6 +71,14 @@ function fiveStart_(ss, wk) {
     y.wait = { t: Date.now(), u: 0 };
     fivePut_(y);
   } catch (e) { /* блок у таблиці все одно оновлено */ }
+}
+
+/** Чиста функція: запитання наперед (58_Goals.gs): наступний місяць наприкінці нинішнього і свята з листопада. Міняє x. */
+function fiveAhead_(x, today) {
+  const ym = monAsk_(today), y = xmasAsk_(today, x.xmas);
+  if (ym && x.monD !== ym) { x.mon = { ym: ym, what: '', n: 0 }; x.monD = ym; }
+  else if (x.mon && x.mon.ym <= today.slice(0, 7)) delete x.mon;         // місяць уже йде: пізно питати
+  if (y) x.holi = y; else delete x.holi;
 }
 
 /** Непланове минулого тижня більше за запас: запитання, звідки взяти (56_Reserve.gs) або null. */
@@ -101,6 +112,8 @@ function fiveLink_(ss) { return String(ss.getUrl()).replace(/#.*$/, '') + '#gid=
 /** Чиста функція: повідомлення п'ятниці (HTML). n: скільки запитань чекає; shift: зсув дати за тиждень, днів. */
 function fiveText_(s, x, n, link, shift) {
   const t = goalTexts_(s), out = ['⏱ <b>П\'ять хвилин?</b>', esc_(t.cap.split('\n')[0]) + (Math.abs(shift || 0) >= GOAL_SHIFT_SAY ? ' · за тиждень ' + (shift < 0 ? 'ближче' : 'далі') + ' на ' + goalSpan_(Math.abs(shift)) : '')];
+  const all = goalAllText_(s.all, s.d);
+  if (all) out.push(esc_(all));
   if (x.last) out.push('Минула місія: ' + esc_(x.last.text) + (x.last.res ? '. ' + esc_(x.last.res) : ''));
   out.push('');
   if (n > 0) out.push('Нового: ' + n + ', по дотику на кожне.');
@@ -132,10 +145,11 @@ function fiveReplies_(ss, x) {
 /**
  * Чиста функція: запитання від найважливішого: [{ key, kind, text, list (відповіді), cats (список категорій), num (чекаємо число) }].
  * a: { rows, today, start, noEnd: [назви боргів без «Лишилось»], loans: [позики без платежу], sug, payday ('рррр-мм-дд' наступної зарплати), bank (операції приходять
- *   з банку), work: { due: [назви завдань, за які чекаємо], ask: [операції, про які не ясно, за яке вони завдання], cats: [категорії] } }
+ *   з банку), short, freed: [{ name, per, list }], mon, holi (58_Goals.gs), work: { due: [назви завдань, за які чекаємо], ask: [операції, про які не ясно, за яке вони завдання], cats: [категорії] } }
  */
 function fiveAsk_(a) {
   const out = [], q = s => '«' + s + '»';
+  (a.freed || []).forEach(x => out.push({ key: 'freed|' + x.name, kind: 'freed', list: x.list, text: '🏆 ' + q(x.name) + ' закрито\n' + money0_(x.per) + ' на місяць вільні: куди їх?' }));   // версія 1.0.0
   a.noEnd.filter(n => a.loans.indexOf(n) < 0).forEach(n => out.push({ key: 'left|' + n, kind: 'left', num: true, text: q(n) + '\nскільки лишилось сплатити?' }));
   a.loans.forEach(n => out.push({ key: 'pay|' + n, kind: 'pay', num: true, text: q(n) + '\nякий платіж на місяць?' }));
   a.rows.filter(o => Number(o.m) === 1 && isPlan_(o.e) && o.key && o.key < a.today && !isBudPlan_(o) && TYPES_IN.indexOf(o.i) < 0 && Number(o.b) > 0)
@@ -148,6 +162,8 @@ function fiveAsk_(a) {
   const wk = a.work && a.work.due.length ? a.work : null, tasks = wk ? wk.due.map(n => WORK_PICK + n) : [];
   if (wk) wk.ask.forEach(o => out.push({ key: 'work|' + o.bank[0], kind: 'work', list: tasks.concat([WORK_NONE]), mark: tasks.join(), text: tgpCut_(String(o.bank[1]).trim(), 28) + '\n' + dd_(o.key) + ' · +' + money0_(o.b) + ': за яку роботу?' }));
   if (a.short) out.push({ key: 'short|' + a.short.need, kind: 'short', list: a.short.list, text: 'Поза планом за тиждень ' + money0_(a.short.sum) + '\nу запасі бракує ' + money0_(a.short.need) + ': звідки взяти?' });   // версія 0.10.0
+  if (a.mon) out.push(monQ_(a.mon));
+  if (a.holi) out.push(xmasQ_(a.holi));
   (a.sug || []).forEach(x => out.push({ key: 'reg|' + x.name, kind: 'reg', list: [FV_YES, FV_NO], text: q(x.name) + '\n' + money0_(x.amount) + ' · ' + x.day + '-го: щомісяця?' }));
   const g = {}, ops = [], from = addDays_(a.today, -FV_DAYS);
   a.rows.filter(o => o.e === STATUS_DRAFT && looseCat_(o.c) && o.bank && o.bank[0] && o.key >= a.start && o.key >= from && o.key <= a.today).forEach(o => {
@@ -197,7 +213,7 @@ function fiveSuggest_(ss, rows, today) {
 
 /* ---------- відповіді ---------- */
 
-/** Відповідь на запитання рядка r (v: значення B). → { ok, text, date: true (рахунок дати змінився) } */
+/** Відповідь на запитання рядка r (v: значення B). → { ok, text, date: true (рахунок дати змінився), next: запитання, яке стає на місце цього } */
 function fiveAnswer_(ss, key, v) {
   const at = key.indexOf('|'), kind = key.slice(0, at), id = key.slice(at + 1), dp = PropertiesService.getDocumentProperties();
   if (kind === 'left' || kind === 'pay') {
@@ -215,6 +231,16 @@ function fiveAnswer_(ss, key, v) {
     try { goalDecide_(ss, 'Непланове понад запас ' + money0_(Number(id)) + ': ' + String(v)); } catch (e) { /* щоденник не критичний */ }
     return { ok: true, text: 'записано' };
   }
+  if (kind === 'freed') {                                                // закрився платіж: кому віддати (58_Goals.gs)
+    const x = fiveGet_(), y = (x.free || []).find(z => z.name === id);
+    x.free = (x.free || []).filter(z => z.name !== id); fivePut_(x);
+    if (!y) return { ok: true, text: 'записано' };
+    const r = freedPut_(ss, y, String(v));
+    try { goalDecide_(ss, 'Закрито «' + id + '»: ' + money0_(y.per) + ' ' + String(v)); } catch (e) { /* щоденник не критичний */ }
+    return r;
+  }
+  if (kind === 'mon') return monAnswer_(ss, v);
+  if (kind === 'xmas') return xmasPut_(ss, id, v);
   if (kind === 'reg') {
     const x = fiveGet_(), s = (x.sug || []).find(y => y.name === id);
     x.sug = (x.sug || []).filter(y => y.name !== id); fivePut_(x);
@@ -454,9 +480,25 @@ function buildFive_(ss, sh) {
   if (!x.wk) fivePut_(Object.assign(x, { wk: fiveWeek_(todayKey_(ss), hourNow_(ss), x.when), when: FV_WHEN[x.when] ? x.when : FV_WHEN_DEF }));
 }
 
+/** Позначка рядка в схованій колонці: ключ і список відповідей: інший список (нова дата зарплати): рядок оновити. */
+function fiveTag_(q) { return q.key + (q.list ? '\t' + (q.mark || q.list.join('|')) : ''); }
+/** Запитання q у рядок r (null: порожньо). */
+function fiveRowPut_(ss, sh, r, q) {
+  const b = sh.getRange(r, 2), dict = q && q.cats ? ss.getSheetByName(DICT_SHEET) : null, V = () => SpreadsheetApp.newDataValidation();
+  b.clearDataValidations();
+  sh.getRange(r, 1, 1, 2).setValues([[q ? q.text : '', '']]);
+  sh.getRange(r, GOAL_KEY).setValue(q ? fiveTag_(q) : '');
+  if (dict) b.setDataValidation(V().requireValueInRange(dict.getRange('A' + D_FIRST + ':A' + D_LAST)).setAllowInvalid(false).build());
+  else if (q && q.list) b.setDataValidation(V().requireValueInList(q.list).setAllowInvalid(false).build());
+  b.setNumberFormat(q && q.num ? '#,##0' : '@');
+}
+/** Чиста функція: закриті платежі, про які питаємо, кому віддати їхні гроші. s: стан мети */
+function fiveFreed_(x, s) { const l = freedList_(s); return l.length ? (x.free || []).map(y => ({ name: y.name, per: y.per, list: l })) : []; }
+
 /**
  * Показати запитання й місії (кінець goalSync_). m: { rows, rules, today, types, loans }, f, s: щойно пораховане. opt.force: перемалювати й тоді, коли ви
  * щойно відповідали (усі відповіді дано або «Це все»). Без цього список не рухається 10 хв після вашої правки: рядок не тікає з-під пальця.
+ * opt.keep: відповіли на останнє й нового немає: «✓ …» з результатом лишаються на екрані до наступного рахунку.
  */
 function fiveDraw_(ss, sh, m, f, s, opt) {
   if (!goalLaid_(sh)) return;
@@ -472,23 +514,15 @@ function fiveDraw_(ss, sh, m, f, s, opt) {
   fiveDrawMis_(sh, x);
   if (!force && Date.now() - Number(dp.getProperty(FV_EDIT_PROP) || 0) < FV_IDLE_MS) return;
   const cur = sh.getRange(GL.q, 1, FV_N, GOAL_KEY).getValues(), tags = cur.map(r => String(r[GOAL_KEY - 1] || '')), keys = tags.map(fiveKey_);
-  const tag = q => q.key + (q.list ? '\t' + (q.mark || q.list.join('|')) : '');   // інший список відповідей (нова дата зарплати): рядок оновити
   const asks = x.done ? [] : fiveOrder_(keys, fiveAsk_({ rows: m.rows, today: m.today, start: startKey_(ss), noEnd: s.noEnd, loans: f.loans || [], sug: x.sug, payday: fivePayday_(m.rows, m.today),
-    short: x.short, bank: m.rows.some(o => o.bank && o.bank[0]), work: workFive_(ss, m.rows, m.today, m.types) }));
-  const show = asks.slice(0, FV_N), dict = ss.getSheetByName(DICT_SHEET), V = () => SpreadsheetApp.newDataValidation();
-  for (let i = 0; i < FV_N; i++) {
-    const q = show[i], r = GL.q + i, same = q ? tags[i] === tag(q) && String(cur[i][0]) === q.text && cur[i][1] === '' : !tags[i] && cur[i][0] === '' && cur[i][1] === '';
-    if (same) continue;
-    const b = sh.getRange(r, 2);
-    b.clearDataValidations();
-    sh.getRange(r, 1, 1, 2).setValues([[q ? q.text : '', '']]);
-    sh.getRange(r, GOAL_KEY).setValue(q ? tag(q) : '');
-    if (q && q.cats && dict) b.setDataValidation(V().requireValueInRange(dict.getRange('A' + D_FIRST + ':A' + D_LAST)).setAllowInvalid(false).build());
-    else if (q && q.list) b.setDataValidation(V().requireValueInList(q.list).setAllowInvalid(false).build());
-    b.setNumberFormat(q && q.num ? '#,##0' : '@');
+    short: x.short, freed: fiveFreed_(x, s), mon: x.mon, holi: x.holi, bank: m.rows.some(o => o.bank && o.bank[0]), work: workFive_(ss, m.rows, m.today, m.types) }));
+  const show = asks.slice(0, FV_N), stay = !!(opt && opt.keep) && !asks.length && !x.done;
+  for (let i = 0; i < FV_N && !stay; i++) {
+    const q = show[i], r = GL.q + i, same = q ? tags[i] === fiveTag_(q) && String(cur[i][0]) === q.text && cur[i][1] === '' : !tags[i] && cur[i][0] === '' && cur[i][1] === '';
+    if (!same) fiveRowPut_(ss, sh, r, q);
   }
   try { if (show.length) sh.autoResizeRows(GL.q, show.length); } catch (e) { /* висота не критична */ }
-  goalRowsShow_(sh, 'q', GL.q, show.length, FV_N);
+  if (!stay) goalRowsShow_(sh, 'q', GL.q, show.length, FV_N);
   const more = x.done ? '✓ Розібрано ' + dd_(x.done) + '. Наступне: ' + dd_(addDays_(x.wk, 7)) + '.' : asks.length > FV_N ? 'Ще ' + (asks.length - FV_N) + ': з\'являться, щойно відповісте на ці.' : asks.length ? 'Відповідь у жовтій клітинці, решту зробить таблиця.' : '✓ Нового немає.';
   if (String(sh.getRange(GL.more, 1).getValue()) !== more) sh.getRange(GL.more, 1).setValue(more);
   if (sh.getRange(GL.all, 1).getValue() !== !!x.done) sh.getRange(GL.all, 1).setValue(!!x.done);
@@ -514,7 +548,7 @@ function fiveEdit_(ss, sh, r0, r1, c0, c1) {
   if (r1 < GL.five || r0 > GL.pick) return false;
   const x = fiveGet_(), dp = PropertiesService.getDocumentProperties(), hit = (r, c) => r >= r0 && r <= r1 && c >= c0 && c <= c1;
   if (hit(GL.five, 2)) { const v = String(sh.getRange(GL.five, 2).getValue()); if (FV_WHEN[v]) { x.when = v; x.wk = [x.wk, fiveWeek_(todayKey_(ss), hourNow_(ss), v)].sort().pop(); fivePut_(x); } }
-  let date = false, force = false, any = false;
+  let date = false, force = false, any = false, keep = false;
   for (let r = Math.max(r0, GL.q); r <= Math.min(r1, GL.q + FV_N - 1); r++) {
     if (!hit(r, 2)) continue;
     const key = fiveKey_(sh.getRange(r, GOAL_KEY).getValue()), v = sh.getRange(r, 2).getValue();
@@ -524,11 +558,13 @@ function fiveEdit_(ss, sh, r0, r1, c0, c1) {
     try { a = fiveAnswer_(ss, key, v); } catch (e) { a = { ok: false, text: String(e && e.message || e).slice(0, 80) }; }
     const name = String(sh.getRange(r, 1).getValue()).split('\n')[0].replace(/^✓ |^⚠️ /, '');
     any = true;
-    if (a.ok) { sh.getRange(r, GOAL_KEY).setValue(''); sh.getRange(r, 1).setValue('✓ ' + name + '\n' + a.text); date = date || !!a.date; }
+    date = date || !!a.date;
+    if (a.ok && a.next) fiveRowPut_(ss, sh, r, a.next);                  // те саме питання йде далі: скільки, що ще
+    else if (a.ok) { sh.getRange(r, GOAL_KEY).setValue(''); sh.getRange(r, 1).setValue('✓ ' + name + '\n' + a.text); }
     else { sh.getRange(r, 1).setValue('⚠️ ' + name + '\n' + a.text); sh.getRange(r, 2).setValue(''); }
   }
-  if (any && !sh.getRange(GL.q, GOAL_KEY, FV_N, 1).getValues().some(r => String(r[0] || ''))) force = true;      // відповіли на всі: наступні
-  if (hit(GL.all, 1)) { const on = sh.getRange(GL.all, 1).getValue() === true, y = fiveGet_(); y.done = on ? todayKey_(ss) : ''; fivePut_(y); force = true; }
+  if (any && !sh.getRange(GL.q, GOAL_KEY, FV_N, 1).getValues().some(r => String(r[0] || ''))) force = keep = true;      // відповіли на всі: наступні
+  if (hit(GL.all, 1)) { const on = sh.getRange(GL.all, 1).getValue() === true, y = fiveGet_(); y.done = on ? todayKey_(ss) : ''; fivePut_(y); force = true; keep = false; }
   for (let i = 0; i < FV_MIS; i++) {
     const r = GL.mis + i * 2 + 1;
     if (!hit(r, 1)) continue;
@@ -536,7 +572,7 @@ function fiveEdit_(ss, sh, r0, r1, c0, c1) {
     if (on) { if (!fivePick_(ss, i).ok) sh.getRange(r, 1).setValue(false); }
     else if (y.pick && y.pick.i === i) { fiveUndo_(ss, y); fivePut_(y); fiveDrawMis_(sh, y); }
   }
-  if (date || force) goalSync_(ss, null, { force: force }); else if (any) dp.setProperty('goal_due', '1');
+  if (date || force) goalSync_(ss, null, { force: force, keep: keep }); else if (any) dp.setProperty('goal_due', '1');
   if (any) { try { soonPlan_(SORT_SOON_MS); } catch (e) { /* журнал упорядкує mbsTick */ } }
   return true;
 }
@@ -545,14 +581,17 @@ function fiveEdit_(ss, sh, r0, r1, c0, c1) {
 
 /**
  * Чиста функція: чим порадувати: закрито борг, з'явився плюс, чверть, половина, три чверті мети. was і now: відбитки (goalSnap_), s0 і s: стани мети до й після,
- * closed: [назви закритих боргів], x: { mile: { мета: % }, plus: коли вже казали }. → { lines: [текст], mile, plus }
+ * closed: [назви закритих боргів], x: { mile: { мета: % }, plus: коли вже казали }. → { lines: [текст], mile, plus, freed: [{ name, per } закриті щомісячні платежі] }
  */
 function goalNews_(was, now, s0, s, closed, x) {
-  const out = { lines: [], mile: Object.assign({}, x.mile), plus: x.plus || '' }, m = v => money0_(v);
+  const out = { lines: [], mile: Object.assign({}, x.mile), plus: x.plus || '', freed: [] }, m = v => money0_(v);
   if (!was || !now || !s) return out;
   const sh = goalShift_(s0, s), near = sh && sh.days <= -GOAL_SHIFT_SAY && sh.days > -9999 ? ' ' + (sh.of === 'date' ? 'Мета' : 'Плюс') + ' ближче на ' + goalSpan_(-sh.days) + '.' : '';
-  Object.keys(was.l || {}).filter(k => was.l[k][1] === 1 && !now.l[k] && closed.some(n => n.slice(0, 40) === k)).forEach((k, i) =>
-    out.lines.push('🏆 «' + k + '» закрито. ' + m(was.l[k][0]) + ' на місяць тепер ваші.' + (i ? '' : near)));
+  Object.keys(was.l || {}).filter(k => (was.l[k][1] === 1 || was.l[k][1] === 2) && !now.l[k] && closed.some(n => n.slice(0, 40) === k)).forEach((k, i) => {
+    out.lines.push('🏆 «' + k + '» закрито.' + (was.l[k][1] === 1 ? ' ' + m(was.l[k][0]) + ' на місяць тепер ваші.' : '') + (i ? '' : near));
+    if (was.l[k][1] === 1 && was.l[k][0] >= FREED_MIN) out.freed.push({ name: k, per: was.l[k][0] });
+  });
+  (s.all || []).filter(y => y.i >= 0 && y.done).forEach(y => { const b = ((s0 || {}).all || []).find(z => z.i === y.i && z.name === y.name); if (b && !b.done) out.lines.push('🎉 ' + y.name + ': зібрано! Її частка йде іншим цілям.'); });
   if (s.sum && s.name && s.have !== null) {
     const p = Math.floor(s.have / s.sum * 4 + 1e-9) * 25, had = out.mile[s.name];
     if (had === undefined) out.mile[s.name] = Math.min(100, p);         // перший рахунок: лише запам'ятати
@@ -566,7 +605,9 @@ function goalNews_(was, now, s0, s, closed, x) {
 /** Надіслати перемоги тихо (режим «Тиша» чи без бота: лише запам'ятати). */
 function goalNewsSend_(ss, was, now, s0, s, closed) {
   const x = fiveGet_(), n = goalNews_(was, now, s0, s, closed, x);
-  if (JSON.stringify(n.mile) !== JSON.stringify(x.mile || {}) || n.plus !== (x.plus || '')) { x.mile = n.mile; x.plus = n.plus; fivePut_(x); }
+  const free = freedList_(s).length ? n.freed.filter(y => s.months[0].free > y.per && !(x.free || []).some(z => z.name === y.name)) : [];   // кому віддати, питаємо лише тоді, коли є що ділити (58_Goals.gs)
+  if (free.length) x.free = (x.free || []).concat(free).slice(-4);
+  if (free.length || JSON.stringify(n.mile) !== JSON.stringify(x.mile || {}) || n.plus !== (x.plus || '')) { x.mile = n.mile; x.plus = n.plus; fivePut_(x); }
   if (!n.lines.length || !tgReady_() || ntSet_(ss).mode === NT_MODE.quiet) return;
   try { tgSend_(n.lines.map(esc_).join('\n')); } catch (e) { /* побачить у таблиці */ }
 }

@@ -122,7 +122,8 @@ t('план з минулою датою: «вже сплачено» закри
   let env = mk(); eq(texts(env), ['«Комуналка тест» / план 04.03 · 3 670 ₴: сплачено?', '«Подарунки» / план 06.03 · 1 430 ₴: сплачено?']);
   answer(env, 0, 'вже сплачено'); eq(row(env, '[Регулярний] Комуналка').e, DONE);
   answer(env, 1, 'перенести на тиждень'); eq([row(env, 'подарунок').d, row(env, 'подарунок').e], ['2027-03-17', 'план']);
-  eq([more(env), texts(env)], ['✓ Нового немає.', []], 'відповіли на все');
+  eq([more(env), texts(env)], ['✓ Нового немає.', ['✓ «Комуналка тест» / виконано', '✓ «Подарунки» / перенесено на 17.03']], 'відповіли на все: результат видно, доки не перераховано');
+  kit.freeze(env, at('2027-03-10', '10:20')); env.ctx.goalSync_(env.ss); eq(texts(env), []);
   const MINE = K(env.ctx, 'MINE_IN'); env = mk(); J(env).put(7, 18, MINE, '=R'); env.ctx.goalSync_(env.ss, null, { force: true });
   eq(G(env).getRange(GL(env).q, 2).getDataValidation().spec.list, ['вже сплачено', 'перенести на тиждень', 'після зарплати 22.03']); answer(env, 1, 'після зарплати 22.03'); eq(row(env, 'подарунок').d, '2027-03-22');
 });
@@ -131,8 +132,8 @@ t('схоже на щомісячний платіж: «так» додає ря
   const ops = []; ['2026-12-14', '2027-01-15', '2027-02-14'].forEach(k => { ops.push([k, 149, 'Навчання', 'LINGVO TEST', FACT, -149, 8299]); ops.push([k, 233, 'Продукти', 'VODA TEST', FACT, -233, 5411]); ops.push([k, 610, 'Комуналка', 'GAZ TEST', FACT, -610, 4900]); });
   const go = () => { const env = setup({ rows: ops, start: '2026-12-01', at: '2027-03-12' }); env.ss.getSheetByName('Регулярні').getRange('N8').setValue(K(env.ctx, 'REG_ANY')); kit.freeze(env, at('2027-03-12', '18:05')); env.ctx.mbsTick(); return env; };
   let env = go(); eq(texts(env), ['«LINGVO TEST» / 149 ₴ · 14-го: щомісяця?']);
-  answer(env, 0, 'так, щомісяця'); const reg = env.ss.getSheetByName('Регулярні').getRange('A5:I14').getValues().find(r => r[0] === 'LINGVO TEST'); eq(reg.slice(1, 5).concat(reg[8]), ['Навчання', 149, 14, 'щомісяця', 'так']); eq(texts(env), []);
-  env = go(); answer(env, 0, 'ні, не треба'); eq([texts(env), JSON.parse(env.docProps.getProperty('five_no'))], [[], ['LINGVO TEST']]); eq(env.ctx.fiveSuggest_(env.ss, env.ctx.readJournal_(env.ss), '2027-03-12'), []);
+  answer(env, 0, 'так, щомісяця'); const reg = env.ss.getSheetByName('Регулярні').getRange('A5:I14').getValues().find(r => r[0] === 'LINGVO TEST'); eq(reg.slice(1, 5).concat(reg[8]), ['Навчання', 149, 14, 'щомісяця', 'так']); eq(texts(env), ['✓ «LINGVO TEST» / на «Регулярні»']);
+  env = go(); answer(env, 0, 'ні, не треба'); eq([texts(env), JSON.parse(env.docProps.getProperty('five_no'))], [['✓ «LINGVO TEST» / більше не питаю'], ['LINGVO TEST']]); eq(env.ctx.fiveSuggest_(env.ss, env.ctx.readJournal_(env.ss), '2027-03-12'), []);
 });
 
 t('список: вісім за раз, відповіли на всі: наступні; 10 хв після вашої відповіді не рухається; «Це все» прибирає до наступного тижня', () => {

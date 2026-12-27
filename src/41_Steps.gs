@@ -179,6 +179,9 @@ const STEPS = [
     auto: ss => stepWork62_(ss), done: ss => workOk62_(ss) },
   { v: 63, title: '➕ Нова вкладка «' + PAY_SHEET + '»: додати чи змінити платіж з телефона, і перед записом видно, що станеться з датою мети. На «' + GOAL_SHEET + '» новий блок «🛟 Запас»: сюрприз оплачує запас, а не мета',
     auto: ss => stepPay63_(ss), done: ss => payOk63_(ss) },
+  { v: 64, title: '🎯 Ще до трьох цілей поруч з головною на «' + GOAL_SHEET + '»: у кожної своя частка вільних грошей і своя дата. «П\'ять хвилин» тепер питають, кому віддати гроші закритого платежу, ' +
+    'чим незвичайний наступний місяць і скільки на свята',
+    auto: ss => stepGoals64_(ss), done: ss => goalsOk64_(ss) },
 ];
 /** Остання версія таблиці в цьому коді. */
 function schemaLast_() { return STEPS[STEPS.length - 1].v; }
@@ -1734,7 +1737,7 @@ function stepWork62_(ss) {
 
 /* ---------- версія 63 (0.10.0): «➕ Платіж» і запас ---------- */
 
-function payOk63_(ss) { const sh = ss.getSheetByName(GOAL_SHEET); return payLaid_(ss.getSheetByName(PAY_SHEET)) && (!sh || goalLaid_(sh)); }
+function payOk63_(ss) { const sh = ss.getSheetByName(GOAL_SHEET); return payLaid_(ss.getSheetByName(PAY_SHEET)) && (!sh || goalRowOf_(sh, RES_HEAD) > 0); }   // нинішню будову ставлять наступні кроки
 
 /** Вкладка «➕ Платіж» після мети й роботи; блок «Запас» на «🎯 Моя мета» (вписане лишається). «Регулярних» і журналу не чіпає. */
 function stepPay63_(ss) {
@@ -1749,6 +1752,21 @@ function stepPay63_(ss) {
   try { goalSync_(ss, null, { force: true }); } catch (e) { PropertiesService.getDocumentProperties().setProperty('goal_due', '1'); }
   return ['«' + PAY_SHEET + '»: оберіть, що додаєте, далі три-чотири клітинки. Є «скасувати». Там же змінити, пропустити чи закрити наявний платіж.' + (n ? ' Унизу ' + n + ' ' + plural_(n, 'відкритий борг', 'відкриті борги', 'відкритих боргів') + ' одним списком: впишіть «Залишилось сплатити» з банку.' : ''),
     'Запас: на «' + GOAL_SHEET + '» під метою оберіть окрему банку й скільки туди йде щомісяця. Непланова покупка: увечері один тихий рядок, що її оплатить. Не вписали: нічого не змінюється.'];
+}
+
+/* ---------- версія 64 (1.0.0): усі цілі разом ---------- */
+
+function goalsOk64_(ss) { const sh = ss.getSheetByName(GOAL_SHEET); return !sh || goalLaid_(sh); }
+
+/** Блоки ще трьох цілей (сховані, доки не поставите «➕ Ще одна мета»); вписане лишається. Журналу й «Регулярних» не чіпає. */
+function stepGoals64_(ss) {
+  if (ss.getSheetByName(GOAL_SHEET) && !goalLaid_(ss.getSheetByName(GOAL_SHEET))) buildGoal_(ss);
+  try { if (modOn_('backup') && PropertiesService.getDocumentProperties().getProperty('prot') === 'on') applyProtection_(ss); } catch (e) { /* захист не критичний */ }
+  let s = null;
+  try { s = goalSync_(ss, null, { force: true }); } catch (e) { PropertiesService.getDocumentProperties().setProperty('goal_due', '1'); }
+  return ['«' + GOAL_SHEET + '», під головною метою: галочка «' + GM_ADD + '». Впишіть, що, скільки і яку частку вільних віддаєте: у кожної мети буде своя дата, а головній лишиться решта. Одна мета: нічого не змінюється.',
+    s && s.date ? 'Дата головної мети: ' + ymName_(s.date.slice(0, 7)) + '.' : '',
+    'Разові плани наступних місяців («' + JOURNAL + '») тепер теж рухають дату мети.'];
 }
 
 /** Аркуші в зручному порядку; порожній стартовий аркуш прибрати. */

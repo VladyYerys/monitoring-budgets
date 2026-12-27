@@ -106,7 +106,7 @@ function cnMode(family, names) {
 function cnGoalState_(ss) {
   const sh = ss.getSheetByName(GOAL_SHEET);
   if (!sh || !modOn_('goal')) return null;
-  const g = goalRead_(sh, ss.getSpreadsheetTimeZone())[0], s = jsonProp_(PropertiesService.getDocumentProperties(), GOAL_PROP), t = s && s.sum && s.name === g.name && s.sum === g.sum ? goalTexts_(s) : null;
+  const g = goalRead_(sh, ss.getSpreadsheetTimeZone()), s = jsonProp_(PropertiesService.getDocumentProperties(), GOAL_PROP), t = s && s.sum && s.name === g.name && s.sum === g.sum ? goalTexts_(s) : null;
   return { name: g.name, sum: g.sum, cur: g.cur, by: g.by, why: g.why, curs: GOAL_CUR, when: t ? t.when : '', pace: t ? t.pace : '' };
 }
 

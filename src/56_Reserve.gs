@@ -138,11 +138,19 @@ function incOps_(rows, today, told) {
     told.indexOf(String(o.bank[0])) < 0 && [CAT_WORK_IN, CAT_LOAN_IN].indexOf(o.c) < 0 && (o.c !== CAT_FROM_OWN || /фоп/i.test(String(o.bank[1]))));
 }
 
-/** Чиста функція: що з доходу до наступної зарплати. a: { sum, next ('рррр-мм-дд'), must, life, res, free (вільно на кінець періоду за планом), goal (назва мети) } */
+/** Чиста функція: що з доходу до наступної зарплати. a: { sum, next ('рррр-мм-дд'), must, life, res, free (вільно на кінець періоду за планом), goal (назва мети), all: goalAllState_ (кілька цілей: порівну за частками) } */
 function incText_(a) {
   const m = money0_, left = round2_(a.free - a.res), parts = [a.must > 0.5 ? 'обов\'язкове ' + m(a.must) : '', a.life > 0.5 ? 'життя ' + m(a.life) : '', a.res > 0.5 ? 'запас ' + m(a.res) : ''].filter(Boolean);
-  return '💰 Прийшло ' + m(a.sum) + '. До ' + dd_(a.next) + ': ' + (parts.length ? parts.join(', ') + '. ' : '') + (left >= 100 ? (a.goal ? 'На мету «' + a.goal + '» можна ' : 'Вільні ') + m(Math.floor(left / 10) * 10) + '.' : left > -100 ? 'Рівно впритул.' :
+  return '💰 Прийшло ' + m(a.sum) + '. До ' + dd_(a.next) + ': ' + (parts.length ? parts.join(', ') + '. ' : '') + (left >= 100 ? (a.goal ? incGoals_(Math.floor(left / 10) * 10, a.goal, a.all) : 'Вільні ' + m(Math.floor(left / 10) * 10) + '.') : left > -100 ? 'Рівно впритул.' :
     'Бракує ' + m(-left) + ': «П\'ять хвилин» підкажуть, що перенести.');
+}
+
+/** Чиста функція: «На мету «Дім» можна 1 200 ₴.» або на кілька цілей за частками. */
+function incGoals_(sum, goal, all) {
+  const l = (all || []).filter(x => !x.done && x.share > 0.004);
+  if (l.length < 2) return 'На мету «' + goal + '» можна ' + money0_(sum) + '.';
+  let left = sum;
+  return 'На цілі можна ' + money0_(sum) + ': ' + l.slice().sort((a, b) => b.share - a.share).map((x, i, z) => { const v = i === z.length - 1 ? left : Math.min(left, Math.round(sum * x.share / 10) * 10); left -= v; return x.name + ' ' + money0_(v); }).join(', ') + '.';
 }
 
 /** Сказати про новий дохід (кінець goalSync_): тихо, раз на операцію. Перший запуск лише запам'ятовує. */
@@ -155,7 +163,7 @@ function incNews_(ss, f, s) {
   if (reg.length) {
     const next = fivePayday_(rows, today) || addDays_(lastDayOf_(today.slice(0, 7)), 1), D = mainByLabel_(ss), free = Number(D('Фокус-період: на кінець за планом')), win = rows.filter(o => Number(o.m) === 1 && isPlan_(o.e) && o.key < next && TYPES_IN.indexOf(o.i) < 0 && Number(o.b) > 0);
     const line = f.lines.find(l => l.kind === 'res'), days = Math.min(31, dayDiff_(next, today));
-    if (isFinite(free)) out.push(incText_({ sum: sum(reg), next: next, must: sum0_(win.filter(o => !isBudPlan_(o))), life: sum0_(win.filter(isBudPlan_)), res: line ? Math.round(line.per * days / 30 / 10) * 10 : 0, free: free, goal: s && s.sum ? s.name : '' }));
+    if (isFinite(free)) out.push(incText_({ sum: sum(reg), next: next, must: sum0_(win.filter(o => !isBudPlan_(o))), life: sum0_(win.filter(isBudPlan_)), res: line ? Math.round(line.per * days / 30 / 10) * 10 : 0, free: free, goal: s && s.sum ? s.name : '', all: s && s.all }));
   }
   if (odd.length) { const t = resSplitText_(sum(odd), res.rule, resDebt_(f.lines), s && s.sum ? s.name : ''); if (t) out.push('💰 Неочікувані ' + money0_(sum(odd)) + '. ' + t); }
   if (out.length) try { tgSend_(out.map(esc_).join('\n')); } catch (e) { /* видно в таблиці */ }
@@ -185,7 +193,7 @@ function resPut_(sh, keep) {
 /** Стан блоку (кінець goalSync_): непланове цього місяця, скільки зібрано. */
 function resDraw_(ss, sh, f, s) {
   const res = f.res || resRead_(ss), rows = f.src.rows, today = f.today, ops = res.on ? resOps_(rows, today.slice(0, 7) + '-01', today, resCtx_(ss, rows, today)) : [];
-  const t = resText_(res, ops, f.lines.find(l => l.kind === 'res') || null, today, !!res.jar && !!s.jar && jarKey_(res.jar) === jarKey_(s.jar)), c = sh.getRange(GL.resSay, 1), h = sh.getRange(GL.resHave, 2);
+  const t = resText_(res, ops, f.lines.find(l => l.kind === 'res') || null, today, !!res.jar && [s.jar].concat((f.more || []).map(x => x.jar)).some(n => n && jarKey_(n) === jarKey_(res.jar))), c = sh.getRange(GL.resSay, 1), h = sh.getRange(GL.resHave, 2);
   if (String(c.getValue()) !== t) { c.setValue(t); sh.setRowHeight(GL.resSay, 10 + 18 * Math.max(1, Math.ceil(t.length / 54))); }
   if (res.jar && h.getValue() !== res.have) h.setValue(res.have);
 }

@@ -406,7 +406,7 @@ function regBudgetsSync_(ss, rules, today) {
   const d = ss.getSheetByName(DICT_SHEET), dp = PropertiesService.getDocumentProperties();
   if (!d) return 0;
   const was = jsonProp_(dp, 'reg_bud') || {}, now = {};
-  rules.filter(r => r.budget && r.on && (!r.to || r.to >= today)).forEach(r => {
+  rules.filter(r => r.budget && r.on && (!r.to || r.to >= today) && (!r.from || r.from.slice(0, 7) <= today.slice(0, 7))).forEach(r => {   // бюджет, що почнеться пізніше (свята), ще не діє
     const x = now[r.cat] || (now[r.cat] = { plan: 0, who: r.who });
     x.plan = round2_(x.plan + r.amt);
   });
@@ -417,10 +417,11 @@ function regBudgetsSync_(ss, rules, today) {
     const c = String(r[0]).trim(), want = now[c], old = was[c], g = String(r[6] || '').trim();
     if (!c || (!want && !old)) return;
     if (want) {
+      want.had = old ? old.had || 0 : Number(r[5]) > 0 && Number(r[5]) !== want.plan ? Number(r[5]) : 0;       // ваше число з «Довідника»: повернеться, коли бюджет закінчиться
       if (Number(r[5]) !== want.plan || r[5] === '') { d.getRange(D_FIRST + i, 6).setValue(want.plan); k++; }
       if (want.who ? g !== want.who : old && old.who && g === old.who) { d.getRange(D_FIRST + i, 7).setValue(want.who || ''); k++; }
     } else if (Number(r[5]) === Number(old.plan)) {
-      d.getRange(D_FIRST + i, 6).setValue(''); k++;
+      d.getRange(D_FIRST + i, 6).setValue(old.had || ''); k++;
       if (old.who && g === old.who) d.getRange(D_FIRST + i, 7).setValue('');
     }
   });

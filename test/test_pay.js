@@ -115,7 +115,7 @@ t('крок 63 на таблиці з 0.9.1: вкладка після мети,
   env.ss.deleteSheet(P(env)); const v = g.getRange(L.work, 1, 40, 2).getValues(); g.getRange(L.resHead, 1, 70, 2).clearDataValidations(); g.getRange(L.resHead, 1, 70, 2).setValues(Array.from({ length: 70 }, (x, i) => v[i] || ['', '']));   // будова 0.9.1: без запасу
   env.docProps.setProperty('schema_v', '62'); const j0 = env.ctx.readJournal_(env.ss).filter(o => !o.blank).map(o => o.d + o.b).join(), r = c.schemaRun_(env.ss); eq([r.rep.err, r.rep.steps.filter(x => x.lines[0] !== 'уже було').map(x => x.v)], ['', [63]]);
   eq([env.ss.getSheets().slice(0, 3).map(s => s.getName()), g.getRange(L.name, 2).getValue(), g.getRange(L.sum, 2).getValue(), g.getRange(L.resHead, 1).getValue(), g.getRange(L.work, 2).getValue(), env.ctx.readJournal_(env.ss).filter(o => !o.blank).map(o => o.d + o.b).join() === j0], [[GOAL, PAY, 'Журнал'], 'Море', 180000, '🛟 Запас на непередбачене', '💼 Є друга робота чи замовлення: вести окремо', true]);
-  assert.ok(/Унизу 1 відкритий борг одним списком/.test(r.rep.steps.pop().lines[0]) && !P(env).isRowHiddenByUser(PY(env).debt)); eq(c.schemaRun_(env.ss).ran, false);
+  assert.ok(/Унизу 1 відкритий борг одним списком/.test(r.rep.steps.find(x => x.v === 63).lines[0]) && !P(env).isRowHiddenByUser(PY(env).debt)); eq(c.schemaRun_(env.ss).ran, false);
 });
 
 console.log(n + ' tests passed');
