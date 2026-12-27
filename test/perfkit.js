@@ -263,4 +263,10 @@ function measure(C, fn) {
     ms: Math.round(Number(process.hrtime.bigint() - t0) / 1e6) };
 }
 
-module.exports = { TZ, T0, bigEnv, recalc, live, digest, dump, SCENARIO, instrument, measure, freeze, sha };
+/** Місяць закривається 1-го після 05:00 (monthCloseIfDue_): прогін між північчю й п'ятою ранку 1-го числа бере полудень того ж дня. */
+function afterClose(env) {
+  const day = env.Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'), h = Number(env.Utilities.formatDate(new Date(), TZ, 'HH'));
+  if (day.slice(8) === '01' && h < 6 || h === 23) freeze(env, env.Utilities.parseDate(day + ' 12:00:00', TZ, 'yyyy-MM-dd HH:mm:ss').getTime());
+}
+
+module.exports = { TZ, T0, bigEnv, recalc, live, digest, dump, SCENARIO, instrument, measure, freeze, afterClose, sha };

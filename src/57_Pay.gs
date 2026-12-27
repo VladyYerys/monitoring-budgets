@@ -1,20 +1,23 @@
-/** 57_Pay.gs: «💳 Платежі»: форми «Додати» й «Змінити»: перед записом видно, що станеться з метою (версія 0.10.0; з 1.1.0 на одній вкладці зі списком, 59_Payments.gs). */
+/** 57_Pay.gs: «💳 Платежі»: форми «Додати» й «Змінити»: перед записом видно, що станеться з ціллю (версія 0.10.0; з 1.1.0 на одній вкладці зі списком, 59_Payments.gs). */
 
 /*
  * Вкладка з клітинок, три колонки: A текст, B жовте, C галочка; D схована. Джерело правди й далі «Регулярні» (і «Журнал» для разового): форма лише заповнює їхній рядок.
  *   Додати: що саме (PAY_KINDS), далі три-чотири клітинки. Категорію, «Як часто», «Вид», «Суму всього» (платіж × кількість), комісію й «З» ставить скрипт.
- *         Рядок «Що зміниться» рахується тим самим goalRun_: скільки лишається на місяць, дата мети до й після, чи вистачить картки.
+ *         Рядок «Що зміниться» рахується тим самим goalRun_: скільки лишається на місяць, дата цілі до й після, чи вистачить картки.
  *   Змінити: рядок зі списку: нова сума, лише цього разу, новий день, пропустити найближчий, дозволити переносити, закрити. Суму простіше вписати одразу в жовту клітинку групи.
  *   «↩ Скасувати» вгорі: остання зміна, у формі чи в списку.
  */
 
-/** Групи списку: [id, назва, запас рядків]. Адреси сталі: зайві рядки сховано. */
+/** Групи списку: [id, назва, запас рядків]. Адреси сталі: зайві рядки сховано. Перша (версія 1.2.0) стоїть над найближчими: чого бракує, щоб дата була точною (61_Fill.gs). */
+const PL_FILL = ['fill', '✍️ Доповнити', 50];
 const PL_GROUPS = [['debts', 'Борги й частини', 60], ['bills', 'Рахунки й підписки', 50], ['buds', 'Бюджети', 30], ['self', 'Собі й накопичення', 40], ['in', 'Дохід', 24], ['arch', 'Архів', 30]];
 const PL_NEAR = 3, PAY_KEY = 4;
-/** Список: рядки вгорі, найближчі, у кожної групи заголовок (head), перший рядок (first) і запас (max); end: перший рядок після списку. */
+/** Список: рядки вгорі, найближчі, у кожної групи заголовок (head), перший рядок (first) і запас (max); у «Доповнити» між ними підказка (hint); end: перший рядок після списку. */
 const PL = (() => {
-  const o = { title: 1, month: 2, win: 3, res: 4, undo: 5, nearHead: 6, near: 7, allHead: 7 + PL_NEAR, g: {} };
-  let r = o.allHead + 1;
+  const o = { title: 1, month: 2, win: 3, res: 4, undo: 5, g: { fill: { head: 6, hint: 7, first: 8, max: PL_FILL[2] } } };
+  let r = o.g.fill.first + o.g.fill.max;
+  o.nearHead = r; o.near = r + 1; o.allHead = o.near + PL_NEAR;
+  r = o.allHead + 1;
   PL_GROUPS.forEach(x => { o.g[x[0]] = { head: r, first: r + 1, max: x[2] }; r += 1 + x[2]; });
   o.end = r;
   return o;
@@ -39,7 +42,7 @@ const PAY_KINDS = [
   { id: 'get', name: 'Разове надходження', f: { name: 'Від кого чи за що', sum: 'Сума', day: 'Коли чекаєте (дата)' } },
 ];
 const PAY_KIND_DEF = PAY_KINDS[0].name, PAY_ONCE = ['once', 'get'];
-const PAY_DO = { sum: 'нова сума', one: 'нова сума лише цього разу', day: 'новий день', skip: 'пропустити найближчий', flex: 'можна переносити', close: 'закрити' };
+const PAY_DO = { sum: 'нова сума', one: 'нова сума лише цього разу', day: 'новий день', name: 'нова назва', skip: 'пропустити найближчий', flex: 'можна переносити', close: 'закрити' };
 /** Категорія за словом у назві (далі «Правила», далі типова для виду). */
 const PAY_WORDS = [[/оренд/i, 'Оренда житла'], [/комунал|світло|газ|опален|осбб|вода/i, 'Комуналка'], [/інтернет|мобільн|телефон|зв.язок/i, 'Інтернет і зв\'язок'], [/спорт|фітнес|басейн|тренув/i, 'Спорт'], [/садок|садік|гурток|школ|няня/i, 'Діти'],
   [/курс|навчан|англійськ|репетит/i, 'Навчання'], [/страхов|осаго|парк[іо]|техогляд/i, 'Транспорт'], [/бензин|пальне|заправ/i, 'Пальне'], [/день народж|подарун/i, 'Подарунки'], [/донат|благод|зсу/i, 'Благодійність'],
@@ -87,26 +90,28 @@ function payWhat_(x, f, today, had) {
   return null;
 }
 
-/** «Що зміниться». a: { x, f, rest, what, win (goalWin_), gap: { k, need } | null, today } */
+/** «Що зміниться». a: { x, f, rest, what, win (goalWin_), gap: { k, need } | null, rule (ваш принцип, visRule_), today } */
 function paySay_(a) {
   const x = a.x, id = x.k.id, out = [], m = money0_;
-  if (id === 'lent' || id === 'get') return 'Стане «' + STATUS_WAIT + '»: видно з датою, а в прогноз і дату мети не йде, доки не прийде.';
-  if (id === 'save') return 'Дату мети не рухає: відкладене йде на неї.';
+  if (id === 'lent' || id === 'get') return 'Стане «' + STATUS_WAIT + '»: видно з датою, а в прогноз і дату цілі не йде, доки не прийде.';
+  if (id === 'save') return 'Дату цілі не рухає: відкладене йде на неї.';
   if (id === 'parts' || id === 'loan') { const last = addMonths_(payFirst_(x.day, a.today).slice(0, 7), x.n - 1); out.push('Усього ' + m(x.sum * x.n) + ', останній платіж у ' + ymIn_(last) + ' ' + last.slice(0, 4) + '.'); }
   const base = goalRun_(a.f, a.rest, null), r = goalRun_(a.f, a.rest, a.what), e = misEffect_(a.f, a.rest, base, a.what), b0 = base.months[0].free, b1 = r.months[0].free;
   if (Math.abs(b0 - b1) >= 1) out.push('Лишається на місяць: ' + m(b0) + ' → ' + m(b1) + '.');
   if (id === 'once' && typeof a.f.end === 'number' && x.date.slice(0, 7) <= a.today.slice(0, 7)) out.push('На картці на кінець місяця: ' + m(a.f.end) + ' → ' + m(a.f.end - x.sum) + '.');   // решта місяця в дату не йде: показуємо окремо
   out.push(e.text + '.');
   if (id === 'parts' && e.days > 0 && a.win && ymDiff_(a.win.ym, a.today.slice(0, 7)) <= 6 && ymDiff_(a.win.ym, a.today.slice(0, 7)) >= 0) out.push('Або зачекати: у ' + ymIn_(a.win.ym) + ' закриється ' + namesText_(a.win.names, 1) + ', ' + m(a.win.per) + ' на місяць вільні.');
+  if ((id === 'parts' || id === 'loan') && a.rule) out.push('Ваш принцип: «' + a.rule + '».');
   if (a.gap) out.push('⛔ ' + dd_(a.gap.k) + ' картки не вистачить: бракуватиме ' + m(a.gap.need) + '.');
   return out.join(' ');
 }
 
-/** Що змінить правка наявного рядка: { err } або { what (null: дата та сама), say }. rule: regListAll_, st: стан боргу, plan: найближчий план журналу. */
-function payDoWhat_(act, rule, st, plan, val, f) {
+/** Що змінить правка наявного рядка: { err } або { what (null: дата та сама), say }. rule: regListAll_, st: стан боргу, plan: найближчий план журналу, name: нова назва (fillName_). */
+function payDoWhat_(act, rule, st, plan, val, f, name) {
   const l = f.lines.find(y => y.name === rule.name), per = l ? l.per : rule.amt, bank = rule.debt && rule.kind !== RK.owe && rule.kind !== RK.lent, n = l && l.kind === 'debt' && l.last ? Math.max(1, ymDiff_(l.last, l.next) + 1) : 0;
   if ((act === PAY_DO.sum || act === PAY_DO.one) && !(val > 0)) return { err: 'Впишіть нову суму.' };
   if (act === PAY_DO.day && !(val >= 1 && val <= 31)) return { err: 'Впишіть день місяця, від 1 до 31.' };
+  if (act === PAY_DO.name) return rule.name === GRACE_RULE ? { err: 'Цей рядок веде таблиця: назва лишається.' } : name ? { what: null } : { err: 'Впишіть нову назву словами.' };
   if ((act === PAY_DO.one || act === PAY_DO.skip) && !plan) return { err: 'Найближчого плану в журналі ще немає.' };
   if (act === PAY_DO.skip && bank) return { err: 'Платіж банку пропустити не можна: домовтесь з банком про нову дату.' };
   if (rule.debt && rule.closed && act !== PAY_DO.sum) return { err: 'Цей борг уже закрито.' };
@@ -131,7 +136,7 @@ function payRead_(sh, tz, today) {
 function payLaid_(sh) {
   if (!sh || sh.getMaxRows() < PY.show || sh.getMaxColumns() < PAY_KEY) return false;
   const v = sh.getRange(1, 1, PY.show, 1).getValues(), at = r => String(v[r - 1][0]);
-  return at(PL.nearHead) === PAY_NEAR_T && at(PL.allHead) === PAY_ALL_T && PL_GROUPS.every(x => at(PL.g[x[0]].head).indexOf(x[1]) === 0) && at(PY.head) === PAY_ADD && at(PY.chHead) === PAY_CH;
+  return at(PL.g.fill.head).indexOf(PL_FILL[1]) === 0 && at(PL.nearHead) === PAY_NEAR_T && at(PL.allHead) === PAY_ALL_T && PL_GROUPS.every(x => at(PL.g[x[0]].head).indexOf(x[1]) === 0) && at(PY.head) === PAY_ADD && at(PY.chHead) === PAY_CH;
 }
 
 /** Вписане у форму «Додати» за підписом «Що додаєте» (і зі старої «➕ Платіж»): сім значень або null. */
@@ -169,12 +174,15 @@ function buildPay_(ss) {
     sh.getRange(r, PAY_KEY, n, 1).setNumberFormat('@');
   };
   list(PL.near, PL_NEAR); box(PL.near, PL_NEAR).setBackground('#e6f4ea'); sh.setRowHeights(PL.near, PL_NEAR, 32);
-  PL_GROUPS.forEach(x => {
+  if (open.fill === undefined) open.fill = 1;                             // «Доповнити» одразу розгорнута: там чекають на вас
+  [PL_FILL].concat(PL_GROUPS).forEach(x => {
     const p = PL.g[x[0]];
-    list(p.head, p.max + 1); sh.setRowHeights(p.first, p.max, 28);
+    list(p.head, 1); list(p.first, p.max); sh.setRowHeights(p.first, p.max, 28);
+    row(p.first, p.max).setBorder(null, null, true, null, null, true, '#e8eaed', SpreadsheetApp.BorderStyle ? SpreadsheetApp.BorderStyle.SOLID : null);
     if (String(sh.getRange(p.head, 1).getValue()) === '') sh.getRange(p.head, 1).setValue(x[1]);
-    row(p.head).setBackground('#f1f3f4').setFontWeight('bold'); box(p.head).setValue(!!open[x[0]]); sh.getRange(p.head, PAY_KEY).setValue('info|'); sh.setRowHeight(p.head, 32);
+    row(p.head).setBackground(p.hint ? '#fef7e0' : '#f1f3f4').setFontWeight('bold'); box(p.head).setValue(!!open[x[0]]); sh.getRange(p.head, PAY_KEY).setValue('info|'); sh.setRowHeight(p.head, 32);
   });
+  row(PL.g.fill.hint).merge().setWrap(true).setFontColor('#5f6368').setVerticalAlignment('middle'); payText_(sh, PL.g.fill.hint, FILL_HINT);
   box(PL.g.arch.first + 1, PL.g.arch.max - 1).setBackground('#e6f4ea');
   // форми
   const inp = (r, n) => { for (let i = 0; i < n; i++) sh.getRange(r + i, 2, 1, 2).merge(); sh.getRange(r, 2, n, 2).setBackground(PL_YELLOW).setHorizontalAlignment('left').setWrap(true); sh.getRange(r, 1, n, 1).setFontWeight('bold').setWrap(true).setVerticalAlignment('middle'); };
@@ -197,7 +205,7 @@ function buildPay_(ss) {
   plVisPut_(sh, { n: {}, open: open, was: {} });
   return sh;
 }
-const PAY_LOAN_ASK = 'впишіть на «' + PAY_SHEET + '», у «Борги й частини», платіж на місяць, а потім скільки лишилось (Mono → «Кредити»)';
+const PAY_LOAN_ASK = 'впишіть на «' + PAY_SHEET + '», угорі, у «Доповнити», платіж з банку (Mono → «Кредити»)';
 const PAY_KIND_T = 'Що додаєте', PAY_NAMES_PROP = 'pay_names';
 
 /** Підписи й клітинки під обраний вид (форму розгорнуто: спершу всі рядки на виду, тоді зайві сховати). */
@@ -284,7 +292,7 @@ function payUndo_(ss) {
     const o = readJournal_(ss).find(r => (r.e === STATUS_PLAN || r.e === STATUS_WAIT) && fiveRowKey_(r) === last.key), j = ss.getSheetByName(JOURNAL);
     if (!o) return { ok: false, text: 'Рядок у «' + JOURNAL + '» вже змінено: приберіть його там.' };
     j.getRange(o.row, 1, 1, J_INPUT_N).setValues([Array(J_INPUT_N).fill('')]); j.getRange(o.row, colNum_(JC.bankId), 1, J_MOVE_N).setValues([emptyBank_().concat(['', ''])]);
-  } else if (['raw', 'bank', 'plan'].indexOf(last.kind) >= 0) {
+  } else if (['raw', 'bank', 'plan', 'fill'].indexOf(last.kind) >= 0) {
     const bad = plUndo_(ss, last);
     if (bad) return { ok: false, text: bad };
   } else {
@@ -300,13 +308,13 @@ function payUndo_(ss) {
 
 /** Що й де змінюємо (розділ «Змінити», v: його три клітинки). → { rule, plan, act, val, f, w: payDoWhat_ } або { err } */
 function payPick_(ss, v, today, rows) {
-  const name = String(v[0] || '').trim(), act = String(v[1] || ''), val = goalSum_(v[2]).v || 0;
+  const name = String(v[0] || '').trim(), act = String(v[1] || ''), val = goalSum_(v[2]).v || 0, nw = act === PAY_DO.name ? fillName_(v[2]) : '';
   if (!name || !act) return { err: 'Оберіть платіж і що з ним зробити.' };
   const calc = regCalc_(ss, rows, today), rule = plRule_(ss, { i: -1, name: name });
   if (!rule) return { err: 'Такого платежу вже немає.' };
   const plan = rows.filter(o => isPlan_(o.e) && o.key && o.d.indexOf(REG_TAG + name + ':') === 0).sort((a, b) => (a.key < b.key ? -1 : 1))[0] || null, f = goalFacts_(ss, Object.assign({}, calc, { rows: rows, today: today }));
-  const w = payDoWhat_(act, rule, calc.w.state[rule.i] || {}, plan, val, f);
-  return w.err ? { err: w.err } : { rule: rule, plan: plan, act: act, val: val, f: f, w: w, rows: rows };
+  const w = payDoWhat_(act, rule, calc.w.state[rule.i] || {}, plan, val, f, nw);
+  return w.err ? { err: w.err } : { rule: rule, plan: plan, act: act, val: val, name: nw, f: f, w: w, rows: rows };
 }
 
 /** Зробити зміну. → { ok, text } */
@@ -316,6 +324,7 @@ function payDo_(ss, p, today) {
   let last = null, text;
   const set = (col, v, was) => { reg.getRange(row, col).setValue(v); last = { kind: 'set', i: r.i, name: r.name, col: col, was: was }; };
   if (p.act === PAY_DO.sum) { const v = round2_(p.val - (r.debt ? r.fee : 0)); set(3, v, r.amt > 0 ? r.amt : ''); text = '«' + r.name + '»: ' + (r.amt > 0 ? m(r.amt + r.fee) + ' → ' : '') + m(p.val) + (r.per === REG_PER[1] ? ' раз на квартал' : r.per === REG_PER[2] ? ' раз на рік' : ' на місяць'); }
+  else if (p.act === PAY_DO.name) { const got = regRename_(ss, r, p.name); last = { kind: 'fill', name: got, was: r.name }; text = '«' + r.name + '»: тепер «' + got + '»'; }
   else if (p.act === PAY_DO.day) { set(4, Math.round(p.val), r.day); text = '«' + r.name + '»: тепер ' + Math.round(p.val) + '-го'; }
   else if (p.act === PAY_DO.flex) { set(colNum_(REG_FLEX.col), REG_FLEX.yes, r.flexSet); text = '«' + r.name + '» можна переносити: забракне грошей до зарплати, і таблиця порадить сплатити його після неї'; }
   else if (p.act === PAY_DO.close) { if (r.debt) set(colNum_(RC.closed), Utilities.parseDate(today, tz, 'yyyy-MM-dd'), ''); else set(9, MOD_NO, MOD_YES);
@@ -344,7 +353,7 @@ function paySayNow_(ss, sh, x, today) {
   if (need) return payText_(sh, PY.say, x.name || x.sum || x.n || x.cat ? 'Ще впишіть: ' + need + '.' : PAY_SAY);
   const f = goalFacts_(ss, { today: today }), s = jsonProp_(PropertiesService.getDocumentProperties(), GOAL_PROP) || {}, rest = s.sum && s.rate && s.have !== null ? round2_(Math.max(0, s.sum - s.have) * s.rate) : null;
   const had = x.k.id === 'bud' ? (f.src.rules.find(r => r.budget && r.on && r.cat === x.cat && !r.who) || {}).amt || 0 : 0, what = payWhat_(x, f, today, had), first = x.date || (x.day ? payFirst_(x.day, today) : today);
-  payText_(sh, PY.say, paySay_({ x: x, f: f, rest: rest, what: what, win: s.win || null, gap: what && x.k.id !== 'in' && x.k.id !== 'bud' ? payGap_(ss, x.sum, first) : null, today: today }));
+  payText_(sh, PY.say, paySay_({ x: x, f: f, rest: rest, what: what, win: s.win || null, rule: s.rule, gap: what && x.k.id !== 'in' && x.k.id !== 'bud' ? payGap_(ss, x.sum, first) : null, today: today }));
 }
 
 /**
@@ -406,7 +415,7 @@ function payEdit_(e) {
   if (!payLaid_(sh)) { if (!codeNew_()) { dp.setProperty('reg_edit', String(Date.now())); paySoon_(); } return false; }   // полагодить payDraw_
   const hit = (a, b, c) => r0 <= b && r1 >= a && c0 <= c && c1 >= c, on = r => hit(r, r, 3) && (r0 === r1 && c0 === c1 && e.value !== undefined ? String(e.value).toUpperCase() === 'TRUE' : sh.getRange(r, 3).getValue() === true);
   if (plToggle_(ss, sh, hit)) return true;
-  if (r1 >= PL.near && r0 < PL.end) {                                      // список (59_Payments.gs)
+  if (r1 >= PL.g.fill.first && r0 < PL.end) {                              // список (59_Payments.gs) і «Доповнити» (61_Fill.gs)
     const z = plRead_(sh, e);
     if (!z) return true;
     dp.setProperty(PAY_EDIT_PROP, String(Date.now()));
@@ -436,7 +445,7 @@ function payEdit_(e) {
     payOnce_(ss, sh, PY.go, PY.chSay, PY.which, 3, () => { const p = payPick_(ss, v, today, readJournal_(ss)); return p.err || payDo_(ss, p, today); });
   } else if (hit(PY.which, PY.val, 2)) {
     const p = payPick_(ss, pick(), today, readJournal_(ss)), s = jsonProp_(dp, GOAL_PROP) || {}, rest = s.sum && s.rate && s.have !== null ? round2_(Math.max(0, s.sum - s.have) * s.rate) : null;
-    payText_(sh, PY.chSay, p.err || (p.w.what ? misEffect_(p.f, rest, goalRun_(p.f, rest, null), p.w.what).text : 'Дата мети та сама') + '. Поставте галочку, і зроблю.');
+    payText_(sh, PY.chSay, p.err || (p.w.what ? misEffect_(p.f, rest, goalRun_(p.f, rest, null), p.w.what).text : 'Дата цілі та сама') + '. Поставте галочку, і зроблю.');
   } else if (hit(PY.kind, PY.cat, 2)) paySayNow_(ss, sh, x, today);
   return true;
 }

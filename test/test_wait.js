@@ -1,9 +1,9 @@
-// «⏳ чекаємо» (0.9.0): гроші, які ще не прийшли, стоять у журналі з датою, але ні в «мої», ні в прогноз, ні в дату мети не йдуть. Крок 61.
+// «⏳ чекаємо» (0.9.0): гроші, які ще не прийшли, стоять у журналі з датою, але ні в «мої», ні в прогноз, ні в дату цілі не йдуть. Крок 61.
 const assert = require('assert'), vm = require('vm');
 const { makeEnv } = require('./gasmock'), kit = require('./perfkit');
 const K = (c, s) => vm.runInContext(s, c);
 let n = 0; const t = (name, fn) => { fn(); n++; console.log('ok', name); };
-const TZ = 'Europe/Kiev', GOAL = '🎯 Моя мета', WAIT = '⏳ чекаємо', REG = '🔁 план регулярний', DONE = '☑ план виконано', FACT = '✅ факт';
+const TZ = 'Europe/Kiev', GOAL = '🎯 Мої цілі', WAIT = '⏳ чекаємо', REG = '🔁 план регулярний', DONE = '☑ план виконано', FACT = '✅ факт';
 const eq = (a, b, m) => assert.strictEqual(JSON.stringify(a), JSON.stringify(b), m), sp = s => String(s === null || s === undefined ? '' : s).replace(/\u00a0/g, ' ');
 const at = (k, hm) => Date.parse(k + 'T' + (hm || '10:00') + ':00+02:00'), D = (env, k) => env.Utilities.parseDate(k + ' 00:00:00', TZ, 'yyyy-MM-dd HH:mm:ss');
 const J = env => env.ss.getSheetByName('Журнал'), G = env => env.ss.getSheetByName(GOAL), GL = env => K(env.ctx, 'GL');
@@ -69,7 +69,7 @@ t('«мені винні» з «Регулярних»: плани «⏳ чек�
   const op = all(env).find(o => o.bank[0]); J(env).getRange(op.row, 3, 1, 2).setValues([['Подарунки', 'помилка']]); kit.recalc(env); sync(env); eq(st(env, key), WAIT);
 });
 
-t('дата мети: чого чекаєте, у рахунок не йде, але видно рядком; «мені винні»: увесь залишок', () => {
+t('дата цілі: чого чекаєте, у рахунок не йде, але видно рядком; «мені винні»: увесь залишок', () => {
   const clean = setup(), env = setup({ reg: [LENT], rows: [['2027-03-20', 3700, 'Інші надходження', 'замовлення · сайт', 'план']] }), L = GL(env), calc = e => G(e).getRange(L.calc, 1, 8, 2).getValues().filter(r => r[0]).map(r => [r[0], r[1]]);
   eq([state(env).date, state(env).wait, state(clean).wait], [state(clean).date, 4290 + 3700, 0]); assert.ok(state(env).date, 'дата є');
   eq([calc(env).pop(), calc(clean).pop()[0]], [['Чекаємо (у дату не йде)', 7990], 'Лишається']); eq([G(env).isRowHiddenByUser(L.calc + 6), G(clean).isRowHiddenByUser(L.calc + 6)], [false, true]);
@@ -109,7 +109,7 @@ t('крок 61 на таблиці з 0.8.0: формули M і K, список
   eq([r.rep.err, s.map(x => x.v)], ['', [61]]); const lent = all(env).filter(o => o.d.indexOf('[Регулярний] Сусід') === 0).length, total = lent + 1;
   assert.ok(sp(s[0].lines[0]).indexOf('⏳ Тепер «⏳ чекаємо»: ' + total + ' ряд') === 0 && /замовлення 3 700 ₴ \(20\.03\)/.test(sp(s[0].lines[0])) && /Сусід тест 1 430 ₴ \(14\.03\)/.test(sp(s[0].lines[0])), s[0].lines[0]);
   eq([st(env, 'замовлення'), st(env, '[Регулярний] Сусід тест: 03.2027'), st(env, 'подарунок'), st(env, '[Регулярний] Аванс тест: 03.2027')], [WAIT, WAIT, 'план', REG]); eq(all(env).map(o => [o.key, o.b, o.c, o.d].join('|')).sort(), before, 'дати, суми й категорії ті самі');
-  eq([g.getRange(L.name, 2).getValue(), g.getRange(L.sum, 2).getValue(), g.getRange(L.roadHead, 1).getValue(), g.getRange(1, 1, 80, 1).getValues().filter(x => x[0] === 'Коли стає легше').length], ['Море', 90000, 'Коли стає легше', 1], 'будова мети нова, вписане на місці');
+  eq([g.getRange(L.name, 2).getValue(), g.getRange(L.sum, 2).getValue(), g.getRange(L.roadHead, 1).getValue(), g.getRange(1, 1, 80, 1).getValues().filter(x => x[0] === 'Коли стає легше').length], ['Море', 90000, 'Коли стає легше', 1], 'будова цілі нова, вписане на місці');
   assert.ok(/чекаємо/.test(j.getRange('M6').getFormula()) && j.cf.some(x => x.spec.formula === '=$E5="⏳ чекаємо"') && s[0].lines.every(x => x.indexOf('—') < 0)); eq(c.schemaRun_(env.ss).ran, false);
   j.getRange(one(env, 'замовлення').row, 5).setValue('план'); sync(env); eq(st(env, 'замовлення'), 'план');
   const none = setup(); none.docProps.setProperty('schema_v', '60'); old80(none); eq(none.ctx.schemaRun_(none.ss).rep.steps.find(x => x.v === 61).lines[0], 'Таких рядків зараз немає.');

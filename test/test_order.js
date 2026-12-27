@@ -80,8 +80,8 @@ t('matchRule_: MCC ranges, direction, comment-only, first match wins', () => {
 });
 
 t('mbsTick: sorts after quiet time and closes the previous month in «Історія місяців»', () => {
-  const env = built(), c = env.ctx;
-  env.docProps.setProperty('lastEdit', String(Date.now() - 60000));
+  const env = built(), c = env.ctx; require('./perfkit').afterClose(env);
+  env.docProps.setProperty('lastEdit', String(Date.now() - 24 * 3600e3));
   const set = env.ss.getSheetByName('Налаштування');
   c.mbsTick();
   assert.strictEqual(env.ss.getSheetByName('Історія місяців').getRange('A4').getValue(), '', 'місяць до старту обліку не пишеться');

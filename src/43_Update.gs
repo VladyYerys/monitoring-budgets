@@ -118,8 +118,8 @@ function migratePlan_() {
     { sheet: DASH_SHEET, ranges: [rows(colStr_(DASH_LIMIT_COL) + (DASH_HOLE_HEAD + 1), colStr_(DASH_LIMIT_COL) + (DASH_HOLE_HEAD + CH_HOLES))] },
     { sheet: SETTINGS_SHEET, mods: true },                               // модулі: блок на «Налаштуваннях» (у старих копіях ще на «Старті»)
     { sheet: NOTIFY_SHEET, notify: true },                               // режим, година, «коли горить» і ваші «так» / «ні» за id рядка (версія 0.6.0)
-    { sheet: GOAL_SHEET, goal: true },                                   // ваша мета (версія 0.7.0): клітинки для вводу
-    { sheet: GOAL_LOG, log: GOAL_LOG_COLS.length },
+    { sheet: GOAL_SHEET, was: GOAL_SHEET_OLD, goal: true },              // ваша ціль (версія 0.7.0): клітинки для вводу
+    { sheet: GOAL_LOG, was: GOAL_LOG_OLD, log: GOAL_LOG_COLS.length },
     { sheet: WORK_SHEET, work: true },                                   // друга робота (версія 0.9.1): завдання й правила
     { sheet: HISTORY_SHEET, history: H_COLS.length },
     { sheet: H_CAT_SHEET, history: 6 },
@@ -144,7 +144,7 @@ function migrateCore_(src, dst) {
   const lines = [], fits = (sh, g) => g.r + g.nr - 1 <= sh.getMaxRows() && g.c + g.nc - 1 <= sh.getMaxColumns();
   let total = 0;
   migratePlan_().forEach(p => {
-    const a = src.getSheetByName(p.sheet), b = dst.getSheetByName(p.sheet);
+    const a = src.getSheetByName(p.sheet) || (p.was ? src.getSheetByName(p.was) : null), b = dst.getSheetByName(p.sheet);
     if (p.work) {                                                       // лише коли в старій копії вона була
       if (!a || !workLaid_(a)) return;
       const to = workLaid_(b) ? b : buildWork_(dst), v = a.getRange(WK.list, 1, WORK_N, WC.closed).getValues(), n = v.filter(r => String(r[0]).trim()).length;
@@ -185,7 +185,7 @@ function migrateCore_(src, dst) {
       if (!modBlock_(dst) || modBlock_(dst).old) modBlockBuild_(dst);
       const db = modBlock_(dst), v = sb.sh.getRange(sb.first, 1, Math.min(MODS.length + 4, sb.sh.getMaxRows() - sb.first + 1), 2).getValues();
       MODS.forEach((m, i) => {
-        const row = v.find(x => String(x[0]) === m.name);
+        const row = v.find(x => modIs_(m, x[0]));
         if (!row) return;
         db.sh.getRange(db.first + i, 2).setValue(String(row[1]).trim() === MOD_NO ? MOD_NO : MOD_YES);
         cells++;
@@ -211,7 +211,7 @@ function migrateCore_(src, dst) {
       total += cells;
       return;
     }
-    if (p.goal) {                                                       // мета: чотири колонки вводу; дату порахує перший запуск
+    if (p.goal) {                                                       // ціль: чотири колонки вводу; дату порахує перший запуск
       const keep = goalKeep_(a);                                       // за підписами: у старій копії рядки могли стояти інакше
       goalPut_(b, keep);
       cells = (keep.name || []).filter(x => String(x).trim()).length;

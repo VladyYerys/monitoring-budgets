@@ -1,12 +1,12 @@
 /** 55_Work.gs: «💼 Робота»: друга робота окремо: хто, скільки й коли винен, межа на матеріали, скільки вона дає чистими (версія 0.9.1). */
 
 /*
- * Модуль «💼 Друга робота» (типово «ні»): вмикається галочкою на «🎯 Моя мета» або в «🚀 Підключенні», крок 5. Усе лише клітинками, тож працює з телефона.
- *   Нове завдання: що або для кого, матеріали (ваші гроші), заробіток, коли заплатять. Відповідь одразу: чи в межі на матеріали й що станеться з датою мети,
+ * Модуль «💼 Друга робота» (типово «ні»): вмикається галочкою на «🎯 Мої цілі» або в «🚀 Підключенні», крок 5. Усе лише клітинками, тож працює з телефона.
+ *   Нове завдання: що або для кого, матеріали (ваші гроші), заробіток, коли заплатять. Відповідь одразу: чи в межі на матеріали й що станеться з датою цілі,
  *         якщо заплатять і якщо ні. «Додати»: завдання в списку, а в «Журналі» рядок «⏳ чекаємо» з тегом [Робота]: видно, але в прогноз не йде.
  *   Гроші прийшли: операцію банку з категорією «Гроші за роботу» таблиця сама додає до завдання, коли сумніву немає (та сама сума, його назва в описі чи
  *         воно єдине); інакше питає в «П'яти хвилинах». Спершу рахуються свої за матеріали, решта заробіток. Усе прийшло: завдання закрито.
- *   Чистими: гроші за роботу мінус «Матеріали для роботи», середнє останніх повних місяців. Матеріали не «життя»: у дату мети й у темп «як зараз» не йдуть.
+ *   Чистими: гроші за роботу мінус «Матеріали для роботи», середнє останніх повних місяців. Матеріали не «життя»: у дату цілі й у темп «як зараз» не йдуть.
  * Джерело правди: рядок завдання тут і операції журналу з його тегом. Рядок «⏳ чекаємо» веде скрипт; пересунули його дату в «Журналі»: дата тут теж.
  * Що вже бачили, пам'ятає властивість work: { sig: { назва: 'дата|сума' рядка журналу }, got: { назва: скільки прийшло }, no: [операції без завдання] }.
  */
@@ -78,15 +78,15 @@ function workPickTask_(l, b, says) {
   return one(l.filter(t => Math.abs(t.left - b) <= 1)) || one(l.filter(t => planWordHits_(t.name, says) > 0 && b <= t.left + 1)) || (l.length === 1 && b <= l[0].left + 1 ? l[0] : null);
 }
 
-/** Відповідь на нове завдання, доки ви його вписуєте. a: { name, mat, earn, due, today, cap, used, f, rest (goalRun_), goal (є мета) } → { ok, text } */
+/** Відповідь на нове завдання, доки ви його вписуєте. a: { name, mat, earn, due, today, cap, used, f, rest (goalRun_), goal (є ціль) } → { ok, text } */
 function workSay_(a) {
-  if (!a.mat && !a.earn) return { ok: false, text: 'Впишіть матеріали, заробіток і дату: тут буде видно, чи це в межі й що станеться з метою.' };
+  if (!a.mat && !a.earn) return { ok: false, text: 'Впишіть матеріали, заробіток і дату: тут буде видно, чи це в межі й що станеться з ціллю.' };
   const out = [], left = a.cap - a.used - a.mat;
   if (a.mat > 0) out.push('Матеріали ' + money0_(a.mat) + (!a.cap ? '.' : left >= 0 ? ': у межі, на місяць лишиться ' + money0_(left) + '.' : ': понад межу на ' + money0_(-left) + '. Попросіть частину наперед.'));
   if (a.goal) {
     const base = goalRun_(a.f, a.rest, null), yes = misEffect_(a.f, a.rest, base, { once: a.earn }), no = misEffect_(a.f, a.rest, base, { once: -a.mat });
-    if (base.date) out.push('Заплатять: ' + (yes.days < 0 ? 'мета ближче на ' + goalSpan_(-yes.days) : 'мета на місці') + (a.mat > 0 ? '. Не заплатять: ' + (no.days > 0 ? 'далі на ' + goalSpan_(no.days) : 'теж на місці') : '') + '.');
-    else if (a.earn > 0) out.push('Заплатять: ' + money0_(a.earn) + ' ваші, одразу на мету чи на борг.');
+    if (base.date) out.push('Заплатять: ' + (yes.days < 0 ? 'ціль ближче на ' + goalSpan_(-yes.days) : 'ціль на місці') + (a.mat > 0 ? '. Не заплатять: ' + (no.days > 0 ? 'далі на ' + goalSpan_(no.days) : 'теж на місці') : '') + '.');
+    else if (a.earn > 0) out.push('Заплатять: ' + money0_(a.earn) + ' ваші, одразу на ціль чи на борг.');
   } else if (a.earn > 0) out.push('Заробіток ' + money0_(a.earn) + (a.mat > 0 ? ', коли свої повернуться.' : '.'));
   if (!a.earn) out.push('Заробітку не вписано: повернуться лише свої.');
   const no = !a.name ? 'Впишіть, що або для кого.' : !a.due ? 'Впишіть, коли чекаєте гроші.' : '';
@@ -111,7 +111,7 @@ function workTexts_(x) {
   if (x.goal) {
     const base = goalRun_(x.f, x.rest, null), far = r => !r.date || ymDiff_(r.date.slice(0, 7), x.today.slice(0, 7)) > GOAL_FAR, name = r => ymName_(r.date.slice(0, 7)), out = [];
     const a = n && n.per > 0 && n.n ? goalRun_(x.f, x.rest, { income: n.per }) : null, b = w && w.v && !(n && n.n && n.per >= w.v) ? goalRun_(x.f, x.rest, { income: w.v }) : null;
-    if (a && !far(a)) out.push('З такою роботою мета: ' + name(a) + (far(base) ? '' : ' замість ' + ymGen_(base.date.slice(0, 7), '')));
+    if (a && !far(a)) out.push('З такою роботою ціль: ' + name(a) + (far(base) ? '' : ' замість ' + ymGen_(base.date.slice(0, 7), '')));
     if (b && !far(b)) out.push((out.length ? 'з ' : 'З ') + w.t + ' на місяць: ' + name(b));
     if (out.length) t.goal = out.join(', ') + '.';
   }
@@ -160,7 +160,7 @@ function buildWork_(ss) {
   sh.getRange(WK.want, 3).setBackground('#fff2cc').setDataValidation(V().requireValueInList(GOAL_CUR).setAllowInvalid(false).build()).setHorizontalAlignment('left');
   if (sh.getRange(WK.want, 3).getValue() === '') sh.getRange(WK.want, 3).setValue(GOAL_CUR[1]);
   three(WK.note).merge().setWrap(true).setFontColor('#5f6368');
-  sh.getRange(WK.note, 1).setValue('Покупкам для роботи ставте категорію «' + CAT_WORK_OUT + '», грошам за неї «' + CAT_WORK_IN + '». Спершу рахуються свої за матеріали, решта заробіток. Гроші, які ще не прийшли, у «мої», прогноз і дату мети не йдуть.');
+  sh.getRange(WK.note, 1).setValue('Покупкам для роботи ставте категорію «' + CAT_WORK_OUT + '», грошам за неї «' + CAT_WORK_IN + '». Спершу рахуються свої за матеріали, решта заробіток. Гроші, які ще не прийшли, у «мої», прогноз і дату цілі не йдуть.');
   sh.setColumnWidth(1, 170); sh.setColumnWidths(2, WORK_HEADS.length - 1, 100); sh.setRowHeight(WK.note, 80);
   try { sh.setHiddenGridlines(true); } catch (e) { /* вигляд не критичний */ }
   try { sh.hideColumns(WC.key, sh.getMaxColumns() - WC.key + 1); } catch (e) { /* службові колонки: сховані */ }
@@ -187,7 +187,7 @@ function workApply_(ss, on) {
   return 'вимкнено: вкладку сховано, завдання лишаються';
 }
 
-/** Галочка й напис на «🎯 Моя мета». wait: скільки чекаємо (відомо: показати). */
+/** Галочка й напис на «🎯 Мої цілі». wait: скільки чекаємо (відомо: показати). */
 function workSwitch_(ss, wait) {
   const sh = ss.getSheetByName(GOAL_SHEET);
   if (!sh || !goalLaid_(sh)) return;
@@ -195,7 +195,7 @@ function workSwitch_(ss, wait) {
   if (v[0] !== on) sh.getRange(GL.work, 1).setValue(on);
   if (v[1] !== text) sh.getRange(GL.work, 2).setValue(text);
 }
-/** Галочка на «🎯 Моя мета» (goalEdit_): увімкнути чи вимкнути модуль. */
+/** Галочка на «🎯 Мої цілі» (goalEdit_): увімкнути чи вимкнути модуль. */
 function workToggle_(ss, on) {
   const b = modBlock_(ss), i = MODS.findIndex(m => m.id === 'work');
   if (!b || !modHas_(ss, 'work')) { modSet_(ss, 'work', on); workApply_(ss, on); } else { b.sh.getRange(b.first + i, 2).setValue(on ? MOD_YES : MOD_NO); modulesApply_(ss, false); }
@@ -301,7 +301,7 @@ function workNews_(t, was, how) {
   return (t.open ? '💼' : '🏆') + ' «' + t.name + '»: прийшло ' + m(sum) + '. ' + parts + '.' + (t.open && t.rest > 0 ? ' Ще чекаємо ' + m(t.rest) + '.' : ' Розрахувались повністю.') + (how && earn >= RES_MIN ? ' ' + how(earn) : '').trimEnd();
 }
 
-/** Усе разом: журнал, дата мети, вкладка. Після правок на «💼 Робота» і кнопок. opt: як у workPlans_ */
+/** Усе разом: журнал, дата цілі, вкладка. Після правок на «💼 Робота» і кнопок. opt: як у workPlans_ */
 function workSync_(ss, opt) {
   const today = todayKey_(ss);
   let rows = readJournal_(ss);
@@ -337,7 +337,7 @@ function workAnswer_(ss, j, rows, ids, v) {
   return { ok: true, date: true, text: mine.length ? v.slice(WORK_PICK.length) : 'операції вже немає' };
 }
 
-/** Записати на вкладку пораховане. f, s: факти й стан мети (goalSync_) або null. */
+/** Записати на вкладку пораховане. f, s: факти й стан цілі (goalSync_) або null. */
 function workDraw_(ss, rows, today, f, s) {
   const sh = ss.getSheetByName(WORK_SHEET);
   if (!sh || !modOn_('work') || !workLaid_(sh)) return null;
@@ -361,7 +361,7 @@ function workDraw_(ss, rows, today, f, s) {
 }
 /** Відповідь під формою. */
 function workSay2_(sh, x, a) {
-  const c = sh.getRange(WK.say, 1), t = nbsp_(x.form.name || x.form.mat || x.form.earn ? a.text : 'Впишіть, і тут буде видно, чи це в межі й що станеться з метою.');
+  const c = sh.getRange(WK.say, 1), t = nbsp_(x.form.name || x.form.mat || x.form.earn ? a.text : 'Впишіть, і тут буде видно, чи це в межі й що станеться з ціллю.');
   if (String(c.getValue()) !== t) { c.setValue(t); sh.setRowHeight(WK.say, 10 + 18 * Math.max(1, Math.ceil(t.length / 54))); }
 }
 
@@ -410,5 +410,5 @@ function workEve_(ss, rows, ops, today, goal) {
   const sum = round2_(ops.reduce((a, o) => a + workSum_(o), 0)), sh = ss.getSheetByName(WORK_SHEET), m = money0_;
   if (sum < 0.5 || !workLaid_(sh)) return '';
   const x = workRead_(sh, ss.getSpreadsheetTimeZone(), today), used = workUsed_(rows, x.tasks, today);
-  return '💼 На роботу: ' + m(sum) + '.' + (x.cap > 0 ? ' За місяць ' + m(used) + ' з ' + m(x.cap) + (used > x.cap ? ', далі краще передоплатою' : '') + '.' : '') + (goal ? ' Мета на місці.' : '');
+  return '💼 На роботу: ' + m(sum) + '.' + (x.cap > 0 ? ' За місяць ' + m(used) + ' з ' + m(x.cap) + (used > x.cap ? ', далі краще передоплатою' : '') + '.' : '') + (goal ? ' Ціль на місці.' : '');
 }

@@ -1,25 +1,50 @@
-/** 58_Goals.gs: усі цілі разом: до трьох поруч з головною, у кожної частка й дата; звільнений платіж, незвичайний місяць, свята (версія 1.0.0). */
+/** 58_Goals.gs: усі цілі разом: до трьох поруч з головною, у кожної частка й дата; звільнений платіж, незвичайний місяць, свята (версія 1.0.0); бачення й принципи (1.2.0). */
 
 /*
- * На екрані одна головна мета, а рухаються до чотирьох. Інші цілі стоять своїми блоками під головною на «🎯 Моя мета»: що, скільки, частка вільних грошей,
- * що вже є (число чи банка). Головній лишається решта часток. Рахує їх той самий goalRun_: спершу мінус на картці, далі вільне ділиться за частками, а мета,
+ * На екрані одна головна ціль, а рухаються до чотирьох. Інші цілі стоять своїми блоками під головною на «🎯 Мої цілі»: що, скільки, частка вільних грошей,
+ * що вже є (число чи банка). Головній лишається решта часток. Рахує їх той самий goalRun_: спершу мінус на картці, далі вільне ділиться за частками, а ціль,
  * яка зібралась, віддає свою частку іншим. Змінили частку: усі дати перерахувались.
  * У «П'яти хвилинах» (54_Five.gs) звідси три запитання:
  *   закрився платіж: кому віддати його гроші (міняє частки або щомісячне в запас);
- *   останній тиждень місяця: чим наступний не схожий на звичайний: відповіді стають разовими планами в «Журналі» й рухають дату мети;
+ *   останній тиждень місяця: чим наступний не схожий на звичайний: відповіді стають разовими планами в «Журналі» й рухають дату цілі;
  *   листопад: скільки на свята: окремий бюджет на грудень на «Регулярних», тож подарунки не стають «непланованим».
  */
 
-const GM_HEADS = ['Друга мета', 'Третя мета', 'Четверта мета'], GM_LABELS = ['Скільки', 'Частка вільних, %', 'Уже є або банка'], GM_ADD = '➕ Ще одна мета', GM_PROP = 'goal_more', GM_SHARE = 20;
-const FREED_SAME = 'як і раніше, за частками', FREED_GOAL = 'на мету', FREED_RES = 'у запас', FREED_MIN = 100;
+const GM_HEADS = ['Друга ціль', 'Третя ціль', 'Четверта ціль'], GM_HEADS_OLD = ['Друга мета', 'Третя мета', 'Четверта мета'], GM_LABELS = ['Скільки', 'Частка вільних, %', 'Уже є або банка'], GM_ADD = '➕ Ще одна ціль', GM_PROP = 'goal_more', GM_SHARE = 20;
+const FREED_SAME = 'як і раніше, за частками', FREED_GOAL = 'на ціль', FREED_RES = 'у запас', FREED_MIN = 100;
 const MON_DAYS = 8, MON_NONE = 'звичайний', MON_DONE = 'більше нічого', MON_IN = 'прийде більше грошей';
 /** Чим місяць не схожий: відповідь → категорія плану. */
 const MON_ASK = { 'подарунок чи свято': 'Подарунки', 'поїздка': 'Подорожі', 'лікар, ліки': 'Здоров\'я й аптека', 'ремонт, велика покупка': 'Дім і побут', 'прийде більше грошей': 'Інші надходження' };
 const XMAS_NAME = 'Свята', XMAS_CAT = 'Подарунки';
 
+/* ---------- моє бачення (версія 1.2.0) ---------- */
+
+/*
+ * Над цілями: яким ви бачите життя, одним реченням, що для вас важливо і до трьох принципів вашими словами. Бачення стоїть угорі вкладки. Принцип таблиця каже тоді, коли ви вирішуєте про нову
+ * розстрочку чи кредит (форма «Додати», 57_Pay.gs), а по понеділках у підписі ранкової картинки по черзі з «Навіщо» (goalCap_). Нічого не вписано: нічого не змінюється.
+ */
+const VIS_HEAD = 'Моє бачення', VIS_KEYS = ['vis', 'val', 'p0', 'p1', 'p2'], VIS_LABELS = { vis: 'Яким бачу життя', val: 'Що для мене важливо', p0: 'Мій принцип', p1: 'Ще принцип', p2: 'І ще один' }, VIS_MAX = 120;
+const VIS_NOTES = { vis: 'Одним реченням: як ви живете, коли дійшли. Наприклад: «Свій дім і робота без поспіху».', val: 'Ваші цінності. Наприклад: «сім\'я, здоров\'я, свобода».', p0: 'Правило, за яким ви вирішуєте про гроші. Наприклад: «Нову розстрочку беру, коли закрию дві старі».' };
+const VIS_SAY = 'Принцип нагадаю, коли додаватимете нову розстрочку чи кредит, а по понеділках поруч із датою.', VIS_DEBT_RE = /частин|розстроч|кредит|борг|позик/i;
+
+/** Чиста функція: клітинки блоку → { vis, val, rules: [принципи] } */
+function visRead_(c) { const t = c.map(x => String(x === null || x === undefined ? '' : x).replace(/\s+/g, ' ').trim().slice(0, VIS_MAX)); return { vis: t[0], val: t[1], rules: t.slice(2).filter(Boolean) }; }
+/** Чиста функція: принцип для рішення про борг: той, що про борги, інакше перший. '' : не вписано */
+function visRule_(rules) { return (rules || []).find(x => VIS_DEBT_RE.test(x)) || (rules || [])[0] || ''; }
+/** Чиста функція: що нагадати цього тижня вашими словами: навіщо, бачення, важливе чи принцип, по колу. '' : нічого не вписано */
+function visSay_(g, today) { const l = [String(g.why || '').slice(0, VIS_MAX), g.vis, g.val].concat(g.rules || []).filter(Boolean); return l.length ? l[Math.floor(dayDiff_(today, '2024-01-01') / 7) % l.length] : ''; }
+function visKeep_(v) { const out = {}; VIS_KEYS.forEach(k => { const r = v.find(x => String(x[0]) === VIS_LABELS[k]); if (r && r[1] !== '') out[k] = r[1]; }); return out; }
+function buildVision_(sh) {
+  sh.getRange(GL.visHead, 1, 1, 2).setValues([[VIS_HEAD, 'моїми словами']]).setFontWeight('bold').setBackground(HDR_HEAD_BG).setFontColor(HDR_HEAD_FG);
+  VIS_KEYS.forEach(k => { const c = sh.getRange(GL[k], 1).setValue(VIS_LABELS[k]).setFontWeight('bold'); if (VIS_NOTES[k]) c.setNote(VIS_NOTES[k]); });
+  sh.getRange(GL.vis, 2, VIS_KEYS.length, 1).setBackground('#fff2cc').setHorizontalAlignment('left').setWrap(true).setNumberFormat('@');
+  sh.getRange(GL.visSay, 1, 1, 2).merge().setWrap(true).setFontColor('#5f6368').setVerticalAlignment('middle');
+  sh.getRange(GL.visSay, 1).setValue(VIS_SAY); sh.setRowHeight(GL.visSay, 10 + 18 * Math.ceil(VIS_SAY.length / 52));
+}
+
 /* ---------- цілі ---------- */
 
-/** Блоки інших цілей. → { list: [{ i, name, sum, cur, share (0…1), jar, typed, have (у валюті мети; null: немає курсу), rest (₴) }] вписані, open: скільки блоків показано, over: частки разом понад 100 % } */
+/** Блоки інших цілей. → { list: [{ i, name, sum, cur, share (0…1), jar, typed, have (у валюті цілі; null: немає курсу), rest (₴) }] вписані, open: скільки блоків показано, over: частки разом понад 100 % } */
 function goalMore_(ss, today) {
   const sh = ss.getSheetByName(GOAL_SHEET), out = { list: [], open: 0, over: false };
   if (!sh || !goalLaid_(sh)) return out;
@@ -37,7 +62,7 @@ function goalMore_(ss, today) {
   if (out.over) out.list.forEach(x => { x.share = x.share / all; });
   return out;
 }
-/** Чиста функція: чотири клітинки блоку [назва, скільки, частка, є або банка] → мета. */
+/** Чиста функція: чотири клітинки блоку [назва, скільки, частка, є або банка] → ціль. */
 function goalBlock_(c, i) {
   const s = goalSum_(c[1]), h = goalSum_(c[3]), have = String(c[3] === null || c[3] === undefined ? '' : c[3]).trim(), num = typeof c[3] === 'number' || /^[\d\s.,\u00a0]+(тис|млн|к|₴|\$|€|грн)?\.?$/i.test(have);
   return { i: i, name: String(c[0] === null || c[0] === undefined ? '' : c[0]).trim(), sum: s.v, cur: s.cur || '₴', share: Math.max(0, Math.min(100, Number(String(c[2]).replace('%', '').replace(',', '.')) || 0)) / 100, jar: num ? '' : have, typed: num ? h.v || 0 : 0, typedCur: num && h.cur ? h.cur : s.cur || '₴' };
@@ -49,18 +74,18 @@ function goalRunners_(more) { return (more || []).filter(x => x.rest > 0 && x.sh
 function goalAllState_(f, g, have, run) {
   const more = (f.more || []).filter(x => x.sum), on = goalRunners_(more);
   if (!more.length) return [];
-  return [{ i: -1, name: g.name || 'Головна мета', share: Math.max(0, 1 - on.reduce((a, x) => a + x.share, 0)), date: run.dates[0] || '', done: !!g.sum && have !== null && have >= g.sum }].concat(more.map(x => {
+  return [{ i: -1, name: g.name || 'Головна ціль', share: Math.max(0, 1 - on.reduce((a, x) => a + x.share, 0)), date: run.dates[0] || '', done: !!g.sum && have !== null && have >= g.sum }].concat(more.map(x => {
     const k = on.indexOf(x);
     return { i: x.i, name: x.name || GM_HEADS[x.i], share: k < 0 ? 0 : x.share, date: k < 0 ? '' : run.dates[k + 1] || '', done: x.have !== null && x.have >= x.sum };
   }));
 }
 
-/** Чиста функція: рядок стану мети. x: з goalMore_, date: коли, d: сьогодні, over: частки понад 100 %, dup: ця банка вже в іншої мети */
+/** Чиста функція: рядок стану цілі. x: з goalMore_, date: коли, d: сьогодні, over: частки понад 100 %, dup: ця банка вже в іншої цілі */
 function moreText_(x, date, d, over, dup) {
   if (!x || (!x.name && !x.sum)) return 'Впишіть, що й скільки. Частка: скільки з вільних грошей щомісяця йде сюди.';
   if (!x.sum) return 'Впишіть, скільки потрібно.';
   if (x.have === null) return 'Чекаю курс валюти.';
-  if (dup) return '⚠️ Ця банка вже в іншої мети: гроші рахуються двічі. Оберіть окрему.';
+  if (dup) return '⚠️ Ця банка вже в іншої цілі: гроші рахуються двічі. Оберіть окрему.';
   const p = Math.min(100, Math.floor(x.have / x.sum * 100 + 1e-9)), k = Math.round(p / 10), bar = '▰'.repeat(k) + '▱'.repeat(10 - k) + ' ' + p + ' % · є ' + goalMoney_(x.have, x.cur) + ' з ' + goalMoney_(x.sum, x.cur) + '\n';
   if (x.have >= x.sum) return bar + 'Зібрано! 🎉 Частка йде іншим.';
   if (!(x.share > 0)) return bar + 'Впишіть частку, і буде дата.';
@@ -112,13 +137,13 @@ function buildMore_(ss, sh) {
     sh.getRange(r + 4, 1, 1, 2).merge().setWrap(true).setFontColor('#5f6368').setVerticalAlignment('middle');
   }
   sh.getRange(GL.m0 + 1, 1).setNote('Можна з валютою: «3 000 $».');
-  sh.getRange(GL.m0 + 2, 1).setNote('Скільки з вільних грошей щомісяця йде на цю мету. Головній лишається решта. Змінили: усі дати перерахувались.');
+  sh.getRange(GL.m0 + 2, 1).setNote('Скільки з вільних грошей щомісяця йде на цю ціль. Головній лишається решта. Змінили: усі дати перерахувались.');
   sh.getRange(GL.moreAdd, 1).setDataValidation(V().requireCheckbox().build()).setHorizontalAlignment('center').setBackground('#e6f4ea').setValue(false);
   sh.getRange(GL.moreAdd, 2).setValue(GM_ADD);
   goalRowsShow_(sh, 'more', GL.m0, Math.min(GM_N, Number(PropertiesService.getDocumentProperties().getProperty(GM_PROP) || 0)) * 5, GM_N * 5);
 }
-/** Вписане в блоках (goalKeep_): за заголовком «Друга мета» й далі. → [[4 значення] або null] */
-function moreKeep_(v) { return GM_HEADS.map(h => { const i = v.findIndex(x => String(x[0]) === h); return i < 0 || String((v[i + 1] || [])[0]) !== GM_LABELS[0] ? null : [0, 1, 2, 3].map(k => v[i + k][1]); }); }
+/** Вписане в блоках (goalKeep_): за заголовком «Друга ціль» і далі. → [[4 значення] або null] */
+function moreKeep_(v) { return GM_HEADS.map((h, n) => { const i = v.findIndex(x => String(x[0]) === h || String(x[0]) === GM_HEADS_OLD[n]); return i < 0 || String((v[i + 1] || [])[0]) !== GM_LABELS[0] ? null : [0, 1, 2, 3].map(k => v[i + k][1]); }); }
 function morePut_(sh, keep) {
   keep.forEach((x, i) => (x || []).forEach((y, k) => {
     if (y === '') return;
@@ -141,7 +166,7 @@ function moreDraw_(sh, more, s) {
   if (String(h.getValue()) !== head) h.setValue(head);
 }
 
-/** Правка в блоках (goalEdit_): нова мета, суми словами. → true: перерахувати */
+/** Правка в блоках (goalEdit_): нова ціль, суми словами. → true: перерахувати */
 function moreEdit_(sh, r0, r1, c0, c1) {
   const dp = PropertiesService.getDocumentProperties(), open = Math.min(GM_N, Number(dp.getProperty(GM_PROP) || 0)), read = () => sh.getRange(GL.m0, 2, GM_N * 5, 1).getValues().map(r => r[0]);
   const last = v => { let n = 0; for (let i = 0; i < GM_N; i++) if (v[i * 5] !== '' || v[i * 5 + 1] !== '') n = i + 1; return n; };
@@ -174,7 +199,7 @@ function moreShift_(all, free, per, k) {
   v[0] = 100 - Math.min(100, rest);
   return v;
 }
-/** Чиста функція: відповіді на «кому віддати»: цілі й запас. Одна мета й запасу немає: питати нема про що ([]). s: стан мети (goalCount_) */
+/** Чиста функція: відповіді на «кому віддати»: цілі й запас. Одна ціль і запасу немає: питати нема про що ([]). s: стан цілі (goalCount_) */
 function freedList_(s) {
   const all = (s.all || []).filter(x => !x.done), res = typeof s.res === 'number';
   return all.length > 1 ? [FREED_SAME].concat(all.map(x => FREED_GOAL + ' «' + x.name + '»'), res ? [FREED_RES] : []) : res ? [FREED_GOAL, FREED_RES] : [];

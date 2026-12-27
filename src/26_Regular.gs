@@ -1135,8 +1135,8 @@ function regPlansSyncDo_(ss, sh) {
   try { reasonsSync_(ss, cur || readJournal_(ss)); } catch (e) { /* причини «з ліміту»: наступного разу */ }
   perfLap_('reg.hints');
   try { const wk = workPlans_(ss, cur || (cur = readJournal_(ss)), today); if (wk && wk.dirty) cur = null; } catch (e) { /* «💼 Робота»: наступного разу */ }   // версія 0.9.1 (55_Work.gs)
-  // версія 0.7.0: дата мети (53_Goal.gs): з тими самими правилами й планами; журнал читаємо знову, лише якщо його щойно міняли
-  try { goalSync_(ss, { rules: rules, w: w, rows: cur || (cur = readJournal_(ss)), today: today, types: types, loans: raw.filter((x, i) => x30 && !rules.some(y => y.i === i) && !!regLoanBlankCells_(x)).map(x => String(x[0]).trim()) }); } catch (e) { /* мета: наступного разу */ }
+  // версія 0.7.0: дата цілі (53_Goal.gs): з тими самими правилами й планами; журнал читаємо знову, лише якщо його щойно міняли
+  try { goalSync_(ss, { rules: rules, w: w, rows: cur || (cur = readJournal_(ss)), today: today, types: types, loans: raw.filter((x, i) => x30 && !rules.some(y => y.i === i) && !!regLoanBlankCells_(x)).map(x => String(x[0]).trim()) }); } catch (e) { /* ціль: наступного разу */ }
   try { if (!modOn_('goal')) workDraw_(ss, cur || (cur = readJournal_(ss)), today, null, null); } catch (e) { /* «💼 Робота»: наступного разу */ }
   try { payDraw_(ss, { rules: rules, state: w.state, rows: cur || (cur = readJournal_(ss)), today: today, types: types }); } catch (e) { /* «💳 Платежі»: наступного разу */ }
   perfLap_('reg.goal');

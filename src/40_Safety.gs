@@ -36,10 +36,10 @@ function protectList_() {
     { sheet: NOTIFY_SHEET, allow: [NT_MODE_CELL + ':' + NT_VOICE_CELL, 'D' + NT_FIRST + ':E' + (NT_FIRST + NT.length - 1),
       colStr_(NT_PIC_COL) + NT_FIRST + ':' + colStr_(NT_PIC_COL) + (NT_FIRST + NT.length - 1)] },   // режим, година, «коли горить»; «Надсилати», «Умова» і «Графік»; решту пише скрипт
     { sheet: PF_SHEET, allow: [] },                                        // «📏 План і факт»: пише скрипт
-    { sheet: GOAL_SHEET, allow: ['B' + GL.name + ':B' + GL.have, 'A' + GL.moreAdd, 'B' + GL.five, 'B' + GL.q + ':B' + (GL.q + FV_N - 1), 'A' + GL.all]
-      .concat(Array.from({ length: FV_MIS }, (x, i) => 'A' + (GL.mis + i * 2 + 1)), Array.from({ length: GM_N }, (x, i) => 'B' + GL['m' + i] + ':B' + (GL['m' + i] + 3)), ['A' + GL.work, 'B' + GL.resJar + ':B' + GL.resRule]) },   // «🎯 Моя мета»: ваші клітинки, відповіді й галочки; решту пише скрипт
+    { sheet: GOAL_SHEET, allow: ['B' + GL.name + ':B' + GL.have, 'B' + GL.vis + ':B' + GL.p2, 'A' + GL.moreAdd, 'B' + GL.five, 'B' + GL.q + ':B' + (GL.q + FV_N - 1), 'A' + GL.all]
+      .concat(Array.from({ length: FV_MIS }, (x, i) => 'A' + (GL.mis + i * 2 + 1)), Array.from({ length: GM_N }, (x, i) => 'B' + GL['m' + i] + ':B' + (GL['m' + i] + 3)), ['A' + GL.work, 'B' + GL.resJar + ':B' + GL.resRule]) },   // «🎯 Мої цілі»: ваші клітинки, відповіді й галочки; решту пише скрипт
     { sheet: GOAL_LOG, allow: [] },
-    { sheet: PAY_SHEET, allow: ['C' + PL.undo, 'B' + PL.near + ':C' + (PL.near + PL_NEAR - 1), 'B' + PL.g[PL_GROUPS[0][0]].head + ':C' + (PL.end - 1), 'C' + PY.head, 'B' + PY.kind + ':C' + PY.cat, 'C' + PY.add, 'C' + PY.chHead,
+    { sheet: PAY_SHEET, allow: ['C' + PL.undo, 'B' + PL.g.fill.head + ':C' + (PL.nearHead - 1), 'B' + PL.near + ':C' + (PL.near + PL_NEAR - 1), 'B' + PL.g[PL_GROUPS[0][0]].head + ':C' + (PL.end - 1), 'C' + PY.head, 'B' + PY.kind + ':C' + PY.cat, 'C' + PY.add, 'C' + PY.chHead,
       'B' + PY.which + ':C' + PY.val, 'C' + PY.go, 'C' + PY.show] },                                                             // «💳 Платежі»: жовті клітинки, галочки, форми; текст пише скрипт
     { sheet: WORK_SHEET, allow: ['B' + WK.what + ':C' + WK.due, 'A' + WK.add, 'A' + WK.list + ':A' + (WK.list + WORK_N - 1), 'C' + WK.list + ':F' + (WK.list + WORK_N - 1), 'B' + WK.cap + ':C' + WK.want] },   // «💼 Робота»: форма, список, правила
   ];

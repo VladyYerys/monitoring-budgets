@@ -8,7 +8,7 @@ const { spawn } = require('child_process'), fs = require('fs'), path = require('
 const args = process.argv.slice(2), words = args.filter(a => a.indexOf('--') !== 0);
 const cores = os.availableParallelism ? os.availableParallelism() : os.cpus().length;
 const jobs = Math.max(1, Number((args.find(a => a.indexOf('--jobs=') === 0) || '').slice(7)) || Math.min(8, cores));
-let files = fs.readdirSync(__dirname).filter(f => /^test_.*\.js$/.test(f)).sort();
+let files = fs.readdirSync(__dirname).filter(f => /^test_[^ ]*\.js$/.test(f)).sort();
 if (words.length) files = files.filter(f => words.some(w => f.indexOf(w) >= 0));
 if (!files.length) { console.log('Наборів за цими словами немає: ' + words.join(', ')); process.exit(1); }
 // найдовші першими, щоб процеси були зайняті рівномірно

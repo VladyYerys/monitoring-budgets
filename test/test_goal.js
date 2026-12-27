@@ -1,9 +1,9 @@
-// «🎯 Моя мета» (0.7.0): дата мети з «Регулярних», «що буде, якщо», борги без кінця, долари, банка, щоденник і зсув, картинка, панель, перенесення, крок 59.
+// «🎯 Мої цілі» (0.7.0): дата цілі з «Регулярних», «що буде, якщо», борги без кінця, долари, банка, щоденник і зсув, картинка, панель, перенесення, крок 59.
 const assert = require('assert'), vm = require('vm');
 const { makeEnv } = require('./gasmock'), kit = require('./perfkit');
 const K = (c, s) => vm.runInContext(s, c);
 let n = 0; const t = (name, fn) => { fn(); n++; console.log('ok', name); };
-const TZ = 'Europe/Kiev', GOAL = '🎯 Моя мета', LOG = 'Щоденник мети', FACT = '✅ факт', DRAFT = '🏦 чернетка', REG = '🔁 план регулярний', BOT = '123456789:' + 'A'.repeat(35);
+const TZ = 'Europe/Kiev', GOAL = '🎯 Мої цілі', LOG = 'Щоденник цілей', FACT = '✅ факт', DRAFT = '🏦 чернетка', REG = '🔁 план регулярний', BOT = '123456789:' + 'A'.repeat(35);
 const eq = (a, b, m) => assert.strictEqual(JSON.stringify(a), JSON.stringify(b), m);
 const sp = s => String(s === null || s === undefined ? '' : s).replace(/\u00a0/g, ' ');
 const at = (k, hm) => Date.parse(k + 'T' + (hm || '10:00') + ':00+02:00');
@@ -58,7 +58,7 @@ function journal(env, rows) {
   kit.recalc(env);
 }
 const G = env => env.ss.getSheetByName(GOAL), GL = env => K(env.ctx, 'GL');
-/** Вписати мету й «натиснути Enter». */
+/** Вписати ціль й «натиснути Enter». */
 function goal(env, g) {
   const sh = G(env), L = GL(env);
   Object.keys(g).forEach(k => sh.getRange(L[k], 2).setValue(/^\d{4}-\d\d-\d\d$/.test(g[k]) ? D(env, g[k]) : g[k]));
@@ -112,8 +112,8 @@ t('дата: місяць за місяцем; борг закрився, йог
   eq(r.months.slice(0, 4).map(m => [m.ym, m.free, m.ended]), [['2027-04', 10000, []], ['2027-05', 13000, []], ['2027-06', 14000, ['А']], ['2027-07', 14000, []]], 'останній платіж менший: лише залишок');
   eq([r.plus, r.date], ['2027-04', '2027-08-20'], '10 + 13 + 14 + 14 = 51 тис. до липня, решта 9 з 14 тис.: 20 серпня');
   r = c.goalRun_(f({ start: -12000 }), 60000); eq(r.date, '2027-09-15', 'мінус 12 тис. на картці закривається першим');
-  r = c.goalRun_(f({ start: 5000 }), 60000); eq(r.date, '2027-08-20', 'залишок на картці ще не зібране: у мету не йде, доки ви його не відклали');
-  eq(c.goalRun_(f(), 0).date, '2027-03-10', 'уже зібрано'); eq([c.goalRun_(f(), null).date, c.goalRun_(f(), null).plus], ['', '2027-04'], 'мети немає: лише плюс');
+  r = c.goalRun_(f({ start: 5000 }), 60000); eq(r.date, '2027-08-20', 'залишок на картці ще не зібране: у ціль не йде, доки ви його не відклали');
+  eq(c.goalRun_(f(), 0).date, '2027-03-10', 'уже зібрано'); eq([c.goalRun_(f(), null).date, c.goalRun_(f(), null).plus], ['', '2027-04'], 'цілі немає: лише плюс');
   // мінус, з якого виводить закритий борг; і мінус назавжди
   r = c.goalRun_(f({ life: { per: 33000 } }), 10000); eq([r.months.slice(0, 3).map(m => m.free), r.plus, r.date, r.need], [[-2000, 1000, 2000], '2027-05', '2027-11-15', 0], 'квітень −2, травень +1, далі по 2 тис.: у жовтні 9, решта 1 з 2: 15 листопада');
   r = c.goalRun_(f({ life: { per: 40000 } }), 10000); eq([r.plus, r.date, r.need], ['', '', 5000], 'після всіх боргів бракує 5 тис. щомісяця');
@@ -156,16 +156,16 @@ t('податки ФОП: 2 група фіксовано, 3 група від �
 
 /* ---------- аркуш ---------- */
 
-t('аркуш у шаблоні: перший, дві колонки, решта цілей схована, «Щоденник» схований; мети немає: каже, що вписати; порожня таблиця нічого не лякає', () => {
+t('аркуш у шаблоні: перший, дві колонки, решта цілей схована, «Щоденник» схований; цілі немає: каже, що вписати; порожня таблиця нічого не лякає', () => {
   const env = setup(), sh = G(env);
   eq(env.ss.getSheets()[0].getName(), GOAL); assert.ok(!sh.isSheetHidden() && env.ss.getSheetByName(LOG).isSheetHidden());
   eq([1, 2, 3, 5].map(k => sh.isColumnHiddenByUser(k)), [false, false, true, true]); eq(sh.getRange(GL(env).name, 1, 7, 1).getValues().map(x => x[0]), ['Що', 'Скільки', 'Валюта', 'До коли', 'Навіщо', 'Банка', 'Уже є']);
   env.ctx.goalSync_(env.ss);
   eq(top(env), ['🎯 Куди ви йдете?', 'Впишіть нижче: що, скільки, до коли', '', 'І таблиця порахує день, коли ви там будете.', '', '']);
-  eq([calc(env).filter(x => x[0]).length, road(env), log(env), env.ctx.goalState_(env.ss), env.fxCalls.length], [0, [], [], null, 0], 'без мети ні щоденника, ні запитів курсу');
+  eq([calc(env).filter(x => x[0]).length, road(env), log(env), env.ctx.goalState_(env.ss), env.fxCalls.length], [0, [], [], null, 0], 'без цілі ні щоденника, ні запитів курсу');
 });
 
-t('правка мети: «20 000 $» і «грудень 2028» стають числом, валютою й датою, дата рахується одразу; дохід, платежі й життя видно рядками', () => {
+t('правка цілі: «20 000 $» і «грудень 2028» стають числом, валютою й датою, дата рахується одразу; дохід, платежі й життя видно рядками', () => {
   const env = goal(setup({ reg: PAY.concat(DEBTS, [food(22200)]) }), { name: 'Перший внесок', sum: '20 000 $', by: 'грудень 2028' }), sh = G(env);
   eq([cell(env, 'sum').getValue(), cell(env, 'cur').getValue(), env.Utilities.formatDate(cell(env, 'by').getValue(), TZ, 'yyyy-MM-dd')], [20000, '$', '2028-12-31']);
   const x = top(env);
@@ -188,13 +188,13 @@ t('хочете в темпі: «на N місяців раніше»; далі,
 
 t('поки мінус: місяць, з якого буде плюс, і який платіж його дасть; борг без «Лишилось»: «не пізніше», і аркуш просить саме ці рядки, а не вигадує', () => {
   const regs = PAY.concat(DEBTS, [food(31900)]), env = goal(setup({ reg: regs, main: { 'Як зараз: на картці на кінець місяця': -8200 } }), { name: 'Море', sum: 90000 });
-  eq(top(env).slice(1, 5), ['Плюс з березня 2028', '▱▱▱▱▱▱▱▱▱▱ 0 % · є 0 ₴ з 90 000 ₴', 'Далі мета: серпень 2029, якщо нічого не міняти. Кожен закритий платіж її наближає.', 'Найближче: 25.08 закриється «Телефон», 2 300 ₴ на місяць вільні.']);
+  eq(top(env).slice(1, 5), ['Плюс з березня 2028', '▱▱▱▱▱▱▱▱▱▱ 0 % · є 0 ₴ з 90 000 ₴', 'Далі ціль: серпень 2029, якщо нічого не міняти. Кожен закритий платіж її наближає.', 'Найближче: 25.08 закриється «Телефон», 2 300 ₴ на місяць вільні.']);
   eq(road(env)[2], 'березень 2028: 2 500 ₴ · плюс · закрито «Ноутбук»'); eq(calc(env)[6], ['Спершу закрити мінус на картці', -8200]);
   const open = regs.map(x => (x[0] === 'Ноутбук' ? x.slice(0, 11).concat(['', 190]) : x)); rules(env, open); env.ctx.goalSync_(env.ss);
-  eq([top(env)[1], top(env)[5]], ['Плюс не пізніше, ніж з квітня 2028', 'Щоб дата була точною, відповідайте нижче, скільки лишилось сплатити: «Ноутбук».']);
+  eq([top(env)[1], top(env)[5]], ['Плюс не пізніше, ніж з квітня 2028', 'Дата неточна: у 1 покупки бракує суми. Допишіть на «💳 Платежі», угорі.']);
   rules(env, PAY.concat(DEBTS.map(x => x.slice(0, 11)), [food(31900)])); env.ctx.goalSync_(env.ss);
-  eq([top(env)[1], cap(env)], ['Спершу впишіть, скільки лишилось', '🎯 Море: спершу впишіть, скільки лишилось\nВідповідайте на «Моя мета»: «Телефон», «Ноутбук» і ще 1']);
-  rules(env, PAY.concat([food(40900)])); env.ctx.goalSync_(env.ss); eq(top(env).slice(1, 4), ['До плюсу бракує 1 300 ₴ на місяць', '▱▱▱▱▱▱▱▱▱▱ 0 % · є 0 ₴ з 90 000 ₴', 'Стільки треба вивільнити або заробити, щоб мета рушила.']);
+  eq([top(env)[1], cap(env)], ['Спершу допишіть суми покупок', '🎯 Море: спершу допишіть суми покупок\nНа «Платежах», угорі: у 3 покупок бракує суми']);
+  rules(env, PAY.concat([food(40900)])); env.ctx.goalSync_(env.ss); eq(top(env).slice(1, 4), ['До плюсу бракує 1 300 ₴ на місяць', '▱▱▱▱▱▱▱▱▱▱ 0 % · є 0 ₴ з 90 000 ₴', 'Стільки треба вивільнити або заробити, щоб ціль рушила.']);
   rules(env, PAY.slice(2)); env.ctx.goalSync_(env.ss); eq(top(env)[1], 'Не бачу вашого доходу');
   // курсу ще немає: чекаємо, не вигадуємо
   const no = goal(setup({ reg: PAY, fx: null }), { name: 'Море', sum: 900, cur: '$' }); eq([top(no)[1], state(no).kind], ['Чекаю курс валюти', 'rate']);
@@ -206,7 +206,7 @@ t('записує лише змінене: другий рахунок того 
   eq(log(env)[0].slice(0, 7), ['2027-03-10', 'Море', '2028-04-01', 'квітень 2027', '0', '5810', '']);
 });
 
-t('банка: «Уже є» бере з «Накопичень», у доларовій банці рівно стільки доларів; гривнева банка на доларову мету: за курсом продажу; банку закрили: лишається останнє', () => {
+t('банка: «Уже є» бере з «Накопичень», у доларовій банці рівно стільки доларів; гривнева банка на доларову ціль: за курсом продажу; банку закрили: лишається останнє', () => {
   const env = setup({ reg: PAY.concat([food(22200)]) }), c = env.ctx, reg = env.ss.getSheetByName('Регулярні');
   const jar = (title, balance, code, g) => ({ id: title, title: title, balance: balance, goal: g || 0, currencyCode: code });
   c.savingsSync_(env.ss, [jar('На море', 1270000, 980, 9000000), jar('Долари', 151000, 840, 2000000), jar('Старі фунти', 5000, 826)], []);
@@ -245,11 +245,11 @@ t('щоденник і зсув: наступного дня видно, на с
 function withBot(env) { env.userProps.setProperties({ tg_token: BOT, tg_chat: '77' }); const c = env.ctx, d = c.todayKey_(env.ss); env.docProps.setProperties({ rep_week: c.weekOf_(d).key, rep_month: c.prevYm_(d.slice(0, 7)) }); return env; }
 const spec = env => { const c = env.ctx, r = c.tgpPng_(c.tgpCtx_(env.ss, {}), 'goal'); return r.blob ? Object.assign({ cap: sp(r.cap), icon: r.icon }, r.blob.chart.spec) : r; };
 
-t('картинка: є дата: шлях до мети (зібране з щоденника, далі за планом, межа); мінус: скільки лишається щомісяця до плюсу; зібрано: повна смужка; мети немає: без картинки', () => {
+t('картинка: є дата: шлях до цілі (зібране з щоденника, далі за планом, межа); мінус: скільки лишається щомісяця до плюсу; зібрано: повна смужка; цілі немає: без картинки', () => {
   const env = goal(setup({ reg: PAY.concat(DEBTS, [food(22200)]) }), { name: 'Море', sum: 90000, have: 12400 }), c = env.ctx;
   env.ss.getSheetByName(LOG).getRange('A3:E4').setValues([[D(env, '2027-01-31'), 'Море', '', '', 8300], [D(env, '2027-02-28'), 'Море', '', '', 10400]]);
   let s = spec(env);
-  eq([s.type, s.icon, s.opts.title, s.table.cols.map(x => x[1])], ['LINE', '🎯', 'Море: лютий 2028', ['', 'Зібрано', 'За планом', 'Мета, ₴', 'Зараз']]);
+  eq([s.type, s.icon, s.opts.title, s.table.cols.map(x => x[1])], ['LINE', '🎯', 'Море: лютий 2028', ['', 'Зібрано', 'За планом', 'Ціль, ₴', 'Зараз']]);
   eq([s.table.rows.slice(0, 4), s.table.rows[s.table.rows.length - 1]], [[['січ 27', 8300, null, 90000, null], ['лют 27', 10400, null, 90000, null], ['бер 27', 12400, 12400, 90000, 12400], ['кві 27', null, 18210, 90000, null]], ['лют 28', null, 90000, 90000, null]]);
   rules(env, PAY.concat(DEBTS, [food(31900)])); c.goalSync_(env.ss); s = spec(env);
   eq([s.type, s.opts.title, s.table.cols.map(x => x[1]), s.table.rows[0], s.table.rows[11], s.table.rows.length], ['COLUMN', 'Море: плюс з березня 2028', ['', 'Бракує на місяць', 'Лишається на місяць'], ['кві 27', -3890, null], ['бер 28', null, 2500], 15]);
@@ -257,10 +257,10 @@ t('картинка: є дата: шлях до мети (зібране з що
   goal(env, { have: 90000 }); s = spec(env); eq([s.type, s.opts.title], ['LINE', 'Море: зібрано!']);
   const fresh = goal(setup({ reg: PAY }), { name: 'Море', sum: 9000, have: 9000 }); s = spec(fresh); eq([s.type, s.table.rows], ['BAR', [['Море', 9000]]]);
   const none = setup({ reg: PAY }); assert.ok(/ще не вписано/.test(spec(none).why)); eq(none.ctx.tgpKeys_('morning', none.ctx.tgpCtx_(none.ss, {}))[0], 'fc');
-  eq(env.ctx.tgpKeys_('morning', env.ctx.tgpCtx_(env.ss, {})).slice(0, 2), ['goal', 'fc'], 'режим «Усе»: мета першою');
+  eq(env.ctx.tgpKeys_('morning', env.ctx.tgpCtx_(env.ss, {})).slice(0, 2), ['goal', 'fc'], 'режим «Усе»: ціль першою');
 });
 
-t('вранці одне тихе фото: мета; без мети й з вимкненим модулем «Гроші до зарплати»; щомісяця той самий мінус: «Гроші до зарплати» з рядком мети', () => {
+t('вранці одне тихе фото: ціль; без цілі й з вимкненим модулем «Гроші до зарплати»; щомісяця той самий мінус: «Гроші до зарплати» з рядком цілі', () => {
   const rows = [['2027-03-05', 31000, 'Зарплата', '', FACT], ['2027-03-06', 9400, 'Техніка', '', FACT]], M = { 'Період «моїх»: ключ': '2027-03-05', 'Доступно моїх сьогодні': 21600, 'Можна на день': 1800 };
   const fill = env => { const j = env.ss.getSheetByName('Журнал'); [[5, 31000, 0], [6, 0, 9400]].forEach(x => { j.put(x[0], 19, x[1], ''); j.put(x[0], 20, x[2], ''); j.put(x[0], 36, D(env, '2027-03-05'), ''); }); return withBot(env); };
   const env = fill(goal(setup({ reg: PAY.concat(DEBTS, [food(22200)]), rows: rows, main: M }), { name: 'Море', sum: 90000 })), c = env.ctx;
@@ -273,7 +273,7 @@ t('вранці одне тихе фото: мета; без мети й з ви
 
 /* ---------- панель, модуль, крок, перенесення ---------- */
 
-t('панель «Куди ви йдете?»: мета, сума словами, дата; одразу каже, коли; помилки людською мовою; модуль вимкнено: блоку немає', () => {
+t('панель «Куди ви йдете?»: ціль, сума словами, дата; одразу каже, коли; помилки людською мовою; модуль вимкнено: блоку немає', () => {
   const env = setup({ reg: PAY.concat([food(22200)]) }), c = env.ctx;
   eq(c.cnState().goal, { name: '', sum: null, cur: '₴', by: '', why: '', curs: ['₴', '$', '€'], when: '', pace: '' });
   assert.throws(() => c.cnGoal('', '900', '₴', '', ''), /куди ви йдете/); assert.throws(() => c.cnGoal('Море', 'багато', '₴', '', ''), /Скільки/); assert.throws(() => c.cnGoal('Море', '900', '₴', 'скоро', ''), /дату/);
@@ -288,7 +288,7 @@ t('правка в таблиці йде через той самий mbsEdit; �
   const env = setup({ reg: PAY.concat([food(22200)]) }), c = env.ctx, sh = G(env);
   cell(env, 'name').setValue('Море'); cell(env, 'sum').setValue('90 000'); c.mbsEdit({ range: cell(env, 'sum'), source: env.ss, value: '90 000' }); eq([cell(env, 'sum').getValue(), cell(env, 'cur').getValue(), top(env)[1]], [90000, '₴', 'Вересень 2027']);
   eq([c.goalEdit_({ range: sh.getRange(GL(env).calc, 2) }), c.goalEdit_({ range: sh.getRange(GL(env).name, 1) })], [false, false]);
-  const p = c.protectList_(env.ss).filter(x => x.sheet === GOAL || x.sheet === LOG).map(x => [x.sheet, x.allow]); eq(p, [[GOAL, ['B29:B35', 'A52', 'B8', 'B9:B16', 'A18', 'A21', 'A23', 'A25', 'B37:B40', 'B42:B45', 'B47:B50', 'A62', 'B55:B59']], [LOG, []]]);
+  const p = c.protectList_(env.ss).filter(x => x.sheet === GOAL || x.sheet === LOG).map(x => [x.sheet, x.allow]); eq(p, [[GOAL, ['B34:B40', 'B26:B30', 'A57', 'B8', 'B9:B13', 'A15', 'A18', 'A20', 'A22', 'B42:B45', 'B47:B50', 'B52:B55', 'A67', 'B60:B64']], [LOG, []]]);
 });
 
 t('план змінився: синхронізація планів перераховує дату сама; щодня теж', () => {
@@ -302,26 +302,26 @@ t('крок 59 на таблиці з 0.6.0: вкладка перша, рядо
   env.ss.deleteSheet(G(env)); env.ss.deleteSheet(env.ss.getSheetByName(LOG)); st.getRange('A53:C53').clearContent(); st.getRange('B51').setValue('так'); env.ss.insertSheet('Мій аркуш'); K(c, 'MODS_CACHE_ = null');
   env.docProps.setProperties({ schema_v: '58', prot: 'on' }); const files = env.files.length, before = env.ss.getSheets().map(s => s.getName());
   const r = c.schemaRun_(env.ss), step = r.rep.steps.filter(x => x.lines[0] !== 'уже було');
-  eq([r.rep.err, step.map(x => x.v), env.files.length], ['', [59], files + 1]); assert.ok(step[0].lines.some(x => /бракує цифри в рядках: «Телефон», «Ноутбук» і «Позика тест»/.test(x)), step[0].lines.join('\n'));
+  eq([r.rep.err, step.map(x => x.v), env.files.length], ['', [59], files + 1]); assert.ok(step[0].lines.some(x => /у 3 покупок бракує суми \(«Телефон», «Ноутбук» і «Позика тест»\)/.test(x)), step[0].lines.join('\n'));
   eq(env.ss.getSheets().map(s => s.getName()).filter(x => x !== LOG), [GOAL].concat(before)); assert.ok(env.ss.getSheetByName(LOG).isSheetHidden());
-  eq([st.getRange('A53:B53').getValues()[0], st.getRange('B51').getValue(), c.modOn_('goal')], [['🎯 Моя мета', 'так'], 'так', true]); assert.ok(G(env).prots.length > 0, 'захист накрив і нову вкладку');
+  eq([st.getRange('A53:B53').getValues()[0], st.getRange('B51').getValue(), c.modOn_('goal')], [['🎯 Мої цілі', 'так'], 'так', true]); assert.ok(G(env).prots.length > 0, 'захист накрив і нову вкладку');
   assert.strictEqual(c.schemaRun_(env.ss).ran, false);
   // режими «Картинка» і «Тиша» звіту про оновлення не надсилають: що зробив крок, видно в «🩺 Стані таблиці», і «Оновити зараз» його не стирає
-  c.schemaUpdateNow(); c.tableStatus(); const box = env.calls.dialogs.pop().html; assert.ok(/Останнє оновлення \d\d\.\d\d \d\d:\d\d: 58 → /.test(box) && box.indexOf(': 58 → ' + c.schemaLast_() + '<') > 0 && /бракує цифри в рядках: «Телефон»/.test(box), box.slice(0, 1500));
+  c.schemaUpdateNow(); c.tableStatus(); const box = env.calls.dialogs.pop().html; assert.ok(/Останнє оновлення \d\d\.\d\d \d\d:\d\d: 58 → /.test(box) && box.indexOf(': 58 → ' + c.schemaLast_() + '<') > 0 && /у 3 покупок бракує суми \(«Телефон»/.test(box), box.slice(0, 1500));
   const fresh = setup({ reg: PAY }); fresh.ctx.tableStatus(); assert.ok(!/Останнє оновлення/.test(fresh.calls.dialogs.pop().html), 'нова таблиця: оновлень ще не було');
   const long = c.schemaRep_({ t: 0, from: 1, to: 9, steps: [1, 2, 3, 4, 5].map(v => ({ v: v, lines: Array.from({ length: 9 }, () => 'є'.repeat(400)) })).concat([{ v: 6, lines: ['уже було'] }]) }); assert.ok(Buffer.byteLength(long) < 9000 && JSON.parse(long).steps.map(x => x.v).join() === '1,2,3,4,5', String(Buffer.byteLength(long)));
 });
 
-t('«📦 Перенести дані»: мета, щоденник, «Накопичення» (депозит, вписаний руками) і «Налаштування» B37, B38 переїздять у нову копію', () => {
+t('«📦 Перенести дані»: ціль, щоденник, «Накопичення» (депозит, вписаний руками) і «Налаштування» B37, B38 переїздять у нову копію', () => {
   const old = goal(setup({ reg: PAY.concat([food(22200)]) }), { name: 'Море', sum: 90000, by: '2028-08-31', have: 4300 }), env = setup(), c = env.ctx, os = old.ss.getSheetByName('Налаштування');
   old.ss.getSheetByName('Регулярні').getRange('W17:Z17').setValues([['Депозит тест', 'своє', 41000, 60000]]); os.getRange('B37').setValue('ні'); os.getRange('B38').setValue(6400);
-  const r = c.migrateCore_(old.ss, env.ss); assert.ok(r.lines.some(l => /«🎯 Моя мета»: цілей 1/.test(l)) && r.lines.some(l => /«Щоденник мети»: рядків 1/.test(l)), r.lines.join('\n'));
+  const r = c.migrateCore_(old.ss, env.ss); assert.ok(r.lines.some(l => /«🎯 Мої цілі»: цілей 1/.test(l)) && r.lines.some(l => /«Щоденник цілей»: рядків 1/.test(l)), r.lines.join('\n'));
   eq(['name', 'sum', 'cur', 'have'].map(k => cell(env, k).getValue()), ['Море', 90000, '₴', 4300]); assert.ok(cell(env, 'cur').getDataValidation(), 'список валют на місці');
   eq(env.ss.getSheetByName('Регулярні').getRange('W17:Z17').getValues()[0], ['Депозит тест', 'своє', 41000, 60000]); eq(env.ss.getSheetByName('Налаштування').getRange('B37:B38').getValues().map(x => x[0]), ['ні', 6400]);
   eq([log(env).length, env.docProps.getProperty('goal_due')], [1, '1']);
 });
 
-t('код повернули на старішу версію, а вкладка ще від новішої: доки кроки не звірили будову, у неї нічого не пишемо; перший запуск ставить свою, вписана мета лишається', () => {
+t('код повернули на старішу версію, а вкладка ще від новішої: доки кроки не звірили будову, у неї нічого не пишемо; перший запуск ставить свою, вписана ціль лишається', () => {
   const env = setup({ reg: PAY }), c = env.ctx, L = GL(env), N = K(c, 'GOAL_LABELS'), keys = K(c, 'GOAL_INPUTS'), V = { name: 'Море', sum: 90000, cur: '₴', why: 'щоб відпочити', have: 4300 }, dp = env.docProps, g = G(env);
   c.ensureSize_(g, 140, 8); const all = g.getRange(1, 1, 140, 8); all.breakApart(); all.clearDataValidations(); all.clearContent(); g.getRange(8, 1, 1, 2).setValues([['⚙️ Блок новішої версії', 'так']]);
   g.getRange(8, 2, 12, 1).setDataValidation(env.ctx.SpreadsheetApp.newDataValidation().requireValueInList(['так', 'ні']).setAllowInvalid(false).build());

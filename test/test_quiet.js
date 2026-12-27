@@ -76,7 +76,7 @@ t('типово «Картинка», 7:00, «коли горить» увімк
   c.cnTgToken(BOT); eq(c.cnTgPoll().ok, true);
   eq(morning(env), [[7, 0]]);
   eq(kinds(env), ['sendMessage', 'sendPhoto']);
-  assert.ok(env.tg[0].loud && /підключено\. Далі: щодня о 7:00 одна картинка без звуку: ваша мета, а доки її не вписано, «Гроші до зарплати»/.test(env.tg[0].text), env.tg[0].text);
+  assert.ok(env.tg[0].loud && /підключено\. Далі: щодня о 7:00 одна картинка без звуку: ваша ціль, а доки її не вписано, «Гроші до зарплати»/.test(env.tg[0].text), env.tg[0].text);
   assert.ok(!env.tg[1].loud); eq(env.tg[1].titles, ['Гроші до зарплати 22.03']);
   assert.ok(/^📨 Telegram підключено ✓/.test(s.getRange('A5').getValue()), s.getRange('A5').getValue());
   const st = c.cnState();
@@ -267,7 +267,7 @@ t('крок 58 на таблиці з 0.5.29: «Картинка», 7:00 зам�
   c.ScriptApp.newTrigger('mbsMorning').timeBased().atHour(5).everyDays(1).create(); env.docProps.deleteProperty('tg_hour'); env.docProps.setProperties({ schema_v: '57', prot: 'on' });
   const r = c.schemaRun_(env.ss);
   eq(r.rep.steps.filter(x => x.lines[0] !== 'уже було').map(x => x.v), [58], JSON.stringify(r.rep.steps.map(x => x.v))); eq(env.tg.length, 0);
-  assert.ok(/Режим «Картинка»: щодня одна картинка: ваша мета .* Година: о 7:00 \(розклад переставлено\)\./.test(r.rep.steps[0].lines[0]), r.rep.steps[0].lines[0]);
+  assert.ok(/Режим «Картинка»: щодня одна картинка: ваша ціль .* Година: о 7:00 \(розклад переставлено\)\./.test(r.rep.steps[0].lines[0]), r.rep.steps[0].lines[0]);
   eq(morning(env), [[7, 0]]);
   const s = nt(env);
   eq([s.getRange('A2:B4').getValues(), s.getRange('A6').getValue(), s.getRange('G7').getValue(), s.isRowHiddenByUser(7)], [[['Режим', 'Картинка'], ['Година', 'о 7:00'], ['Рядок, коли горить', 'так']], 'Сповіщення', 'morning', true]);

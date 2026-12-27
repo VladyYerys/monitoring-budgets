@@ -101,7 +101,7 @@ t('після тих самих дій той самий результат: р�
 
 t('знімок не береться, коли таблиця вже не порожня, параметри інші, інший роздільник формул чи «сьогодні» застигло на іншому дні', () => {
   if (OFF) { assert.strictEqual(quick().snap.how, 'built', 'MBS_NO_SNAPSHOT: завжди справжнє збирання'); return; }
-  quick();
+  const month = () => quick().Utilities.formatDate(new Date(), TZ, 'yyyy-MM') + '-01', was = month();
   // чи візьметься знімок, видно ще до збирання: key() дає ключ лише для порожньої таблиці з відомими знімку параметрами
   const key = (prep, opts) => { const env = makeEnv(opts || {}); env.ss.insertSheet('Аркуш1'); prep(env); return env.snap.key(); };
   assert.ok(key(() => {}), 'порожня таблиця: знімок');
@@ -127,7 +127,7 @@ t('знімок не береться, коли таблиця вже не по�
   const fr = makeEnv({}); kit.freeze(fr, kit.T0); fr.ss.insertSheet('Аркуш1'); fr.ctx.setupTemplate();
   assert.ok(fr.snap.how === 'saved' || fr.snap.how === 'copy');
   const b4 = e => e.Utilities.formatDate(e.ss.getSheetByName('Налаштування').getRange('B4').getValue(), TZ, 'yyyy-MM-dd');
-  assert.strictEqual(b4(fr), '2027-03-01'); assert.ok(b4(comma) !== '2027-03-01');
+  assert.strictEqual(b4(fr), '2027-03-01'); assert.ok([was, month()].indexOf(b4(comma)) >= 0, 'а без застиглого: перше число справжнього місяця');
 });
 
 console.log(n + ' tests passed');

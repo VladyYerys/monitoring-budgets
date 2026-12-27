@@ -102,7 +102,7 @@ function cnMode(family, names) {
 
 /* ---------- куди ви йдете (версія 0.7.0) ---------- */
 
-/** Мета для панелі: { on, name, sum, cur, by ('рррр-мм-дд'), why, curs, when, pace }. Аркуша ще немає: null. */
+/** Ціль для панелі: { on, name, sum, cur, by ('рррр-мм-дд'), why, curs, when, pace }. Аркуша ще немає: null. */
 function cnGoalState_(ss) {
   const sh = ss.getSheetByName(GOAL_SHEET);
   if (!sh || !modOn_('goal')) return null;
@@ -110,7 +110,7 @@ function cnGoalState_(ss) {
   return { name: g.name, sum: g.sum, cur: g.cur, by: g.by, why: g.why, curs: GOAL_CUR, when: t ? t.when : '', pace: t ? t.pace : '' };
 }
 
-/** Записати головну мету з панелі й одразу порахувати дату. by: 'рррр-мм-дд' або порожньо. */
+/** Записати головну ціль з панелі й одразу порахувати дату. by: 'рррр-мм-дд' або порожньо. */
 function cnGoal(name, sum, cur, by, why) {
   const ss = cnSs_(), sh = ss.getSheetByName(GOAL_SHEET) || buildGoal_(ss), tz = ss.getSpreadsheetTimeZone(), x = goalSum_(sum), k = goalDay_(by, tz);
   name = String(name || '').trim().slice(0, 60);

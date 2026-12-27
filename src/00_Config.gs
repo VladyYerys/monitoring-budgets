@@ -8,7 +8,7 @@
  */
 
 const TEMPLATE_MARK = 'monitoring-budgets-template';   // мітка шаблону: її шукає CI перед заливкою (ci/guard.js)
-const TEMPLATE_VERSION = '1.1.0';
+const TEMPLATE_VERSION = '1.2.0';
 /** Модулі, які автор ще пробує сам (own у MODS, 42_Modules.gs). У файлі коду для людей (tools/bundle.js) тут false: у них таких модулів немає. */
 const TRIAL_MODS = true;
 const SUPPORT_URL = 'https://send.monobank.ua/jar/6ChdYHjkd9';   // «❤️ Підтримати автора»: публічна банка автора
@@ -37,7 +37,8 @@ const FOP_SHEET = 'ФОП';
 const DEBTS_SHEET = 'Борги';                                          // до версії 30: тепер борги на «Регулярних»
 const NOTIFY_SHEET = '🔔 Сповіщення';                                  // версія 32: які сповіщення Telegram надсилати
 const PF_SHEET = '📏 План і факт';                                    // версія 39: де факт регулярних розійшовся з планом
-const GOAL_SHEET = '🎯 Моя мета', GOAL_LOG = 'Щоденник мети';          // версія 59: куди йду й коли дійду; щоденний запис дати (схований)
+const GOAL_SHEET = '🎯 Мої цілі', GOAL_LOG = 'Щоденник цілей';          // версія 59: куди йду й коли дійду; щоденний запис дати (схований)
+const GOAL_SHEET_OLD = '🎯 Моя мета', GOAL_LOG_OLD = 'Щоденник мети';     // так вони звались до версії 67
 const WORK_SHEET = '💼 Робота', WORK_TAG = '[Робота] ';               // версія 62: друга робота окремо; тег її рядків у журналі
 const PAY_SHEET = '💳 Платежі', PAY_SHEET_OLD = '➕ Платіж';           // версія 66: усі платежі групами й архів (59_Payments.gs); версії 63–65: лише форма
 

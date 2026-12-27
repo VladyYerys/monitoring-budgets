@@ -31,7 +31,7 @@ details{margin:8px 0}summary{cursor:pointer;color:#5f6368}
 <button onclick="setMode(true)">Зберегти учасників</button></div>
 
 <div class="step hide" id="s0"><div class="sh" onclick="toggle(0)"><span class="n">🎯</span>Куди ви йдете?<span class="st" id="st0"></span></div><div class="sb">
-<p class="hint">Одна мета. Таблиця порахує день, коли ви там будете, і щоранку показуватиме його замість витрат.</p>
+<p class="hint">Одна ціль. Таблиця порахує день, коли ви там будете, і щоранку показуватиме його замість витрат.</p>
 <div class="row"><input type="text" id="gn" maxlength="60" placeholder="Море, перший внесок, авто…"></div>
 <div class="row"><input type="text" id="gs" placeholder="Скільки, можна на око" style="flex:1;width:auto"><select id="gc"></select></div>
 <div class="row">До коли хочете: <input type="date" id="gb"></div>

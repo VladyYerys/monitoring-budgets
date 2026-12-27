@@ -178,7 +178,7 @@ t('рядок з дострокового погашення (першого п�
   const env = setup(), c = env.ctx;
   let r = run(env, [op(env, 'h1', 'Погашення наступного платежу HOMEMAX - monomarket', -450.3, '2027-03-10')]);
   eq([r.partsNew, r.partsUnsure], [['HOMEMAX'], ['HOMEMAX']]);
-  assert.ok(/впишіть на «💳 Платежі», скільки лишилось сплатити, і перевірте день платежу\./.test(c.importText_(env.ss, r, { at: '12:45', attempt: 0 })));
+  assert.ok(/впишіть на «💳 Платежі», угорі, що це й повну ціну, і перевірте день платежу\./.test(c.importText_(env.ss, r, { at: '12:45', attempt: 0 })));
   const p = c.planImport_({ items: [op(env, 'h2', 'Платіж ФОП ТЕСТЕНКО ІГОР', -222.4, '2026-12-20'), op(env, 'h3', 'Платіж ФОП ТЕСТЕНКО ІГОР', -223.4, '2027-01-20')], journal: [], logged: new Set(), rules: [], debts: [],
     dateOf: it => env.Utilities.formatDate(new Date(it.time * 1000), TZ, 'yyyy-MM-dd'), timeOf: () => '', acc: { name: 'x', kind: 'основна картка', who: '' }, types: {}, autoFact: true, today: '2027-03-10', room: 5 });
   eq(p.newDebts.map(d => [d.name, d.monthly]), [['ФОП ТЕСТЕНКО ІГОР', 223.4]]);

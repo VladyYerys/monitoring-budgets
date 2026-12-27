@@ -50,6 +50,7 @@
     "src/58_Goals.gs",
     "src/59_Payments.gs",
     "src/60_Receipts.gs",
+    "src/61_Fill.gs",
     "src/90_Menu.gs"
   ]
 }

@@ -19,8 +19,8 @@ function toggle(env, id, v) {
 }
 const titles = sh => (sh.charts || []).map(ch => ch.opts.title);
 const by = (sh, s) => sh.charts.find(ch => ch.opts.title.indexOf(s) >= 0);
-const SERVICE = ['⚡ Швидке підключення', 'Місяці', 'Дні', 'Довідник', 'Налаштування', 'Головне', 'Правила', 'Рахунки', 'Залишки банку', 'Банк', 'Історія місяців', 'Історія категорій', 'Перевірка', 'Щоденник мети'];
-const VISIBLE = ['🎯 Моя мета', '💳 Платежі', 'Журнал', 'Charts', 'charts_mob', '📏 План і факт', '🔔 Сповіщення'];
+const SERVICE = ['⚡ Швидке підключення', 'Місяці', 'Дні', 'Довідник', 'Налаштування', 'Головне', 'Правила', 'Рахунки', 'Залишки банку', 'Банк', 'Історія місяців', 'Історія категорій', 'Перевірка', 'Щоденник цілей'];
+const VISIBLE = ['🎯 Мої цілі', '💳 Платежі', 'Журнал', 'Charts', 'charts_mob', '📏 План і факт', '🔔 Сповіщення'];
 
 t('«Дані графіків»: hidden; key figures by name; categories, «що зросло», groups, types, 60 days, pace, forecast, holes with limits from «Charts», reasons', () => {
   const env = setup(), c = env.ctx, d = env.ss.getSheetByName('Дані графіків');

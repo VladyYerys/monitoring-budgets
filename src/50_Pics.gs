@@ -12,7 +12,7 @@
  *
  * Набір на сповіщення: tgpKeys_ (перші NT[id].pics графіків, для яких є дані; решта списку: запас). Ранковий: «Залишок: факт і прогноз»
  * і другий графік щодня інший (TGP_ROTA). Вимикач на кожне сповіщення: «🔔 Сповіщення», колонка «Графік». У режимі «Картинка» (типовий,
- * 51_Quiet.gs) вранці йде одна картинка з вашою метою (tgpGoal_; мети немає: «Гроші до зарплати», tgpPay_) і без тексту.
+ * 51_Quiet.gs) вранці йде одна картинка з вашою ціллю (tgpGoal_; цілі немає: «Гроші до зарплати», tgpPay_) і без тексту.
  * Графіки з «Charts» мають запасні способи (TGP_WAYS), якщо сервіс графіків не намалював; графіки з журналу малюються лише ним.
  * Картинка не вийшла: текст уже пішов, причина в «🩺 Стан таблиці» і в самоперевірці наступного ранку.
  */
@@ -463,7 +463,7 @@ function tgpPeriodOps_(ctx) {
  * Порядок: як у вікні «🖼 Графіки (перевірка)».
  */
 const TGP_CHARTS = {
-  goal: { title: 'Моя мета', make: ctx => tgpGoal_(ctx) },
+  goal: { title: 'Мої цілі', make: ctx => tgpGoal_(ctx) },
   pay: { title: 'Гроші до зарплати', make: tgpPay_ },
   fc: { title: 'Залишок: факт і прогноз', sheet: true, make: tgpFc_ },
   days14: { title: 'Витрати по днях: 14 днів', make: tgpDays14_ },
@@ -510,7 +510,7 @@ function tgpKeys_(id, ctx) {
 /** Словами для підказки «🔔 Сповіщень» і звіту кроку таблиці: що приходить до сповіщення id. */
 function tgpWhat_(id) {
   return ({
-    morning: 'ваша мета (є мета на «' + GOAL_SHEET + '») і ' + tgpName_('fc') + '; без мети: ' + tgpName_('fc') + ' і другий графік, щодня інший по колу: ' + TGP_ROTA.map(tgpName_).join(', '),
+    morning: 'ваша ціль (є ціль на «' + GOAL_SHEET + '») і ' + tgpName_('fc') + '; без цілі: ' + tgpName_('fc') + ' і другий графік, щодня інший по колу: ' + TGP_ROTA.map(tgpName_).join(', '),
     import: 'один графік: до 15:00 ' + tgpName_('budgets') + ', до 21:00 ' + tgpName_('today') + ', пізніше ' + tgpName_('pace'),
     week: tgpName_('weekDays') + ' і ' + tgpName_('weekCats'),
     month: tgpName_('monthCats') + ' і ' + tgpName_('months6'),
@@ -531,7 +531,7 @@ function tgpPng_(ctx, k, probe) {
   try {
     const def = TGP_CHARTS[k];
     if (!def) return { skip: true, why: 'такого графіка немає' };
-    if (!tgpHas_(ctx, k)) return { skip: true, why: def.sheet ? 'у вашій таблиці цього графіка немає (модуль ліміту, групи витрат чи «чорні діри»)' : k === 'goal' ? 'модуль «Моя мета» вимкнено' : 'модуль бюджетів вимкнено' };
+    if (!tgpHas_(ctx, k)) return { skip: true, why: def.sheet ? 'у вашій таблиці цього графіка немає (модуль ліміту, групи витрат чи «чорні діри»)' : k === 'goal' ? 'модуль «Мої цілі» вимкнено' : 'модуль бюджетів вимкнено' };
     if (def.sheet && !ctx.ss.getSheetByName(CH_SHEET)) return { err: 'немає аркуша «' + CH_SHEET + '»' };
     let ways = ['data'], first = '';
     const dp = PropertiesService.getDocumentProperties();

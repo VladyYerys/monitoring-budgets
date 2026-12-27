@@ -695,7 +695,7 @@ t('кроки таблиці 50 і 51 на старій таблиці: коло
   assert.strictEqual(sh.getRange(rowOf(env, 'update'), 8).getDataValidation(), null, 'де графіка немає: нічого вибирати');
   assert.ok(sh.isColumnHiddenByUser(7) && !sh.isColumnHiddenByUser(8), 'службова G схована, «Графік» на виду');
   const note = sh.notes.H6;
-  assert.ok(note.indexOf('🌅 Ранковий підсумок: ваша мета (є мета на «🎯 Моя мета») і «' + FC + '»; без мети: «' + FC + '» і другий графік, щодня інший по колу: «' + DAYS14 + '», «' + PACE + '», «' + BUDGETS + '»') >= 0, note);
+  assert.ok(note.indexOf('🌅 Ранковий підсумок: ваша ціль (є ціль на «🎯 Мої цілі») і «' + FC + '»; без цілі: «' + FC + '» і другий графік, щодня інший по колу: «' + DAYS14 + '», «' + PACE + '», «' + BUDGETS + '»') >= 0, note);
   assert.ok(note.indexOf('🏦 Після імпорту з банку: один графік: до 15:00 «' + BUDGETS + '», до 21:00 «' + TODAY_T + '», пізніше «' + PACE + '»') >= 0, note);
   assert.ok(note.indexOf('📊 Тиждень: «' + WEEK_DAYS + '» і «' + WEEK_CATS + '»') >= 0 && note.indexOf('📅 Місяць: «Місяць за категоріями» і «' + MONTHS6 + '»') >= 0, note);
   assert.ok(note.indexOf('📏 План і факт: «' + PLANFACT + '»') >= 0 && note.indexOf('🗓 Імпорт за період: «' + PERIOD + '»') >= 0 && /🖼 Графіки \(перевірка\)/.test(note), note);

@@ -148,7 +148,7 @@ t('«⚡ Швидке підключення»: hidden, read by the AI; state fo
   const env = makeEnv(), c = env.ctx;
   env.ss.insertSheet('Аркуш1'); c.setupTemplate();
   const Q = '⚡ Швидке підключення', st = env.ss.getSheetByName(Q);
-  assert.strictEqual(env.ss.getSheets()[0].getName(), '🎯 Моя мета'); assert.strictEqual(st.isSheetHidden(), true, 'схований: його читає ШІ');
+  assert.strictEqual(env.ss.getSheets()[0].getName(), '🎯 Мої цілі'); assert.strictEqual(st.isSheetHidden(), true, 'схований: його читає ШІ');
   assert.ok(!env.ss.getSheetByName('Старт'));
   const txt = st.getRange('A1:C110').getValues().map(r => r.join(' | ')).join('\n');
   ['# 1. СТАН', '# 2. ДЛЯ ШІ: ЯК ВЕСТИ ЛЮДИНУ', '# 3. КАРТА', '# 4. ЯК ВІДПОВІДАТИ', '# 5. НЕ МОЖНА', '# 6. ГОТОВІ ЗАПИТИ',

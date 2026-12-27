@@ -6,17 +6,17 @@
    "info": {},
    "d": {
     "sheets": {
-     "🎯 Моя мета": {
-      "n": 51,
-      "v": "11af10b7801cbf3f",
+     "🎯 Мої цілі": {
+      "n": 59,
+      "v": "a8a24ff792cf009e",
       "f": "da39a3ee5e6b4b0d",
-      "notes": "de3c6ef5eeb1cd88"
+      "notes": "b9c80a95a6af120b"
      },
      "💳 Платежі": {
-      "n": 79,
-      "v": "328165276f21700f",
+      "n": 83,
+      "v": "fa6403ef4f21b293",
       "f": "da39a3ee5e6b4b0d",
-      "notes": "a6fa52fbbed9658b"
+      "notes": "8707756f0bc4d5f1"
      },
      "Журнал": {
       "n": 75253,
@@ -26,9 +26,9 @@
      },
      "Регулярні": {
       "n": 877,
-      "v": "3d6bc3e812e8b4ce",
-      "f": "d19cb701e20faba1",
-      "notes": "db0dda0807d27bf0"
+      "v": "a51baca33f1d55e2",
+      "f": "17622f79da3c3810",
+      "notes": "56cefbb5659dcd25"
      },
      "Charts": {
       "n": 389,
@@ -51,12 +51,12 @@
      "🔔 Сповіщення": {
       "n": 141,
       "v": "0006b11c44a14d75",
-      "f": "bb5d890b8ba71c9a",
-      "notes": "e61734fefc2f6078"
+      "f": "7121f70b986e2fef",
+      "notes": "4118a33eeab9f5e6"
      },
      "⚡ Швидке підключення": {
       "n": 120,
-      "v": "ecabadc4b4c30373",
+      "v": "6394ad977c483c39",
       "f": "c42563af7ce2e5d1",
       "notes": "da39a3ee5e6b4b0d"
      },
@@ -80,7 +80,7 @@
      },
      "Налаштування": {
       "n": 100,
-      "v": "5abcfa205ae68b32",
+      "v": "3a33d406ca7de84a",
       "f": "da39a3ee5e6b4b0d",
       "notes": "da39a3ee5e6b4b0d"
      },
@@ -138,9 +138,9 @@
       "f": "9661644ac5f7c7c8",
       "notes": "da39a3ee5e6b4b0d"
      },
-     "Щоденник мети": {
+     "Щоденник цілей": {
       "n": 8,
-      "v": "d8882f8bb6b90a06",
+      "v": "f86ebad7bd64dc63",
       "f": "da39a3ee5e6b4b0d",
       "notes": "da39a3ee5e6b4b0d"
      },
@@ -157,8 +157,8 @@
       "notes": "da39a3ee5e6b4b0d"
      }
     },
-    "order": "60e502bca8cf102d",
-    "props": "c8f7c86666df2b7c:da39a3ee5e6b4b0d"
+    "order": "77a900398896be93",
+    "props": "1aa83765e0a0425d:da39a3ee5e6b4b0d"
    }
   },
   {
@@ -168,17 +168,17 @@
    },
    "d": {
     "sheets": {
-     "🎯 Моя мета": {
-      "n": 51,
-      "v": "11af10b7801cbf3f",
+     "🎯 Мої цілі": {
+      "n": 59,
+      "v": "a8a24ff792cf009e",
       "f": "da39a3ee5e6b4b0d",
-      "notes": "de3c6ef5eeb1cd88"
+      "notes": "b9c80a95a6af120b"
      },
      "💳 Платежі": {
-      "n": 79,
-      "v": "328165276f21700f",
+      "n": 83,
+      "v": "fa6403ef4f21b293",
       "f": "da39a3ee5e6b4b0d",
-      "notes": "a6fa52fbbed9658b"
+      "notes": "8707756f0bc4d5f1"
      },
      "Журнал": {
       "n": 75301,
@@ -188,9 +188,9 @@
      },
      "Регулярні": {
       "n": 877,
-      "v": "3d6bc3e812e8b4ce",
-      "f": "d19cb701e20faba1",
-      "notes": "db0dda0807d27bf0"
+      "v": "a51baca33f1d55e2",
+      "f": "17622f79da3c3810",
+      "notes": "56cefbb5659dcd25"
      },
      "Charts": {
       "n": 389,
@@ -213,12 +213,12 @@
      "🔔 Сповіщення": {
       "n": 141,
       "v": "0006b11c44a14d75",
-      "f": "bb5d890b8ba71c9a",
-      "notes": "e61734fefc2f6078"
+      "f": "7121f70b986e2fef",
+      "notes": "4118a33eeab9f5e6"
      },
      "⚡ Швидке підключення": {
       "n": 120,
-      "v": "ecabadc4b4c30373",
+      "v": "6394ad977c483c39",
       "f": "c42563af7ce2e5d1",
       "notes": "da39a3ee5e6b4b0d"
      },
@@ -242,7 +242,7 @@
      },
      "Налаштування": {
       "n": 100,
-      "v": "5abcfa205ae68b32",
+      "v": "3a33d406ca7de84a",
       "f": "da39a3ee5e6b4b0d",
       "notes": "da39a3ee5e6b4b0d"
      },
@@ -300,9 +300,9 @@
       "f": "9661644ac5f7c7c8",
       "notes": "da39a3ee5e6b4b0d"
      },
-     "Щоденник мети": {
+     "Щоденник цілей": {
       "n": 8,
-      "v": "d8882f8bb6b90a06",
+      "v": "f86ebad7bd64dc63",
       "f": "da39a3ee5e6b4b0d",
       "notes": "da39a3ee5e6b4b0d"
      },
@@ -319,8 +319,8 @@
       "notes": "da39a3ee5e6b4b0d"
      }
     },
-    "order": "60e502bca8cf102d",
-    "props": "c8f7c86666df2b7c:da39a3ee5e6b4b0d"
+    "order": "77a900398896be93",
+    "props": "1aa83765e0a0425d:da39a3ee5e6b4b0d"
    }
   },
   {
@@ -333,17 +333,17 @@
    },
    "d": {
     "sheets": {
-     "🎯 Моя мета": {
-      "n": 82,
-      "v": "cf39686a48110382",
+     "🎯 Мої цілі": {
+      "n": 90,
+      "v": "3a1ce2a54d89cc75",
       "f": "da39a3ee5e6b4b0d",
-      "notes": "de3c6ef5eeb1cd88"
+      "notes": "b9c80a95a6af120b"
      },
      "💳 Платежі": {
-      "n": 126,
-      "v": "123f444ead58ddf6",
+      "n": 130,
+      "v": "da37358c373ca0db",
       "f": "da39a3ee5e6b4b0d",
-      "notes": "a6fa52fbbed9658b"
+      "notes": "8707756f0bc4d5f1"
      },
      "Журнал": {
       "n": 75439,
@@ -353,9 +353,9 @@
      },
      "Регулярні": {
       "n": 906,
-      "v": "2f6cc21ecb66bdf1",
-      "f": "d19cb701e20faba1",
-      "notes": "bc076ae8a744743c"
+      "v": "4c2e1f31c4fae91e",
+      "f": "17622f79da3c3810",
+      "notes": "90ffaaeeef14d9cc"
      },
      "Charts": {
       "n": 389,
@@ -378,12 +378,12 @@
      "🔔 Сповіщення": {
       "n": 141,
       "v": "0006b11c44a14d75",
-      "f": "bb5d890b8ba71c9a",
-      "notes": "e61734fefc2f6078"
+      "f": "7121f70b986e2fef",
+      "notes": "4118a33eeab9f5e6"
      },
      "⚡ Швидке підключення": {
       "n": 120,
-      "v": "ecabadc4b4c30373",
+      "v": "6394ad977c483c39",
       "f": "c42563af7ce2e5d1",
       "notes": "da39a3ee5e6b4b0d"
      },
@@ -407,7 +407,7 @@
      },
      "Налаштування": {
       "n": 102,
-      "v": "6ca77a9679d9b95e",
+      "v": "8afa2201226a8861",
       "f": "da39a3ee5e6b4b0d",
       "notes": "da39a3ee5e6b4b0d"
      },
@@ -465,9 +465,9 @@
       "f": "9661644ac5f7c7c8",
       "notes": "da39a3ee5e6b4b0d"
      },
-     "Щоденник мети": {
+     "Щоденник цілей": {
       "n": 8,
-      "v": "d8882f8bb6b90a06",
+      "v": "f86ebad7bd64dc63",
       "f": "da39a3ee5e6b4b0d",
       "notes": "da39a3ee5e6b4b0d"
      },
@@ -484,8 +484,8 @@
       "notes": "da39a3ee5e6b4b0d"
      }
     },
-    "order": "60e502bca8cf102d",
-    "props": "56493134902d4458:da39a3ee5e6b4b0d"
+    "order": "77a900398896be93",
+    "props": "72685ba560579003:da39a3ee5e6b4b0d"
    }
   },
   {
@@ -493,17 +493,17 @@
    "info": {},
    "d": {
     "sheets": {
-     "🎯 Моя мета": {
-      "n": 82,
-      "v": "cf39686a48110382",
+     "🎯 Мої цілі": {
+      "n": 90,
+      "v": "3a1ce2a54d89cc75",
       "f": "da39a3ee5e6b4b0d",
-      "notes": "de3c6ef5eeb1cd88"
+      "notes": "b9c80a95a6af120b"
      },
      "💳 Платежі": {
-      "n": 126,
-      "v": "123f444ead58ddf6",
+      "n": 130,
+      "v": "da37358c373ca0db",
       "f": "da39a3ee5e6b4b0d",
-      "notes": "a6fa52fbbed9658b"
+      "notes": "8707756f0bc4d5f1"
      },
      "Журнал": {
       "n": 75439,
@@ -513,9 +513,9 @@
      },
      "Регулярні": {
       "n": 906,
-      "v": "2f6cc21ecb66bdf1",
-      "f": "d19cb701e20faba1",
-      "notes": "bc076ae8a744743c"
+      "v": "4c2e1f31c4fae91e",
+      "f": "17622f79da3c3810",
+      "notes": "90ffaaeeef14d9cc"
      },
      "Charts": {
       "n": 389,
@@ -538,12 +538,12 @@
      "🔔 Сповіщення": {
       "n": 141,
       "v": "0006b11c44a14d75",
-      "f": "bb5d890b8ba71c9a",
-      "notes": "e61734fefc2f6078"
+      "f": "7121f70b986e2fef",
+      "notes": "4118a33eeab9f5e6"
      },
      "⚡ Швидке підключення": {
       "n": 120,
-      "v": "ecabadc4b4c30373",
+      "v": "6394ad977c483c39",
       "f": "c42563af7ce2e5d1",
       "notes": "da39a3ee5e6b4b0d"
      },
@@ -567,7 +567,7 @@
      },
      "Налаштування": {
       "n": 102,
-      "v": "6ca77a9679d9b95e",
+      "v": "8afa2201226a8861",
       "f": "da39a3ee5e6b4b0d",
       "notes": "da39a3ee5e6b4b0d"
      },
@@ -625,9 +625,9 @@
       "f": "9661644ac5f7c7c8",
       "notes": "da39a3ee5e6b4b0d"
      },
-     "Щоденник мети": {
+     "Щоденник цілей": {
       "n": 8,
-      "v": "d8882f8bb6b90a06",
+      "v": "f86ebad7bd64dc63",
       "f": "da39a3ee5e6b4b0d",
       "notes": "da39a3ee5e6b4b0d"
      },
@@ -644,8 +644,8 @@
       "notes": "da39a3ee5e6b4b0d"
      }
     },
-    "order": "60e502bca8cf102d",
-    "props": "375b6e477c19ead6:da39a3ee5e6b4b0d"
+    "order": "77a900398896be93",
+    "props": "51e53a0ca1fa7e1f:da39a3ee5e6b4b0d"
    }
   },
   {
@@ -653,17 +653,17 @@
    "info": {},
    "d": {
     "sheets": {
-     "🎯 Моя мета": {
-      "n": 82,
-      "v": "cf39686a48110382",
+     "🎯 Мої цілі": {
+      "n": 90,
+      "v": "3a1ce2a54d89cc75",
       "f": "da39a3ee5e6b4b0d",
-      "notes": "de3c6ef5eeb1cd88"
+      "notes": "b9c80a95a6af120b"
      },
      "💳 Платежі": {
-      "n": 126,
-      "v": "123f444ead58ddf6",
+      "n": 130,
+      "v": "da37358c373ca0db",
       "f": "da39a3ee5e6b4b0d",
-      "notes": "a6fa52fbbed9658b"
+      "notes": "8707756f0bc4d5f1"
      },
      "Журнал": {
       "n": 75439,
@@ -673,9 +673,9 @@
      },
      "Регулярні": {
       "n": 906,
-      "v": "2f6cc21ecb66bdf1",
-      "f": "d19cb701e20faba1",
-      "notes": "bc076ae8a744743c"
+      "v": "4c2e1f31c4fae91e",
+      "f": "17622f79da3c3810",
+      "notes": "90ffaaeeef14d9cc"
      },
      "Charts": {
       "n": 389,
@@ -698,12 +698,12 @@
      "🔔 Сповіщення": {
       "n": 141,
       "v": "0006b11c44a14d75",
-      "f": "bb5d890b8ba71c9a",
-      "notes": "e61734fefc2f6078"
+      "f": "7121f70b986e2fef",
+      "notes": "4118a33eeab9f5e6"
      },
      "⚡ Швидке підключення": {
       "n": 120,
-      "v": "ecabadc4b4c30373",
+      "v": "6394ad977c483c39",
       "f": "c42563af7ce2e5d1",
       "notes": "da39a3ee5e6b4b0d"
      },
@@ -727,7 +727,7 @@
      },
      "Налаштування": {
       "n": 102,
-      "v": "6ca77a9679d9b95e",
+      "v": "8afa2201226a8861",
       "f": "da39a3ee5e6b4b0d",
       "notes": "da39a3ee5e6b4b0d"
      },
@@ -785,9 +785,9 @@
       "f": "9661644ac5f7c7c8",
       "notes": "da39a3ee5e6b4b0d"
      },
-     "Щоденник мети": {
+     "Щоденник цілей": {
       "n": 8,
-      "v": "d8882f8bb6b90a06",
+      "v": "f86ebad7bd64dc63",
       "f": "da39a3ee5e6b4b0d",
       "notes": "da39a3ee5e6b4b0d"
      },
@@ -804,8 +804,8 @@
       "notes": "da39a3ee5e6b4b0d"
      }
     },
-    "order": "60e502bca8cf102d",
-    "props": "375b6e477c19ead6:da39a3ee5e6b4b0d"
+    "order": "77a900398896be93",
+    "props": "51e53a0ca1fa7e1f:da39a3ee5e6b4b0d"
    }
   },
   {
@@ -825,17 +825,17 @@
    },
    "d": {
     "sheets": {
-     "🎯 Моя мета": {
-      "n": 82,
-      "v": "cf39686a48110382",
+     "🎯 Мої цілі": {
+      "n": 90,
+      "v": "3a1ce2a54d89cc75",
       "f": "da39a3ee5e6b4b0d",
-      "notes": "de3c6ef5eeb1cd88"
+      "notes": "b9c80a95a6af120b"
      },
      "💳 Платежі": {
-      "n": 126,
-      "v": "123f444ead58ddf6",
+      "n": 130,
+      "v": "da37358c373ca0db",
       "f": "da39a3ee5e6b4b0d",
-      "notes": "a6fa52fbbed9658b"
+      "notes": "8707756f0bc4d5f1"
      },
      "Журнал": {
       "n": 75650,
@@ -845,9 +845,9 @@
      },
      "Регулярні": {
       "n": 911,
-      "v": "9679a13c356c6423",
-      "f": "d19cb701e20faba1",
-      "notes": "bc076ae8a744743c"
+      "v": "24381d5bb6522dd5",
+      "f": "17622f79da3c3810",
+      "notes": "90ffaaeeef14d9cc"
      },
      "Charts": {
       "n": 389,
@@ -870,12 +870,12 @@
      "🔔 Сповіщення": {
       "n": 142,
       "v": "7f1d263a2d4cefe8",
-      "f": "bb5d890b8ba71c9a",
-      "notes": "e61734fefc2f6078"
+      "f": "7121f70b986e2fef",
+      "notes": "4118a33eeab9f5e6"
      },
      "⚡ Швидке підключення": {
       "n": 120,
-      "v": "ecabadc4b4c30373",
+      "v": "6394ad977c483c39",
       "f": "c42563af7ce2e5d1",
       "notes": "da39a3ee5e6b4b0d"
      },
@@ -899,7 +899,7 @@
      },
      "Налаштування": {
       "n": 102,
-      "v": "eaf701bd2dcc87e0",
+      "v": "d576264fcb6d2688",
       "f": "da39a3ee5e6b4b0d",
       "notes": "da39a3ee5e6b4b0d"
      },
@@ -957,9 +957,9 @@
       "f": "9661644ac5f7c7c8",
       "notes": "da39a3ee5e6b4b0d"
      },
-     "Щоденник мети": {
+     "Щоденник цілей": {
       "n": 8,
-      "v": "d8882f8bb6b90a06",
+      "v": "f86ebad7bd64dc63",
       "f": "da39a3ee5e6b4b0d",
       "notes": "da39a3ee5e6b4b0d"
      },
@@ -976,8 +976,8 @@
       "notes": "da39a3ee5e6b4b0d"
      }
     },
-    "order": "60e502bca8cf102d",
-    "props": "86c64ffee0cc731c:cb43e9f7d74280ae"
+    "order": "77a900398896be93",
+    "props": "368be5ce2aeea53b:cb43e9f7d74280ae"
    }
   },
   {
@@ -985,17 +985,17 @@
    "info": {},
    "d": {
     "sheets": {
-     "🎯 Моя мета": {
-      "n": 84,
-      "v": "7f26f4c6da3e1e7b",
+     "🎯 Мої цілі": {
+      "n": 90,
+      "v": "c343612fef5701c4",
       "f": "da39a3ee5e6b4b0d",
-      "notes": "de3c6ef5eeb1cd88"
+      "notes": "b9c80a95a6af120b"
      },
      "💳 Платежі": {
-      "n": 129,
-      "v": "03c0478ea2d7d3e5",
+      "n": 133,
+      "v": "4a39e75f9d2d89b1",
       "f": "da39a3ee5e6b4b0d",
-      "notes": "a6fa52fbbed9658b"
+      "notes": "8707756f0bc4d5f1"
      },
      "Журнал": {
       "n": 75650,
@@ -1005,9 +1005,9 @@
      },
      "Регулярні": {
       "n": 911,
-      "v": "861d4a3f88b94360",
-      "f": "d19cb701e20faba1",
-      "notes": "6b998db07eb9d52c"
+      "v": "e9f193fa18d2ef5d",
+      "f": "17622f79da3c3810",
+      "notes": "28a325c8b2eb24f9"
      },
      "Charts": {
       "n": 389,
@@ -1030,12 +1030,12 @@
      "🔔 Сповіщення": {
       "n": 142,
       "v": "7f1d263a2d4cefe8",
-      "f": "bb5d890b8ba71c9a",
-      "notes": "e61734fefc2f6078"
+      "f": "7121f70b986e2fef",
+      "notes": "4118a33eeab9f5e6"
      },
      "⚡ Швидке підключення": {
       "n": 120,
-      "v": "ecabadc4b4c30373",
+      "v": "6394ad977c483c39",
       "f": "c42563af7ce2e5d1",
       "notes": "da39a3ee5e6b4b0d"
      },
@@ -1059,7 +1059,7 @@
      },
      "Налаштування": {
       "n": 102,
-      "v": "eaf701bd2dcc87e0",
+      "v": "d576264fcb6d2688",
       "f": "da39a3ee5e6b4b0d",
       "notes": "da39a3ee5e6b4b0d"
      },
@@ -1117,9 +1117,9 @@
       "f": "9661644ac5f7c7c8",
       "notes": "da39a3ee5e6b4b0d"
      },
-     "Щоденник мети": {
+     "Щоденник цілей": {
       "n": 8,
-      "v": "d8882f8bb6b90a06",
+      "v": "f86ebad7bd64dc63",
       "f": "da39a3ee5e6b4b0d",
       "notes": "da39a3ee5e6b4b0d"
      },
@@ -1136,8 +1136,8 @@
       "notes": "da39a3ee5e6b4b0d"
      }
     },
-    "order": "60e502bca8cf102d",
-    "props": "3ae410a8afbe3ac0:cb43e9f7d74280ae"
+    "order": "77a900398896be93",
+    "props": "ad7e69011b4e8e68:cb43e9f7d74280ae"
    }
   },
   {
@@ -1148,17 +1148,17 @@
    },
    "d": {
     "sheets": {
-     "🎯 Моя мета": {
-      "n": 84,
-      "v": "7f26f4c6da3e1e7b",
+     "🎯 Мої цілі": {
+      "n": 90,
+      "v": "c343612fef5701c4",
       "f": "da39a3ee5e6b4b0d",
-      "notes": "de3c6ef5eeb1cd88"
+      "notes": "b9c80a95a6af120b"
      },
      "💳 Платежі": {
-      "n": 129,
-      "v": "03c0478ea2d7d3e5",
+      "n": 133,
+      "v": "4a39e75f9d2d89b1",
       "f": "da39a3ee5e6b4b0d",
-      "notes": "a6fa52fbbed9658b"
+      "notes": "8707756f0bc4d5f1"
      },
      "Журнал": {
       "n": 75650,
@@ -1168,9 +1168,9 @@
      },
      "Регулярні": {
       "n": 911,
-      "v": "861d4a3f88b94360",
-      "f": "d19cb701e20faba1",
-      "notes": "6b998db07eb9d52c"
+      "v": "e9f193fa18d2ef5d",
+      "f": "17622f79da3c3810",
+      "notes": "28a325c8b2eb24f9"
      },
      "Charts": {
       "n": 389,
@@ -1193,12 +1193,12 @@
      "🔔 Сповіщення": {
       "n": 142,
       "v": "0a66e90fc824e839",
-      "f": "bb5d890b8ba71c9a",
-      "notes": "e61734fefc2f6078"
+      "f": "7121f70b986e2fef",
+      "notes": "4118a33eeab9f5e6"
      },
      "⚡ Швидке підключення": {
       "n": 120,
-      "v": "ecabadc4b4c30373",
+      "v": "6394ad977c483c39",
       "f": "c42563af7ce2e5d1",
       "notes": "da39a3ee5e6b4b0d"
      },
@@ -1222,7 +1222,7 @@
      },
      "Налаштування": {
       "n": 102,
-      "v": "eaf701bd2dcc87e0",
+      "v": "d576264fcb6d2688",
       "f": "da39a3ee5e6b4b0d",
       "notes": "da39a3ee5e6b4b0d"
      },
@@ -1280,9 +1280,9 @@
       "f": "9661644ac5f7c7c8",
       "notes": "da39a3ee5e6b4b0d"
      },
-     "Щоденник мети": {
+     "Щоденник цілей": {
       "n": 8,
-      "v": "d8882f8bb6b90a06",
+      "v": "f86ebad7bd64dc63",
       "f": "da39a3ee5e6b4b0d",
       "notes": "da39a3ee5e6b4b0d"
      },
@@ -1299,8 +1299,8 @@
       "notes": "da39a3ee5e6b4b0d"
      }
     },
-    "order": "60e502bca8cf102d",
-    "props": "4163a4b98cdd6b80:cb43e9f7d74280ae"
+    "order": "77a900398896be93",
+    "props": "03a2c91bf02d41ec:cb43e9f7d74280ae"
    }
   },
   {
@@ -1338,17 +1338,17 @@
    },
    "d": {
     "sheets": {
-     "🎯 Моя мета": {
-      "n": 84,
-      "v": "7f26f4c6da3e1e7b",
+     "🎯 Мої цілі": {
+      "n": 90,
+      "v": "c343612fef5701c4",
       "f": "da39a3ee5e6b4b0d",
-      "notes": "de3c6ef5eeb1cd88"
+      "notes": "b9c80a95a6af120b"
      },
      "💳 Платежі": {
-      "n": 129,
-      "v": "03c0478ea2d7d3e5",
+      "n": 133,
+      "v": "4a39e75f9d2d89b1",
       "f": "da39a3ee5e6b4b0d",
-      "notes": "a6fa52fbbed9658b"
+      "notes": "8707756f0bc4d5f1"
      },
      "Журнал": {
       "n": 75650,
@@ -1358,9 +1358,9 @@
      },
      "Регулярні": {
       "n": 911,
-      "v": "861d4a3f88b94360",
-      "f": "d19cb701e20faba1",
-      "notes": "6b998db07eb9d52c"
+      "v": "e9f193fa18d2ef5d",
+      "f": "17622f79da3c3810",
+      "notes": "28a325c8b2eb24f9"
      },
      "Charts": {
       "n": 389,
@@ -1383,12 +1383,12 @@
      "🔔 Сповіщення": {
       "n": 143,
       "v": "7b65abb04d516d98",
-      "f": "bb5d890b8ba71c9a",
-      "notes": "e61734fefc2f6078"
+      "f": "7121f70b986e2fef",
+      "notes": "4118a33eeab9f5e6"
      },
      "⚡ Швидке підключення": {
       "n": 120,
-      "v": "ecabadc4b4c30373",
+      "v": "6394ad977c483c39",
       "f": "c42563af7ce2e5d1",
       "notes": "da39a3ee5e6b4b0d"
      },
@@ -1412,7 +1412,7 @@
      },
      "Налаштування": {
       "n": 102,
-      "v": "eaf701bd2dcc87e0",
+      "v": "d576264fcb6d2688",
       "f": "da39a3ee5e6b4b0d",
       "notes": "da39a3ee5e6b4b0d"
      },
@@ -1470,9 +1470,9 @@
       "f": "9661644ac5f7c7c8",
       "notes": "da39a3ee5e6b4b0d"
      },
-     "Щоденник мети": {
+     "Щоденник цілей": {
       "n": 8,
-      "v": "d8882f8bb6b90a06",
+      "v": "f86ebad7bd64dc63",
       "f": "da39a3ee5e6b4b0d",
       "notes": "da39a3ee5e6b4b0d"
      },
@@ -1489,8 +1489,8 @@
       "notes": "da39a3ee5e6b4b0d"
      }
     },
-    "order": "60e502bca8cf102d",
-    "props": "205e5bed1be5b7ae:cb43e9f7d74280ae"
+    "order": "77a900398896be93",
+    "props": "bd1e1d417f4b8e28:cb43e9f7d74280ae"
    }
   },
   {
@@ -1501,17 +1501,17 @@
    },
    "d": {
     "sheets": {
-     "🎯 Моя мета": {
-      "n": 82,
-      "v": "102cc142e3007e9b",
+     "🎯 Мої цілі": {
+      "n": 90,
+      "v": "15fa5b5cec50ee64",
       "f": "da39a3ee5e6b4b0d",
-      "notes": "de3c6ef5eeb1cd88"
+      "notes": "b9c80a95a6af120b"
      },
      "💳 Платежі": {
-      "n": 129,
-      "v": "5d27388a75111404",
+      "n": 133,
+      "v": "cce048e71f712a30",
       "f": "da39a3ee5e6b4b0d",
-      "notes": "a6fa52fbbed9658b"
+      "notes": "8707756f0bc4d5f1"
      },
      "Журнал": {
       "n": 75652,
@@ -1521,9 +1521,9 @@
      },
      "Регулярні": {
       "n": 911,
-      "v": "861d4a3f88b94360",
-      "f": "d19cb701e20faba1",
-      "notes": "6b998db07eb9d52c"
+      "v": "e9f193fa18d2ef5d",
+      "f": "17622f79da3c3810",
+      "notes": "28a325c8b2eb24f9"
      },
      "Charts": {
       "n": 389,
@@ -1546,12 +1546,12 @@
      "🔔 Сповіщення": {
       "n": 143,
       "v": "7b65abb04d516d98",
-      "f": "bb5d890b8ba71c9a",
-      "notes": "e61734fefc2f6078"
+      "f": "7121f70b986e2fef",
+      "notes": "4118a33eeab9f5e6"
      },
      "⚡ Швидке підключення": {
       "n": 120,
-      "v": "ecabadc4b4c30373",
+      "v": "6394ad977c483c39",
       "f": "c42563af7ce2e5d1",
       "notes": "da39a3ee5e6b4b0d"
      },
@@ -1575,7 +1575,7 @@
      },
      "Налаштування": {
       "n": 102,
-      "v": "eaf701bd2dcc87e0",
+      "v": "d576264fcb6d2688",
       "f": "da39a3ee5e6b4b0d",
       "notes": "da39a3ee5e6b4b0d"
      },
@@ -1633,9 +1633,9 @@
       "f": "9661644ac5f7c7c8",
       "notes": "da39a3ee5e6b4b0d"
      },
-     "Щоденник мети": {
+     "Щоденник цілей": {
       "n": 8,
-      "v": "d8882f8bb6b90a06",
+      "v": "f86ebad7bd64dc63",
       "f": "da39a3ee5e6b4b0d",
       "notes": "da39a3ee5e6b4b0d"
      },
@@ -1652,8 +1652,8 @@
       "notes": "da39a3ee5e6b4b0d"
      }
     },
-    "order": "60e502bca8cf102d",
-    "props": "291fe17720950235:cb43e9f7d74280ae"
+    "order": "77a900398896be93",
+    "props": "b1dfe1bdaa412ad6:cb43e9f7d74280ae"
    }
   }
  ]

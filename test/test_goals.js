@@ -3,7 +3,7 @@ const assert = require('assert'), vm = require('vm');
 const { makeEnv } = require('./gasmock'), kit = require('./perfkit');
 const K = (c, s) => vm.runInContext(s, c);
 let n = 0; const t = (name, fn) => { fn(); n++; console.log('ok', name); };
-const TZ = 'Europe/Kiev', GOAL = '🎯 Моя мета', WAIT = '⏳ чекаємо', PLAN = 'план', FACT = '✅ факт', BOT = '123456789:' + 'A'.repeat(35);
+const TZ = 'Europe/Kiev', GOAL = '🎯 Мої цілі', WAIT = '⏳ чекаємо', PLAN = 'план', FACT = '✅ факт', BOT = '123456789:' + 'A'.repeat(35);
 const eq = (a, b, m) => assert.strictEqual(JSON.stringify(a), JSON.stringify(b), m), sp = s => String(s === null || s === undefined ? '' : s).replace(/\u00a0/g, ' ');
 const at = (k, hm) => Date.parse(k + 'T' + (hm || '10:00') + ':00+02:00');
 const FX = [{ currencyCodeA: 840, currencyCodeB: 980, rateBuy: 39, rateSell: 40 }, { currencyCodeA: 978, currencyCodeB: 980, rateBuy: 49, rateSell: 50 }];
@@ -12,7 +12,7 @@ const BASE = [['Зарплата тест', 'Зарплата', 31000, 7, 'що�
 const DEBT = ['Телефон', 'Кредит / розстрочка', 4000, 25, 'щомісяця', '2026-12-25', '', '', 'так', '', 'частинами', 16000, 0];
 const G = env => env.ss.getSheetByName(GOAL), GL = env => K(env.ctx, 'GL'), R = env => env.ss.getSheetByName('Регулярні');
 const state = env => JSON.parse(env.docProps.getProperty('goal_state') || 'null'), five = env => JSON.parse(env.docProps.getProperty('five') || 'null');
-/** Клітинка: ключ GL або [ключ, зсув] (рядки блоку мети). */
+/** Клітинка: ключ GL або [ключ, зсув] (рядки блоку цілі). */
 const cell = (env, k, c) => G(env).getRange(Array.isArray(k) ? GL(env)[k[0]] + k[1] : GL(env)[k], c || 2);
 const edit = (env, k, v, c) => { const x = cell(env, k, c); x.setValue(v); env.ctx.mbsEdit({ range: x, source: env.ss }); kit.recalc(env); };
 const shown = (env, r) => !G(env).isRowHiddenByUser(r), say = (env, i) => sp(cell(env, ['m' + i, 4], 1).getValue()).replace(/^[▰▱]+ /, '').replace('\n', ' / ');
@@ -69,48 +69,48 @@ t('бюджети: «Довідник» рахується понад щоміс
   eq(c.goalBuds_([rule(), xmas], [], { 'Подарунки': { plan: 8000 } }, { 'Подарунки': { plan: 8000 } }, '2027-12-05').per, 17700, 'у грудні «Довідник» показує той самий бюджет: удруге не рахуємо');
 });
 
-t('одна мета: на аркуші лише рядок «➕ Ще одна мета», решти блоків не видно, дата та сама, у стані інших цілей немає', () => {
-  const env = setup(), L = GL(env); eq([state(env).date, state(env).all, shown(env, L.m0), shown(env, L.m2 + 4), shown(env, L.moreAdd), cell(env, 'moreAdd').getValue(), cell(env, 'head').getValue()], ['2027-08-16', [], false, false, true, '➕ Ще одна мета', 'Головна мета']);
+t('одна ціль: на аркуші лише рядок «➕ Ще одна ціль», решти блоків не видно, дата та сама, у стані інших цілей немає', () => {
+  const env = setup(), L = GL(env); eq([state(env).date, state(env).all, shown(env, L.m0), shown(env, L.m2 + 4), shown(env, L.moreAdd), cell(env, 'moreAdd').getValue(), cell(env, 'head').getValue()], ['2027-08-16', [], false, false, true, '➕ Ще одна ціль', 'Головна ціль']);
   const win = o => sp(env.ctx.goalTexts_(Object.assign({}, state(env), { win: Object.assign({ names: ['Ноутбук'], per: 4090 }, o) })).win); eq([win({ ym: '2027-09', day: '2027-09-17' }), win({ ym: '2028-03', day: '2028-03-17' }), win({ ym: '2028-03', day: '' })],
     ['17.09', '17.03.2028', 'у березні 2028'].map(x => 'Найближче: ' + x + ' закриється «Ноутбук», 4 090 ₴ на місяць вільні.'), 'не цього року: з роком');
 });
 
 t('➕: блок відкривається з часткою 20 %; вписали, що й скільки: у кожної своя дата, головна далі; змінили частку: перерахувались обидві; стерли: блок зник, дата повернулась', () => {
   const env = setup(), L = GL(env); edit(env, 'moreAdd', true, 1);
-  eq([cell(env, 'moreAdd', 1).getValue(), shown(env, L.m0), shown(env, L.m1), cell(env, ['m0', 0], 1).getValue(), cell(env, ['m0', 2]).getValue(), say(env, 0)], [false, true, false, 'Друга мета', 20, 'Впишіть, що й скільки. Частка: скільки з вільних грошей щомісяця йде сюди.']);
+  eq([cell(env, 'moreAdd', 1).getValue(), shown(env, L.m0), shown(env, L.m1), cell(env, ['m0', 0], 1).getValue(), cell(env, ['m0', 2]).getValue(), say(env, 0)], [false, true, false, 'Друга ціль', 20, 'Впишіть, що й скільки. Частка: скільки з вільних грошей щомісяця йде сюди.']);
   edit(env, ['m0', 0], 'Відпочинок'); eq(say(env, 0), 'Впишіть, скільки потрібно.'); edit(env, ['m0', 1], '20 тис.');
-  eq([cell(env, ['m0', 1]).getValue(), say(env, 0), state(env).date, state(env).all.map(x => [x.i, x.name, x.share, x.date]), cell(env, 'head').getValue()], [20000, '0 % · є 0 ₴ з 20 000 ₴ / Серпень 2027', '2027-09-15', [[-1, 'Дім', 0.8, '2027-09-15'], [0, 'Відпочинок', 0.2, '2027-08-31']], 'Головна мета · 80 % вільних']);
-  edit(env, ['m0', 2], 0.5); eq([cell(env, ['m0', 2]).getValue(), say(env, 0), state(env).all.map(x => x.date), cell(env, 'head').getValue()], [50, '0 % · є 0 ₴ з 20 000 ₴ / Травень 2027', ['2027-09-15', '2027-05-31'], 'Головна мета · 50 % вільних'], '«50%» таблиця сама робить числом 0,5');
-  edit(env, ['m0', 3], 5000); eq([say(env, 0), state(env).date], ['25 % · є 5 000 ₴ з 20 000 ₴ / Травень 2027', '2027-09-08']); edit(env, ['m0', 3], 20000); eq([say(env, 0), state(env).date, cell(env, 'head').getValue()], ['100 % · є 20 000 ₴ з 20 000 ₴ / Зібрано! 🎉 Частка йде іншим.', '2027-08-16', 'Головна мета']);
+  eq([cell(env, ['m0', 1]).getValue(), say(env, 0), state(env).date, state(env).all.map(x => [x.i, x.name, x.share, x.date]), cell(env, 'head').getValue()], [20000, '0 % · є 0 ₴ з 20 000 ₴ / Серпень 2027', '2027-09-15', [[-1, 'Дім', 0.8, '2027-09-15'], [0, 'Відпочинок', 0.2, '2027-08-31']], 'Головна ціль · 80 % вільних']);
+  edit(env, ['m0', 2], 0.5); eq([cell(env, ['m0', 2]).getValue(), say(env, 0), state(env).all.map(x => x.date), cell(env, 'head').getValue()], [50, '0 % · є 0 ₴ з 20 000 ₴ / Травень 2027', ['2027-09-15', '2027-05-31'], 'Головна ціль · 50 % вільних'], '«50%» таблиця сама робить числом 0,5');
+  edit(env, ['m0', 3], 5000); eq([say(env, 0), state(env).date], ['25 % · є 5 000 ₴ з 20 000 ₴ / Травень 2027', '2027-09-08']); edit(env, ['m0', 3], 20000); eq([say(env, 0), state(env).date, cell(env, 'head').getValue()], ['100 % · є 20 000 ₴ з 20 000 ₴ / Зібрано! 🎉 Частка йде іншим.', '2027-08-16', 'Головна ціль']);
   [3, 2, 1, 0].forEach(k => edit(env, ['m0', k], '')); eq([shown(env, L.m0), state(env).all, state(env).date, env.docProps.getProperty('goal_more')], [false, [], '2027-08-16', '0']);
 });
 
 t('до чотирьох цілей; частки разом понад 100 %: головній нічого й так і сказано; валюта й банка; «📦 Перенести дані» несе все', () => {
   const env = setup({ jars: [['Мандри', 6000, env0 => '', '']].map(r => [r[0], '', 6000, '']), more: [['Відпочинок', 20000, 60, 'Мандри'], ['Ноутбук', '500 $', 60, ''], ['Курси', 9000, '', '']] }), L = GL(env), s = state(env);
-  eq([s.all.map(x => [x.name, Math.round(x.share * 100)]), cell(env, 'head').getValue(), shown(env, L.m2), shown(env, L.moreAdd)], [[['Дім', 0], ['Відпочинок', 50], ['Ноутбук', 50], ['Курси', 0]], 'Головна мета · 0 % вільних', true, false]);
+  eq([s.all.map(x => [x.name, Math.round(x.share * 100)]), cell(env, 'head').getValue(), shown(env, L.m2), shown(env, L.moreAdd)], [[['Дім', 0], ['Відпочинок', 50], ['Ноутбук', 50], ['Курси', 0]], 'Головна ціль · 0 % вільних', true, false]);
   assert.ok(/^30 % · є 6 000 ₴ з 20 000 ₴ \/ .* · частки разом понад 100 %$/.test(say(env, 0)) && /^0 % · є 0 \$ з 500 \$ \/ /.test(say(env, 1)), say(env, 0) + say(env, 1)); eq(say(env, 2), '0 % · є 0 ₴ з 9 000 ₴ / Впишіть частку, і буде дата.'); eq(cell(env, ['m1', 1]).getValue(), '500 $');
   const dst = setup({ goal: false }); dst.ctx.migrateCore_(env.ss, dst.ss); eq([0, 1, 2].map(i => [0, 1, 2, 3].map(k => cell(dst, ['m' + i, k]).getValue())), [['Відпочинок', 20000, 60, 'Мандри'], ['Ноутбук', '500 $', 60, ''], ['Курси', 9000, '', '']]);
-  const c = env.ctx, b = (sum, have) => c.goalBlock_(['X', sum, '15%', have], 0); edit(env, ['m2', 3], 'Мандри'); eq(say(env, 2), '⚠️ Ця банка вже в іншої мети: гроші рахуються двічі. Оберіть окрему.'); edit(env, 'resJar', 'мандри'); assert.ok(/^⚠️ Це та сама банка, що й мета/.test(cell(env, 'resSay', 1).getValue())); edit(env, 'resJar', ''); edit(env, ['m2', 3], '');
-  edit(env, ['m1', 3], '4 000 ₴'); eq(say(env, 1).split(' / ')[0], '20 % · є 100 $ з 500 $', 'гривні на мету в доларах: за курсом');
+  const c = env.ctx, b = (sum, have) => c.goalBlock_(['X', sum, '15%', have], 0); edit(env, ['m2', 3], 'Мандри'); eq(say(env, 2), '⚠️ Ця банка вже в іншої цілі: гроші рахуються двічі. Оберіть окрему.'); edit(env, 'resJar', 'мандри'); assert.ok(/^⚠️ Це та сама банка, що й ціль/.test(cell(env, 'resSay', 1).getValue())); edit(env, 'resJar', ''); edit(env, ['m2', 3], '');
+  edit(env, ['m1', 3], '4 000 ₴'); eq(say(env, 1).split(' / ')[0], '20 % · є 100 $ з 500 $', 'гривні на ціль в доларах: за курсом');
   eq([b('500 $', '12 000').typed, b('1,2 млн', 'Мандри').jar, b(700, 0).typed, b('3 000 €', '').cur, b(1, '4 тис').typed, b(1, '').share], [12000, 'Мандри', 0, '€', 4000, 0.15]);
 });
 
-t('закрився платіж: питання, кому віддати його гроші; відповідь міняє частки так, щоб уся сума пішла туди, або щомісячне в запас; одна мета без запасу чи мінус: не питаємо', () => {
+t('закрився платіж: питання, кому віддати його гроші; відповідь міняє частки так, щоб уся сума пішла туди, або щомісячне в запас; одна ціль без запасу чи мінус: не питаємо', () => {
   const close = env => { const i = 5 + R(env).getRange('A5:A54').getValues().findIndex(r => r[0] === 'Телефон'); R(env).getRange(i, 16).setValue(env.D('2027-03-10')); env.ctx.regPlansSync_(env.ss); kit.recalc(env); env.ctx.goalSync_(env.ss, null, { force: true }); };
   const ask = env => { const L = GL(env); for (let r = L.q; r < L.q + 8; r++) if (/^freed\|/.test(String(G(env).getRange(r, 6).getValue()))) return r; return 0; }, o = { bot: true, reg: [DEBT], more: [['Відпочинок', 40000, 25, '']], res: { resHave: 1100, resPer: 900 } };
   const env = setup(o); eq([ask(env), state(env).months[0].free], [0, 15100]); close(env); const r = ask(env); eq(sp(G(env).getRange(r, 1).getValue()), '🏆 «Телефон» закрито\n4 000 ₴ на місяць вільні: куди їх?'); eq(five(env).free, [{ name: 'Телефон', per: 4000 }]);
-  eq(G(env).getRange(r, 2).getDataValidation().values || String(G(env).getRange(r, 6).getValue()).split('\t')[1], 'як і раніше, за частками|на мету «Дім»|на мету «Відпочинок»|у запас'); assert.ok(env.tg.some(x => /🏆 «Телефон» закрито\. 4 000 ₴ на місяць тепер ваші\./.test(x)));
+  eq(G(env).getRange(r, 2).getDataValidation().values || String(G(env).getRange(r, 6).getValue()).split('\t')[1], 'як і раніше, за частками|на ціль «Дім»|на ціль «Відпочинок»|у запас'); assert.ok(env.tg.some(x => /🏆 «Телефон» закрито\. 4 000 ₴ на місяць тепер ваші\./.test(x)));
   // було: 15 100 × 25 % = 3 775; стало 3 775 + 4 000 з 19 100: 41 %
-  const put = v => { const x = G(env).getRange(r, 2); x.setValue(v); env.ctx.mbsEdit({ range: x, source: env.ss }); kit.recalc(env); }; put('на мету «Відпочинок»'); eq([cell(env, ['m0', 2]).getValue(), cell(env, 'head').getValue(), five(env).free], [41, 'Головна мета · 59 % вільних', []]);
-  const log = env.ss.getSheetByName('Щоденник мети'); eq(log.getRange(log.getLastRow(), 8).getValue().replace(/\u00a0/g, ' '), 'Закрито «Телефон»: 4 000 ₴ на мету «Відпочинок»');
+  const put = v => { const x = G(env).getRange(r, 2); x.setValue(v); env.ctx.mbsEdit({ range: x, source: env.ss }); kit.recalc(env); }; put('на ціль «Відпочинок»'); eq([cell(env, ['m0', 2]).getValue(), cell(env, 'head').getValue(), five(env).free], [41, 'Головна ціль · 59 % вільних', []]);
+  const log = env.ss.getSheetByName('Щоденник цілей'); eq(log.getRange(log.getLastRow(), 8).getValue().replace(/\u00a0/g, ' '), 'Закрито «Телефон»: 4 000 ₴ на ціль «Відпочинок»');
   const res = setup(o); close(res); const q = G(res).getRange(ask(res), 2); q.setValue('у запас'); res.ctx.mbsEdit({ range: q, source: res.ss }); eq([cell(res, 'resPer').getValue(), cell(res, ['m0', 2]).getValue()], [4900, 25]);
-  const main = setup(o); close(main); const z = G(main).getRange(ask(main), 2); z.setValue('на мету «Дім»'); main.ctx.mbsEdit({ range: z, source: main.ss }); eq(cell(main, ['m0', 2]).getValue(), 20);
+  const main = setup(o); close(main); const z = G(main).getRange(ask(main), 2); z.setValue('на ціль «Дім»'); main.ctx.mbsEdit({ range: z, source: main.ss }); eq(cell(main, ['m0', 2]).getValue(), 20);
   [{ reg: [DEBT] }, { reg: [DEBT, ['Ще оренда', 'Оренда житла', 19000, 9, 'щомісяця']], more: o.more }].forEach(x => { const e = setup(x); close(e); eq([ask(e), five(e).free || []], [0, []]); });
   const c = env.ctx, all = [{ share: 0.5 }, { share: 0.3 }, { share: 0.2 }]; eq([c.moreShift_(all, 10000, 2000, 1), c.moreShift_(all, 10000, 2000, 0), c.moreShift_([{ share: 0 }, { share: 0.335 }, { share: 0.335 }, { share: 0.33 }], 30000, 0, 1)], [[40, 44, 16], [60, 24, 16], [0, 33, 34, 33]]);
-  eq([c.freedList_({ all: [], res: null }), c.freedList_({ all: [], res: 0 }), c.freedList_({ all: [{ name: 'А' }, { name: 'Б', done: true }], res: null })], [[], ['на мету', 'у запас'], []]);
+  eq([c.freedList_({ all: [], res: null }), c.freedList_({ all: [], res: 0 }), c.freedList_({ all: [{ name: 'А' }, { name: 'Б', done: true }], res: null })], [[], ['на ціль', 'у запас'], []]);
 });
 
-t('останній тиждень місяця: «чим не схожий на звичайний»: що, скільки, ще щось: разові плани в журналі, дата мети рухається; «звичайний»: більше не питаємо', () => {
+t('останній тиждень місяця: «чим не схожий на звичайний»: що, скільки, ще щось: разові плани в журналі, дата цілі рухається; «звичайний»: більше не питаємо', () => {
   const env = setup({ at: '2027-03-26' }), c = env.ctx, L = GL(env), row = () => { for (let r = L.q; r < L.q + 8; r++) if (/^mon\|/.test(String(G(env).getRange(r, 6).getValue()))) return r; return 0; }, text = r => sp(G(env).getRange(r, 1).getValue()), put = (r, v) => { const x = G(env).getRange(r, 2); x.setValue(v); c.mbsEdit({ range: x, source: env.ss }); kit.recalc(env); };
   eq(row(), 0); kit.freeze(env, at('2027-03-26', '18:05')); c.fiveIfDue_(env.ss); const r = row(), d0 = state(env).date; eq([text(r), five(env).mon], ['Квітень 2027\nчим не схожий на звичайний?', { ym: '2027-04', what: '', n: 0 }]);
   put(r, 'подарунок чи свято'); eq([row(), text(r), G(env).getRange(r, 2).getValue()], [r, 'Квітень 2027\nподарунок чи свято: скільки приблизно?', '']); put(r, 'не знаю'); eq(text(r), '⚠️ Квітень 2027\nнапишіть суму числом'); put(r, '3 000'); eq(text(r), 'Квітень 2027\nще щось?');
@@ -135,7 +135,7 @@ t('свята: з листопада раз на рік: бюджет на гр�
 
 t('п\'ятниця й день доходу з кількома цілями: «Поруч: …» з датами, вільне за частками; зібралась друга: тихо радіємо; «➕ Платіж»: разове наступного місяця рухає дату, нинішнього: лише коли картки не вистачить', () => {
   const env = setup({ bot: true, more: [['Відпочинок', 40000, 25, '']] }), c = env.ctx, s = state(env); assert.ok(/Поруч: Відпочинок: жовтень 2027\./.test(sp(c.fiveText_(s, five(env), 0, 'x', 0))), sp(c.fiveText_(s, five(env), 0, 'x', 0)));
-  const I = o => sp(c.incText_(Object.assign({ sum: 26000, next: '2027-04-07', must: 0, life: 0, res: 0, free: 3010, goal: 'Дім' }, o))); eq([I({ all: s.all }), I({ all: [] })], ['💰 Прийшло 26 000 ₴. До 07.04: На цілі можна 3 010 ₴: Дім 2 260 ₴, Відпочинок 750 ₴.', '💰 Прийшло 26 000 ₴. До 07.04: На мету «Дім» можна 3 010 ₴.']);
+  const I = o => sp(c.incText_(Object.assign({ sum: 26000, next: '2027-04-07', must: 0, life: 0, res: 0, free: 3010, goal: 'Дім' }, o))); eq([I({ all: s.all }), I({ all: [] })], ['💰 Прийшло 26 000 ₴. До 07.04: На цілі можна 3 010 ₴: Дім 2 260 ₴, Відпочинок 750 ₴.', '💰 Прийшло 26 000 ₴. До 07.04: На ціль «Дім» можна 3 010 ₴.']);
   edit(env, ['m0', 3], 40000); assert.ok(env.tg.some(x => x === '🎉 Відпочинок: зібрано! Її частка йде іншим цілям.'), env.tg.join('|'));
   const f = c.goalFacts_(env.ss), one = (o, key, cat, sum) => c.goalOne_(Object.assign({}, f, { end: 5000, room: {}, onesBy: {} }, o), key, cat, sum); eq([one({}, '2027-04-10', 'Подарунки', 2000), one({ room: { 'Подарунки': 1500 }, onesBy: { '2027-04|Подарунки': 1000 } }, '2027-04-10', 'Подарунки', 2000), one({}, '2027-04-10', '', -700)], [{ ones: [{ ym: '2027-04', sum: -2000 }] }, { ones: [{ ym: '2027-04', sum: -1500 }] }, { ones: [{ ym: '2027-04', sum: 700 }] }]);
   eq([one({}, '2027-03-20', '', 4000), one({}, '2027-03-20', '', 7000), one({ end: -1000 }, '2027-03-20', '', 700), one({ end: -1000 }, '2027-03-20', '', -400), one({ end: null }, '2027-03-20', '', 700)], [{ once: 0 }, { once: -2000 }, { once: -700 }, { once: 400 }, { once: -700 }]);
@@ -144,7 +144,7 @@ t('п\'ятниця й день доходу з кількома цілями: �
 t('усі борги одним рядком: ліміт, банк, люди, скільки коштують на місяць; невідомий залишок названо, а не вигадано; боргів немає: рядка не видно', () => {
   const env = setup({ reg: [DEBT, ['Каса', 'Кредит / розстрочка', 1100, 12, 'щомісяця', '2026-12-12', '', '', 'так', '', 'розстрочка', '', 130], ['Сусід', 'Повернення боргу', 1430, 14, 'щомісяця', '2027-03-14', '', '', 'так', '', 'позика: я винен', 4290, 0]],
     rows: [['2027-03-04', 310, 'Комісії й відсотки банку', 'відсотки', FACT, -310], ['2027-01-20', 990, 'Комісії й відсотки банку', 'давня', FACT, -990]] }), c = env.ctx, L = GL(env), text = () => sp(cell(env, 'owe', 1).getValue());
-  eq([text(), shown(env, L.owe)], ['💳 Усі борги разом: 20 290 ₴ (частинами й кредити 16 000 ₴, людям 4 290 ₴). Ще 1 без «Лишилось»: його тут немає. Комісії й відсотки: ≈ 440 ₴ на місяць.', true]);
+  eq([text(), shown(env, L.owe)], ['💳 Усі борги разом: 20 290 ₴ (частинами й кредити 16 000 ₴, людям 4 290 ₴). Ще 1 без суми: його тут немає. Комісії й відсотки: ≈ 440 ₴ на місяць.', true]);
   const f = c.goalFacts_(env.ss); assert.ok(/^💳 Усі борги разом: 32 290 ₴ \(ліміт 12 000 ₴, частинами/.test(sp(c.goalOwe_(Object.assign({}, f, { limit: 12000 }))))); eq(sp(c.goalOwe_(Object.assign({}, f, { lines: [], limit: 700, src: { rows: [] } }))), '💳 Усі борги разом: 700 ₴.');
   const no = setup(); eq([sp(cell(no, 'owe', 1).getValue()), shown(no, L.owe)], ['', false]);
 });
@@ -153,7 +153,7 @@ t('крок 64 на таблиці з 0.10.0: блоки сховані, впи�
   const env = setup({ res: { resHave: 1100, resPer: 900 } }), c = env.ctx, L = GL(env), g = G(env), d = state(env).date, v = g.getRange(L.resHead, 1, 45, 2).getValues();
   g.getRange(L.m0, 1, 70, 2).breakApart(); g.getRange(L.m0, 1, 70, 2).clearDataValidations(); g.getRange(L.m0, 1, 70, 2).setValues(Array.from({ length: 70 }, (x, i) => v[i] || ['', '']));      // будова 0.10.0: одразу «Запас»
   eq(c.goalLaid_(g), false); env.docProps.setProperty('schema_v', '63'); const r = c.schemaRun_(env.ss); eq([r.rep.err, r.rep.steps.filter(x => x.lines[0] !== 'уже було').map(x => x.v)], ['', [64]]);
-  eq([cell(env, 'name').getValue(), cell(env, 'sum').getValue(), cell(env, 'resHave').getValue(), cell(env, 'resPer').getValue(), cell(env, 'work').getValue(), shown(env, L.m0), cell(env, 'moreAdd').getValue(), state(env).date], ['Дім', 90000, 1100, 900, '💼 Є друга робота чи замовлення: вести окремо', false, '➕ Ще одна мета', d]); eq(c.schemaRun_(env.ss).ran, false);
+  eq([cell(env, 'name').getValue(), cell(env, 'sum').getValue(), cell(env, 'resHave').getValue(), cell(env, 'resPer').getValue(), cell(env, 'work').getValue(), shown(env, L.m0), cell(env, 'moreAdd').getValue(), state(env).date], ['Дім', 90000, 1100, 900, '💼 Є друга робота чи замовлення: вести окремо', false, '➕ Ще одна ціль', d]); eq(c.schemaRun_(env.ss).ran, false);
 });
 
 console.log(n + ' tests passed');

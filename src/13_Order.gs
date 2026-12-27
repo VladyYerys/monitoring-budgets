@@ -81,7 +81,7 @@ function mbsEdit(e) {
   if (isModulesEdit_(e.range)) { journalTouch_(); try { modulesIfChanged_(e.range.getSheet().getParent()); } catch (x) { /* застосує mbsTick */ } return; }
   if (isRegLimitEdit_(e.range)) { journalTouch_(); try { regLimitConfirm_(e.range.getSheet().getParent()); } catch (x) { /* «так» лишилось: спробуйте ще раз */ } return; }
   const name = e.range.getSheet().getName();
-  if (name === GOAL_SHEET) { try { goalEdit_(e); } catch (x) { /* порахує mbsTick (goal_due) */ } return; }   // версія 0.7.0: мету змінено: дата одразу
+  if (name === GOAL_SHEET) { try { goalEdit_(e); } catch (x) { /* порахує mbsTick (goal_due) */ } return; }   // версія 0.7.0: ціль змінено: дата одразу
   if (name === PAY_SHEET) { try { payEdit_(e); } catch (x) { payFail_(e.range.getSheet()); } return; }   // версія 1.1.0: «💳 Платежі»: жовті клітинки, галочки й форми
   if (name === WORK_SHEET) { try { workEdit_(e); } catch (x) { /* порахує mbsTick (reg_edit) */ } return; }   // версія 0.9.1: завдання другої роботи
   if (name === REG_SHEET) { try { regLimitDayEdit_(e.range); } catch (x) { /* лише день біля числа */ } }   // версія 1.0.1 (B-59)
@@ -141,8 +141,8 @@ function mbsTickDo_() {
   step('month', monthCloseIfDue_);                                        // закриття місяця в «Історії місяців»
   step('month', monthsYearIfDue_);                                        // новий рік на «Місяцях» (раз на рік)
   step('fop', fopIfDue_);                                                 // плани ФОП
-  step('reg', regIfDue_);                                                 // регулярні плани (і дата мети)
-  step('goal', goalIfDue_);                                               // дата мети: змінилась банка чи клітинки мети
+  step('reg', regIfDue_);                                                 // регулярні плани (і дата цілі)
+  step('goal', goalIfDue_);                                               // дата цілі: змінилась банка чи клітинки цілі
   step('five', fiveIfDue_);                                               // «П'ять хвилин»: новий тиждень, відповідь боту
   step('eve', eveningIfDue_);                                             // увечері, лише в день витрат на роботу
   step('cal', calIfDue_);                                                 // помилка в cal_err

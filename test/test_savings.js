@@ -138,7 +138,7 @@ t('B-26: «Переказ на картку», який ви 4 рази пост
   assert.strictEqual(run([op('w3', -9000)], rent).drafts[0].c, 'Оренда житла');
 });
 
-t('імпорт Mono: банки з Mono стають своїми й рядками «💰 Накопичення» (залишок, мета, оновлено); закрита: 0; «не вести» не чіпає; депозит: рядок «Депозит»; звіт', () => {
+t('імпорт Mono: банки з Mono стають своїми й рядками «💰 Накопичення» (залишок, ціль, оновлено); закрита: 0; «не вести» не чіпає; депозит: рядок «Депозит»; звіт', () => {
   const state = { items: [], jars: [{ id: 'jA', title: 'На відпустку 🌴', balance: 1836000, goal: 4000000, currencyCode: 980 },
     { id: 'jB', title: 'На ремонт', balance: 63000, goal: 0, currencyCode: 980 }, { id: 'jC', title: 'USD банка', balance: 10000, goal: 0, currencyCode: 840 }],
     accounts: [{ id: 'acc1', currencyCode: 980, type: 'black', creditLimit: 0, balance: 4000000, iban: 'UA00TEST', maskedPan: ['000000******4321'] }] };
@@ -164,7 +164,7 @@ t('імпорт Mono: банки з Mono стають своїми й рядка
   assert.strictEqual(String(reg.getRange('W16').getValue()), '💰 Накопичення (назва)');
   assert.ok(/SUMIFS\('Журнал'!\$B\$5:\$B\$3004,'Журнал'!\$D\$5:\$D\$3004,IF\(X17="депозит","\*депозит\*"/.test(reg.getRange('AA17').getFormula()), reg.getRange('AA17').getFormula());
   assert.ok(/"Заощадження"/.test(reg.getRange('AA17').getFormula()) && /"Резерв"/.test(reg.getRange('AA17').getFormula()));
-  assert.ok(/мети/.test(reg.getRange('AB17').getFormula()) && /оновлено/.test(reg.getRange('AB17').getFormula()));
+  assert.ok(/цілі/.test(reg.getRange('AB17').getFormula()) && /оновлено/.test(reg.getRange('AB17').getFormula()));
   assert.ok(/^=SUMIFS\(Y17:Y30,X17:X30,"<>не вести"\)$/.test(reg.getRange('Y31').getFormula()), reg.getRange('Y31').getFormula());
   const txt = c.importReport_(r).join('\n');
   assert.ok(/🫙 Свої банки й депозит: <b>2<\/b>/.test(txt), txt);

@@ -46,7 +46,8 @@ t('a Telegram error never shows the bot token', () => {
 });
 
 t('morning: numbers from «Головне», yesterday from the journal, alerts (mine below zero, red rows, plan due, limit without reason, forecast), self-check', () => {
-  const env = setup(), c = env.ctx, today = env.Utilities.formatDate(new Date(), 'Europe/Kiev', 'yyyy-MM-dd'), yday = c.addDays_(today, -1);
+  const env = setup(), c = env.ctx; require('./perfkit').afterClose(env);
+  const today = c.todayKey_(env.ss), yday = c.addDays_(today, -1);
   env.userProps.setProperties({ tg_token: BOT, tg_chat: '77' });
   mainValues(env, { 'Сьогодні': D(today), 'Доступно моїх сьогодні': -1200, 'Можна на день': 0, 'Днів до кінця місяця': 6, 'Кредитний ліміт': 50000,
     'Борг за лімітом зараз': 20000, 'На картці зараз': -20000, 'Прогноз на кінець місяця (за планом)': -26000, 'Межа «близько до ліміту»': 5000,

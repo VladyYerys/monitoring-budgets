@@ -1000,7 +1000,7 @@ function importReport_(r) {
   if (r.rate) lines.push('💳 Комісія за переказ з ліміту за видом картки: <b>' + String(Math.round(r.rate * 1000) / 10).replace('.', ',') + ' %</b> («Налаштування», B10).');
   if (r.parts) lines.push('💳 Платежів частинами й за розстрочками: <b>' + r.parts + '</b> (враховано в боргах на «' + PAY_SHEET + '»).');
   if ((r.partsNew || []).length) lines.push('💳 Нова покупка частинами: <b>' + esc_(r.partsNew.join(', ')) +
-    '</b>. Впишіть на «' + PAY_SHEET + '», у «Борги й частини», скільки лишилось сплатити: тоді видно, до якого місяця платити.' +
+    '</b>. На «' + PAY_SHEET + '», угорі, впишіть однією клітинкою, що це й повну ціну (' + FILL_EX + '): тоді видно, до якого місяця платити.' +
     ((r.partsUnsure || []).length ? ' День платежу взято з дати оплати, перевірте його: ' + esc_(r.partsUnsure.join(', ')) + '.' : '') +
     ((r.partsSwap || []).length ? ' Місце звільнили приклади з «ні»: ' + esc_(r.partsSwap.join(', ')) + '.' : ''));
   if ((r.partsLost || []).length) lines.push('⚠️ ' + partsLostText_(r.partsLost));
@@ -1069,7 +1069,7 @@ function partsLostText_(names) {
 /** Рядки про покупки частинами, позики й гроші зі своїх рахунків (HTML): спільні для Telegram після імпорту й, з версії 0.5.29 (B-73), підсумку імпорту за період. */
 function partsLoanLines_(r) {
   const lines = [];
-  if ((r.partsNew || []).length) lines.push('💳 Нова покупка частинами: ' + esc_(r.partsNew.join(', ')) + ': впишіть на «' + PAY_SHEET + '», скільки лишилось сплатити' +
+  if ((r.partsNew || []).length) lines.push('💳 Нова покупка частинами: ' + esc_(r.partsNew.join(', ')) + ': впишіть на «' + PAY_SHEET + '», угорі, що це й повну ціну' +
     ((r.partsUnsure || []).length ? ', і перевірте день платежу' : '') + '.');
   if ((r.partsLost || []).length) lines.push('⚠️ ' + partsLostText_(r.partsLost));
   if ((r.partsGone || []).length) lines.push('↩ Покупку частинами скасовано (Mono повернув перший платіж): ' + esc_(r.partsGone.join(', ')) + '.');

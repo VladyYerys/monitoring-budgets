@@ -124,7 +124,7 @@ const STEPS = [
     'рядок «наступного платежу X», коли «X» уже є (інша покупка в тому ж магазині), стає «X (2)»',
     auto: ss => stepParts46_(ss), done: ss => partsOk46_(ss) },
   { v: 47, title: '🫙 Накопичення окремо: поповнення своєї банки Mono чи депозиту не витрата й не червоне «уточніть» («Заощадження» чи план накопичень поруч, ' +
-    'як «Заплати собі»), зняття мінусом, гроші повертаються в «мої»; на «Регулярних» під лімітами «💰 Накопичення» (банки Mono з залишком і метою пише скрипт, ' +
+    'як «Заплати собі»), зняття мінусом, гроші повертаються в «мої»; на «Регулярних» під лімітами «💰 Накопичення» (банки Mono з залишком і ціллю пише скрипт, ' +
     'депозит та інше вписуєте ви); «💡 схоже, вже сплачено»: одна операція на одному плані, без банок і перекидань для грейсу; «Переказ на картку» за історією ' +
     'більше не стає «між своїми» сам',
     auto: ss => stepSavings47_(ss), done: ss => savingsOk47_(ss) },
@@ -166,10 +166,10 @@ const STEPS = [
   { v: 58, title: '🔕 Менше Telegram: режим «Тиша · Картинка · Усе» і година вгорі «' + NOTIFY_SHEET + '». Типово «Картинка»: щодня о 7:00 один графік «Гроші до зарплати», ' +
     'тиждень і місяць теж картинками, без тексту й звуку; один рядок зі звуком, лише коли горить. Усе, як було: режим «Усе»',
     auto: ss => stepQuiet58_(ss), done: ss => quietOk58_(ss) },
-  { v: 59, title: '🎯 Нова вкладка «' + GOAL_SHEET + '»: куди йдете, коли дійдете і що рухає цю дату. Впишіть мету, і ранкова картинка починатиметься з неї, а не з витрат; ' +
+  { v: 59, title: '🎯 Нова вкладка «' + GOAL_SHEET + '»: куди йдете, коли дійдете і що рухає цю дату. Впишіть ціль, і ранкова картинка починатиметься з неї, а не з витрат; ' +
     'поки мінус, видно місяць, з якого буде плюс, і який платіж закриється першим',
     auto: ss => stepGoal59_(ss), done: ss => goalOk59_(ss) },
-  { v: 60, title: '⏱ «П\'ять хвилин» на «' + GOAL_SHEET + '»: нове за тиждень запитаннями з відповіддю в один дотик і три місії на вибір, біля кожної, що станеться з датою мети. ' +
+  { v: 60, title: '⏱ «П\'ять хвилин» на «' + GOAL_SHEET + '»: нове за тиждень запитаннями з відповіддю в один дотик і три місії на вибір, біля кожної, що станеться з датою цілі. ' +
     'Щоп\'ятниці о 18:00 тихе нагадування, відповісти боту можна цифрою. Обрали чернетці категорію, і її вже враховано',
     auto: ss => stepFive60_(ss), done: ss => fiveOk60_(ss) },
   { v: 61, title: '⏳ Гроші, які ще не прийшли, це «чекаємо», а не «є»: новий статус у журналі. Вам винні чи заплатять за роботу: рядок стоїть з датою, але в «мої», ' +
@@ -177,7 +177,7 @@ const STEPS = [
     auto: ss => stepWait61_(ss), done: ss => waitOk61_(ss) },
   { v: 62, title: '💼 Є друга робота чи замовлення? Поставте галочку внизу «' + GOAL_SHEET + '», і з\'явиться вкладка «' + WORK_SHEET + '»: хто, скільки й коли винен, межа на матеріали, скільки вона дає чистими',
     auto: ss => stepWork62_(ss), done: ss => workOk62_(ss) },
-  { v: 63, title: '🛟 На «' + GOAL_SHEET + '» новий блок «Запас»: сюрприз оплачує запас, а не мета. Нова форма платежу: і до запису видно, що станеться з датою мети',
+  { v: 63, title: '🛟 На «' + GOAL_SHEET + '» новий блок «Запас»: сюрприз оплачує запас, а не ціль. Нова форма платежу: і до запису видно, що станеться з датою цілі',
     auto: ss => stepPay63_(ss), done: ss => payOk63_(ss) },
   { v: 64, title: '🎯 Ще до трьох цілей поруч з головною на «' + GOAL_SHEET + '»: у кожної своя частка вільних грошей і своя дата. «П\'ять хвилин» тепер питають, кому віддати гроші закритого платежу, ' +
     'чим незвичайний наступний місяць і скільки на свята',
@@ -187,6 +187,9 @@ const STEPS = [
   { v: 66, title: '💳 «' + PAY_SHEET + '» замість полотна цифр: найближчі платежі, борги, рахунки, бюджети й дохід групами, закрите в архіві. Суму можна змінити просто в списку, з телефона теж. ' +
     'Вкладка «' + REG_SHEET + '» тепер схована й працює, як і раніше',
     auto: ss => stepPayments66_(ss), done: ss => paymentsOk66_(ss) },
+  { v: 67, title: '✍️ «Доповнити» на «' + PAY_SHEET + '»: покупка частинами однією клітинкою: «чайник 1 200», і видно, скільки сплачено й скільки лишилось. Вкладка з ціллю тепер «' + GOAL_SHEET +
+    '», на ній «Моє бачення»; «П\'ять хвилин» питають лише про нове, до п\'яти на тиждень',
+    auto: ss => stepFill67_(ss), done: ss => fillOk67_(ss) },
 ];
 /** Остання версія таблиці в цьому коді. */
 function schemaLast_() { return STEPS[STEPS.length - 1].v; }
@@ -852,7 +855,7 @@ function stepSavings47_(ss) {
   if (x && !savingsOk_(sh)) {
     savingsBuild_(sh);
     out.push('«' + REG_SHEET + '»: під лімітами «💰 Накопичення» (' + RS.name + SAV_HEAD + ':' + RS.upd + SAV_TOTAL + '). Банки Mono з\'являться самі з наступним ' +
-      'імпортом (скільки зараз і мета з Mono); депозит та інше впишіть самі. Банка не потрібна: «' + SAV_OFF + '» у колонці «Де».');
+      'імпортом (скільки зараз і ціль з Mono); депозит та інше впишіть самі. Банка не потрібна: «' + SAV_OFF + '» у колонці «Де».');
   }
   if (!ss.getSheetByName(JOURNAL)) return out;
   const r = draftsRecatDo_(ss, true);
@@ -1302,7 +1305,7 @@ function stepParts52_(ss) {
 }
 
 /** Теги журналу «[Регулярний] Старе…», «[Борг] Старе…» → нова назва (map: { старе: нове }). Інші назви з тим самим початком не чіпає. → скільки рядків */
-function regRenameTags_(j, map) {
+function regRenameTags_(j, map, seen) {
   const d = j.getRange(J_FIRST, colNum_(JC.note), J_LAST - J_FIRST + 1, 1).getValues();
   let k = 0;
   d.forEach((x, i) => {
@@ -1311,7 +1314,9 @@ function regRenameTags_(j, map) {
       [REG_TAG, DEBT_TAG].forEach(tag => {
         const a = tag + old;
         if (s.indexOf(a) === 0 && (s.length === a.length || s.charAt(a.length) === ':' || s.slice(a.length, a.length + 3) === ' · ')) {
-          j.getRange(J_FIRST + i, colNum_(JC.note)).setValue(tag + map[old] + s.slice(a.length)); k++;
+          const now = tag + map[old] + s.slice(a.length);
+          j.getRange(J_FIRST + i, colNum_(JC.note)).setValue(now); k++;
+          if (seen) seen.push([s, now]);
         }
       });
     });
@@ -1534,8 +1539,8 @@ function stepUnify30_(ss) {
 
 /** Рядок цього модуля вже є в блоці (для кроків: новий модуль не має повторювати старі кроки). */
 function modHas_(ss, id) {
-  const b = modBlock_(ss), name = modName_(id);
-  return !!b && b.sh.getRange(b.first, 1, MODS.length, 1).getValues().some(r => String(r[0]) === name);
+  const b = modBlock_(ss), m = MODS.find(x => x.id === id);
+  return !!b && b.sh.getRange(b.first, 1, MODS.length, 1).getValues().some(r => m ? modIs_(m, r[0]) : String(r[0]) === id);
 }
 /** Блок модулів має рядок для кожного модуля (нові модулі дописуються в кінець). */
 function modBlockFull_(ss) {
@@ -1641,14 +1646,18 @@ function stepQuiet58_(ss) {
     'Змінити: «' + NOTIFY_SHEET + '», угорі, або «🚀 Підключення», крок 2. Режим «Усе» повертає тексти й таблицю сповіщень, ваші «так» / «ні» в ній на місці.'];
 }
 
-/* ---------- версія 59 (0.7.0): моя мета ---------- */
+/* ---------- версія 59 (0.7.0): мої цілі ---------- */
+
+/** Вкладка з ціллю (чи її щоденник) за нинішньою або старою назвою: перейменовує крок 67, а попередні кроки мають бачити, що своє вже зробили. */
+function goalSheet_(ss) { return ss.getSheetByName(GOAL_SHEET) || ss.getSheetByName(GOAL_SHEET_OLD); }
+function goalLog_(ss) { return ss.getSheetByName(GOAL_LOG) || ss.getSheetByName(GOAL_LOG_OLD); }
 
 function goalOk59_(ss) {
-  const sh = ss.getSheetByName(GOAL_SHEET);
-  return !!sh && !!ss.getSheetByName(GOAL_LOG) && goalRowOf_(sh, GOAL_LABELS.name) > 0 && (!ss.getSheetByName(SETTINGS_SHEET) || modHas_(ss, 'goal'));   // будова може бути й старішою: її ставлять наступні кроки
+  const sh = goalSheet_(ss);
+  return !!sh && !!goalLog_(ss) && goalRowOf_(sh, GOAL_LABELS.name) > 0 && (!ss.getSheetByName(SETTINGS_SHEET) || modHas_(ss, 'goal'));   // будова може бути й старішою: її ставлять наступні кроки
 }
 
-/** Вкладка «🎯 Моя мета» першою, схований «Щоденник мети», рядок модуля. Журналу, планів і ваших налаштувань не чіпає. */
+/** Вкладка «🎯 Мої цілі» першою, схований «Щоденник цілей», рядок модуля. Журналу, планів і ваших налаштувань не чіпає. */
 function stepGoal59_(ss) {
   const had = !!ss.getSheetByName(GOAL_SHEET);
   buildGoal_(ss);
@@ -1662,15 +1671,15 @@ function stepGoal59_(ss) {
   try { s = goalSync_(ss); } catch (e) { PropertiesService.getDocumentProperties().setProperty('goal_due', '1'); }
   return ['Вкладка «' + GOAL_SHEET + '»' + (on ? '' : ' (схована: модуль вимкнено)') + ': впишіть, що, скільки й до коли. Дату таблиця порахує одразу.',
     s && s.win ? 'Найближча перемога вже видна: ' + namesText_(s.win.names) + ' (' + ymName_(s.win.ym) + ').' : '',
-    s && s.noEnd.length ? 'Щоб дата була точною, на «' + REG_SHEET + '» у «Лишилось» (' + RC.left + ') бракує цифри в рядках: ' + namesText_(s.noEnd, 5) + '.' : '',
-    'Мети не вписано: вранці, як і досі, «Гроші до зарплати». Вимкнути зовсім: модуль «' + modName_('goal') + '» (' + MOD_WHERE + ').'];
+    s && s.noEnd.length ? 'Дата поки неточна: ' + goalBlind_(s) + ' (' + namesText_(s.noEnd, 5) + '). Дописати можна на «' + PAY_SHEET + '», угорі.' : '',
+    'Цілі не вписано: вранці, як і досі, «Гроші до зарплати». Вимкнути зовсім: модуль «' + modName_('goal') + '» (' + MOD_WHERE + ').'];
 }
 
 /* ---------- версія 60 (0.8.0): п'ять хвилин ---------- */
 
-function fiveOk60_(ss) { const sh = ss.getSheetByName(GOAL_SHEET); return !!sh && goalRowOf_(sh, FV_HEAD) > 0; }   // нинішню будову ставлять наступні кроки
+function fiveOk60_(ss) { const sh = goalSheet_(ss); return !!sh && goalRowOf_(sh, FV_HEAD) > 0; }   // нинішню будову ставлять наступні кроки
 
-/** Блок «П'ять хвилин» під датою мети; вписана мета лишається (goalKeep_). Журналу й планів крок не чіпає. */
+/** Блок «П'ять хвилин» під датою цілі; вписана ціль лишається (goalKeep_). Журналу й планів крок не чіпає. */
 function stepFive60_(ss) {
   buildGoal_(ss);
   try { if (modOn_('backup') && PropertiesService.getDocumentProperties().getProperty('prot') === 'on') applyProtection_(ss); } catch (e) { /* захист не критичний */ }
@@ -1679,13 +1688,13 @@ function stepFive60_(ss) {
   const x = fiveGet_(), n = Number(PropertiesService.getDocumentProperties().getProperty('five_left') || 0);
   return ['«' + GOAL_SHEET + '», одразу під датою: ' + (n ? 'запитань до вас ' + n : 'нового немає') + (x.mis && x.mis.length ? ', місій на вибір ' + x.mis.length : '') + '. Відповідь у жовтій клітинці, решту зробить таблиця.',
     'Нагадування: ' + (x.when || FV_WHEN_DEF) + ', без звуку (змінити чи вимкнути: праворуч від «' + FV_HEAD + '»). На нього можна відповісти боту цифрою 1, 2 чи 3.',
-    'Чернетці обрали категорію: одразу «✅ факт», без ще одного дотику. Хочете, як раніше: «Налаштування», B35 «ні».', s && s.sum ? '' : 'Мети ще не вписано: повідомлення не приходитиме, а блок працює й так.'];
+    'Чернетці обрали категорію: одразу «✅ факт», без ще одного дотику. Хочете, як раніше: «Налаштування», B35 «ні».', s && s.sum ? '' : 'Цілі ще не вписано: повідомлення не приходитиме, а блок працює й так.'];
 }
 
 /* ---------- версія 61 (0.9.0): «чекаємо», а не «є» ---------- */
 
 function waitOk61_(ss) {
-  const sh = ss.getSheetByName(GOAL_SHEET);                              // «Як рахуємо» довше на рядок; нинішню будову ставлять наступні кроки
+  const sh = goalSheet_(ss);                                             // «Як рахуємо» довше на рядок; нинішню будову ставлять наступні кроки
   return (!ss.getSheetByName(JOURNAL) || [JC.state, JC.forecast].every(c => journalColOk_(ss, c))) && (!sh || goalRowOf_(sh, GOAL_ROAD_HEAD) - goalRowOf_(sh, GOAL_CALC_HEAD) >= 10);
 }
 
@@ -1725,12 +1734,12 @@ function stepWait61_(ss) {
 /* ---------- версія 62 (0.9.1): друга робота окремо ---------- */
 
 function workOk62_(ss) {
-  const sh = ss.getSheetByName(GOAL_SHEET);
-  const row = sh ? goalRowOf_(sh, GOAL_CALC_HEAD) - 2 : 0;                // рядок галочки під метою; нинішню будову ставлять наступні кроки
+  const sh = goalSheet_(ss);
+  const row = sh ? goalRowOf_(sh, GOAL_CALC_HEAD) - 2 : 0;                // рядок галочки під ціллю; нинішню будову ставлять наступні кроки
   return (!sh || (row > 0 && [WORK_OFFER, WORK_ON].some(t => String(sh.getRange(row, 2).getValue()).indexOf(t) === 0))) && (!ss.getSheetByName(SETTINGS_SHEET) || modHas_(ss, 'work')) && (!modOn_('work') || workLaid_(ss.getSheetByName(WORK_SHEET)));
 }
 
-/** Рядок модуля (типово «ні») і галочка на «🎯 Моя мета»; саму вкладку ставить модуль, коли його ввімкнено. Журналу й планів не чіпає. */
+/** Рядок модуля (типово «ні») і галочка на «🎯 Мої цілі»; саму вкладку ставить модуль, коли його ввімкнено. Журналу й планів не чіпає. */
 function stepWork62_(ss) {
   if (ss.getSheetByName(GOAL_SHEET) && !goalLaid_(ss.getSheetByName(GOAL_SHEET))) buildGoal_(ss);
   if (ss.getSheetByName(SETTINGS_SHEET)) modBlockAdd_(ss);
@@ -1738,36 +1747,36 @@ function stepWork62_(ss) {
   try { sheetsVisibility_(ss); } catch (e) { /* видимість наведе наступне оновлення */ }
   try { if (modOn_('backup') && PropertiesService.getDocumentProperties().getProperty('prot') === 'on') applyProtection_(ss); } catch (e) { /* захист не критичний */ }
   try { goalSync_(ss, null, { force: true }); } catch (e) { PropertiesService.getDocumentProperties().setProperty('goal_due', '1'); }
-  return [modOn_('work') ? 'Вкладка «' + WORK_SHEET + '» на місці.' : 'Галочка: «' + GOAL_SHEET + '», рядок «' + WORK_OFFER + '» (одразу під метою; є і в «🚀 Підключенні», крок 5). Без неї нічого не змінюється.',
-    'Завдання це чотири клітинки: що, матеріали, заробіток, коли заплатять. Відповідь одразу: чи в межі й що станеться з датою мети. Гроші за нього стоять «' + STATUS_WAIT + '», доки не прийдуть.'];
+  return [modOn_('work') ? 'Вкладка «' + WORK_SHEET + '» на місці.' : 'Галочка: «' + GOAL_SHEET + '», рядок «' + WORK_OFFER + '» (одразу під ціллю; є і в «🚀 Підключенні», крок 5). Без неї нічого не змінюється.',
+    'Завдання це чотири клітинки: що, матеріали, заробіток, коли заплатять. Відповідь одразу: чи в межі й що станеться з датою цілі. Гроші за нього стоять «' + STATUS_WAIT + '», доки не прийдуть.'];
 }
 
 /* ---------- версія 63 (0.10.0): запас ---------- */
 
-function payOk63_(ss) { const sh = ss.getSheetByName(GOAL_SHEET); return !sh || goalRowOf_(sh, RES_HEAD) > 0; }   // вкладку з формою ставить крок 66, нинішню будову «Моєї мети» наступні кроки
+function payOk63_(ss) { const sh = goalSheet_(ss); return !sh || goalRowOf_(sh, RES_HEAD) > 0; }   // вкладку з формою ставить крок 66, нинішню будову «Моїх цілей» наступні кроки
 
-/** Блок «Запас» на «🎯 Моя мета» (вписане лишається). «Регулярних» і журналу не чіпає. */
+/** Блок «Запас» на «🎯 Мої цілі» (вписане лишається). «Регулярних» і журналу не чіпає. */
 function stepPay63_(ss) {
   if (ss.getSheetByName(GOAL_SHEET) && !goalLaid_(ss.getSheetByName(GOAL_SHEET))) buildGoal_(ss);
   try { sheetsVisibility_(ss); } catch (e) { /* видимість наведе наступне оновлення */ }
   try { if (modOn_('backup') && PropertiesService.getDocumentProperties().getProperty('prot') === 'on') applyProtection_(ss); } catch (e) { /* захист не критичний */ }
   try { goalSync_(ss, null, { force: true }); } catch (e) { PropertiesService.getDocumentProperties().setProperty('goal_due', '1'); }
-  return ['Запас: на «' + GOAL_SHEET + '» під метою оберіть окрему банку й скільки туди йде щомісяця. Непланова покупка: увечері один тихий рядок, що її оплатить. Не вписали: нічого не змінюється.'];
+  return ['Запас: на «' + GOAL_SHEET + '» під ціллю оберіть окрему банку й скільки туди йде щомісяця. Непланова покупка: увечері один тихий рядок, що її оплатить. Не вписали: нічого не змінюється.'];
 }
 
 /* ---------- версія 64 (1.0.0): усі цілі разом ---------- */
 
-function goalsOk64_(ss) { const sh = ss.getSheetByName(GOAL_SHEET); return !sh || goalLaid_(sh); }
+function goalsOk64_(ss) { const sh = goalSheet_(ss); return !sh || goalRowOf_(sh, GM_HEADS[0]) > 0 || goalRowOf_(sh, GM_HEADS_OLD[0]) > 0; }   // нинішню будову ставлять наступні кроки
 
-/** Блоки ще трьох цілей (сховані, доки не поставите «➕ Ще одна мета»); вписане лишається. Журналу й «Регулярних» не чіпає. */
+/** Блоки ще трьох цілей (сховані, доки не поставите «➕ Ще одна ціль»); вписане лишається. Журналу й «Регулярних» не чіпає. */
 function stepGoals64_(ss) {
   if (ss.getSheetByName(GOAL_SHEET) && !goalLaid_(ss.getSheetByName(GOAL_SHEET))) buildGoal_(ss);
   try { if (modOn_('backup') && PropertiesService.getDocumentProperties().getProperty('prot') === 'on') applyProtection_(ss); } catch (e) { /* захист не критичний */ }
   let s = null;
   try { s = goalSync_(ss, null, { force: true }); } catch (e) { PropertiesService.getDocumentProperties().setProperty('goal_due', '1'); }
-  return ['«' + GOAL_SHEET + '», під головною метою: галочка «' + GM_ADD + '». Впишіть, що, скільки і яку частку вільних віддаєте: у кожної мети буде своя дата, а головній лишиться решта. Одна мета: нічого не змінюється.',
-    s && s.date ? 'Дата головної мети: ' + ymName_(s.date.slice(0, 7)) + '.' : '',
-    'Разові плани наступних місяців («' + JOURNAL + '») тепер теж рухають дату мети.'];
+  return ['«' + GOAL_SHEET + '», під головною ціллю: галочка «' + GM_ADD + '». Впишіть, що, скільки і яку частку вільних віддаєте: у кожної цілі буде своя дата, а головній лишиться решта. Одна ціль: нічого не змінюється.',
+    s && s.date ? 'Дата головної цілі: ' + ymName_(s.date.slice(0, 7)) + '.' : '',
+    'Разові плани наступних місяців («' + JOURNAL + '») тепер теж рухають дату цілі.'];
 }
 
 /* ---------- версія 65 (1.0.1): дрібне, що псувало довіру до цифр ---------- */
@@ -1792,7 +1801,7 @@ function stepTails65_(ss) {
 
 /* ---------- версія 66 (1.1.0): «💳 Платежі» замість полотна цифр ---------- */
 
-function paymentsOk66_(ss) { const old = ss.getSheetByName(PAY_SHEET_OLD); return payLaid_(ss.getSheetByName(PAY_SHEET)) && (!old || old.isSheetHidden()); }
+function paymentsOk66_(ss) { const old = ss.getSheetByName(PAY_SHEET_OLD), sh = ss.getSheetByName(PAY_SHEET); return !!sh && goalRowOf_(sh, PAY_ALL_T) > 0 && (!old || old.isSheetHidden()); }   // нинішню будову ставлять наступні кроки
 
 /**
  * «➕ Платіж» стає «💳 Платежі» (вписане у форму лишається), «Регулярні» ховаються й працюють, як раніше. Рядків, журналу й планів не чіпає.
@@ -1828,6 +1837,61 @@ function payTexts_(ss) {
     c.forEach((r, i) => { const x = NT.find(y => y.id === String(r[NT_ID_COL - 1])); if (x && String(r[2]) !== x.what) sh.getRange(NT_FIRST + i, 3).setValue(x.what); });
   });
   soft(SETTINGS_SHEET, () => modWhatFix_(ss));
+}
+
+/* ---------- версія 67 (1.2.0): «Доповнити», «Мої цілі» ---------- */
+
+function fillOk67_(ss) {
+  const old = ss.getSheetByName(GOAL_SHEET_OLD), log = ss.getSheetByName(GOAL_LOG_OLD), sh = ss.getSheetByName(GOAL_SHEET);
+  return payLaid_(ss.getSheetByName(PAY_SHEET)) && (!sh || goalLaid_(sh)) && (!old || (!!sh && old.isSheetHidden())) && (!log || (!!ss.getSheetByName(GOAL_LOG) && log.isSheetHidden())) &&
+    !modOld_(ss);
+}
+/** У блоці модулів ще стоїть стара назва модуля? */
+function modOld_(ss) { const b = modBlock_(ss); return !!b && b.sh.getRange(b.first, 1, MODS.length, 1).getValues().some(r => MODS.some(m => m.was && m.was === String(r[0]))); }
+
+/**
+ * «Доповнити» вгорі «💳 Платежів», «🎯 Мої цілі» замість «Моя мета» (вкладка, щоденник, модуль, підписи), блок «Моє бачення»; вписане вами лишається. «Регулярних», журналу й планів
+ * не чіпає. Є обидві вкладки (код повертали на старішу версію): вписане беремо зі старої, вона новіша; чого там немає, з нинішньої; стару ховаємо, не видаляємо.
+ */
+function stepFill67_(ss) {
+  const dp = PropertiesService.getDocumentProperties(), old = ss.getSheetByName(GOAL_SHEET_OLD), now = ss.getSheetByName(GOAL_SHEET), log = ss.getSheetByName(GOAL_LOG_OLD), out = [], both = !!old && !!now;
+  if (both && !old.isSheetHidden()) {
+    const keep = goalKeepBoth_(goalKeep_(old), goalKeep_(now));
+    if (!goalLaid_(now)) buildGoal_(ss);
+    goalPut_(now, keep);
+    old.hideSheet();
+  } else if (old || (now && !goalLaid_(now))) buildGoal_(ss);              // перейменує сама
+  if (log) { if (ss.getSheetByName(GOAL_LOG)) log.hideSheet(); else { log.setName(GOAL_LOG); log.getRange(1, 1, 1, GOAL_LOG_COLS.length).setValues([GOAL_LOG_COLS]); } }
+  if (modOld_(ss)) modBlockAdd_(ss);                                      // «так» / «ні» лишаються
+  if (!payLaid_(ss.getSheetByName(PAY_SHEET))) buildPay_(ss);
+  payTexts_(ss); goalWords_(ss, dp);
+  try { sheetsVisibility_(ss); } catch (e) { /* видимість наведе наступне оновлення */ }
+  try { if (modOn_('backup') && dp.getProperty('prot') === 'on') applyProtection_(ss); } catch (e) { /* захист не критичний */ }
+  try { goalSync_(ss, null, { force: true }); } catch (e) { dp.setProperty('goal_due', '1'); }
+  let n = 0;
+  if (ss.getSheetByName(REG_SHEET) && ss.getSheetByName(JOURNAL)) try { const x = plData_(ss, null, false); n = x.g.fill.n; payDraw_(ss); } catch (e) { /* список: наступна синхронізація планів */ dp.setProperty('reg_edit', String(Date.now())); }
+  out.push('«' + PAY_SHEET + '», угорі: ' + (n ? 'група «Доповнити», рядків ' + n + '. Біля кожного платежу впишіть, як бачите в Mono: назву й повну ціну разом, ' + FILL_EX + '. Кількість платежів, сплачене й залишок порахую.' :
+    'з\'явиться група «Доповнити», щойно прийде перший платіж нової покупки частинами: назву й повну ціну вписують однією клітинкою. Зараз усе є.'));
+  out.push('Вкладка «' + GOAL_SHEET + '»: нова назва, вписане на місці. Блок «' + VIS_HEAD + '»: одне речення й до трьох принципів; порожньо: нічого не змінюється.');
+  out.push('«П\'ять хвилин»: про борги більше не питають, лише про нове, до ' + FV_N + ' відповідей на тиждень.');
+  return out;
+}
+
+/** Слово «ціль» там, де старіша версія записала «мета»: підписи, які пише лише будова аркуша, вибір пріоритету й пам'ять «П'яти хвилин». Вписаного вами не чіпає. */
+function goalWords_(ss, dp) {
+  const soft = (name, f) => { try { const sh = ss.getSheetByName(name); if (sh) f(sh); } catch (e) { /* підпис не критичний */ } };
+  soft(NOTIFY_SHEET, sh => { if (/мет[аи] /.test(String(sh.getRange(2, 3).getFormula()))) buildNotify_(ss); });   // опис режимів угорі; ваші вибори лишаються
+  soft(REG_SHEET, sh => { if (savingsOk_(sh) && String(sh.getRange(SAV_HEAD, colNum_(RS.goal)).getValue()) !== SAV_COLS[3]) savingsBuild_(sh); });
+  soft(SETTINGS_SHEET, sh => {
+    const c = sh.getRange(SET.prio), v = String(c.getValue()), last = ADV_PRIO[ADV_PRIO.length - 1];
+    if (String(sh.getRange(26, 1).getValue()) !== ADV_RULES_HEAD) return;
+    c.clearDataValidations();
+    if (v.indexOf('відкладати на мету') === 0) c.setValue(last);
+    c.setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(ADV_PRIO).setAllowInvalid(false).build());
+  });
+  soft(WORK_SHEET, sh => { if (workLaid_(sh) && / мет[ауи]/.test(String(sh.getRange(WK.note, 1).getValue()))) buildWork_(ss); });
+  const x = fiveGet_(), s = JSON.stringify(x), t = s.replace(/ на мету/g, ' на ціль').replace(/Дата мети/g, 'Дата цілі').replace(/Мета (ближче|далі)/g, 'Ціль $1').replace(/мета (ближче|далі)/g, 'ціль $1');
+  if (t !== s) dp.setProperty(FV_PROP, t);
 }
 
 /** Дні, коли вписано «Доступно в Mono», з формату клітинки («41 000 · 10.03»): версія 1.0.1 тримала їх лише там. Рік: останній такий день, що вже був. */

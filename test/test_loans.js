@@ -46,7 +46,7 @@ t('надходження «Розстрочка на картку»: «Отри
   [x.html, x.tg].forEach(s => assert.ok(/💳 «Розстрочка на картку» 6 600 ₴ \(08\.03\): позика, у «мої» не йде\. Рядок боргу <b>Розстрочка на картку<\/b>: впишіть/.test(s), s));
   assert.ok(!J(env).some(y => y.e === PLAN && y.d.indexOf(NAME) >= 0), 'без платежу планів немає');
   const m = c.sendMorning_ ? { ss: env.ss, rows: J(env).filter(y => !y.blank), today: '2027-03-10', alerts: [], lines: [] } : null;
-  c.regDebtsMorning_(m); assert.ok(/💳 <b>Розстрочка на картку<\/b> \(6 600 ₴\): впишіть на «💳 Платежі», у «Борги й частини», платіж на місяць/.test(m.alerts.join('\n')), m.alerts.join('\n'));
+  c.regDebtsMorning_(m); assert.ok(/💳 <b>Розстрочка на картку<\/b> \(6 600 ₴\): впишіть на «💳 Платежі», угорі, у «Доповнити», платіж з банку/.test(m.alerts.join('\n')), m.alerts.join('\n'));
   // ваше правило для такого опису важливіше
   const env2 = setup(), rs = env2.ss.getSheetByName('Правила'), free = 5 + rs.getRange('A5:A200').getValues().findIndex(y => !y[0]);
   rs.getRange(free, 1, 1, 5).setValues([['так', NAME, 'опис банку', 'надходження', 'Інші надходження']]);

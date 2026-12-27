@@ -1,9 +1,9 @@
-// «⏱ П'ять хвилин» (0.8.0): запитання з відповіддю в один дотик, три місії за станом, п'ятниця, відповідь боту цифрою, перемоги, чернетка з категорією одразу факт, крок 60.
+// «⏱ П'ять хвилин» (0.8.0; з 1.2.0 лише нове, до п'яти на тиждень): запитання з відповіддю в один дотик, три місії за станом, п'ятниця, відповідь боту цифрою, перемоги, чернетка з категорією одразу факт, крок 60.
 const assert = require('assert'), vm = require('vm');
 const { makeEnv } = require('./gasmock'), kit = require('./perfkit');
 const K = (c, s) => vm.runInContext(s, c);
 let n = 0; const t = (name, fn) => { fn(); n++; console.log('ok', name); };
-const TZ = 'Europe/Kiev', GOAL = '🎯 Моя мета', LOG = 'Щоденник мети', FACT = '✅ факт', DRAFT = '🏦 чернетка', REG = '🔁 план регулярний', DONE = '☑ план виконано', BOT = '123456789:' + 'A'.repeat(35);
+const TZ = 'Europe/Kiev', GOAL = '🎯 Мої цілі', LOG = 'Щоденник цілей', FACT = '✅ факт', DRAFT = '🏦 чернетка', REG = '🔁 план регулярний', DONE = '☑ план виконано', BOT = '123456789:' + 'A'.repeat(35);
 const eq = (a, b, m) => assert.strictEqual(JSON.stringify(a), JSON.stringify(b), m);
 const sp = s => String(s === null || s === undefined ? '' : s).replace(/\u00a0/g, ' ');
 const at = (k, hm) => Date.parse(k + 'T' + (hm || '10:00') + ':00+02:00');
@@ -71,7 +71,7 @@ function goal(env, g) {
 }
 const edit = (env, r, c, v) => { const cell = G(env).getRange(r, c); cell.setValue(v); env.ctx.mbsEdit({ range: cell, source: env.ss }); kit.recalc(env); };
 /** Запитання на аркуші: [текст, відповідь] видимих рядків. */
-const asks = env => { const L = GL(env); return G(env).getRange(L.q, 1, 8, 2).getValues().map((r, i) => [sp(r[0]).replace(/\n/g, ' / '), r[1], G(env).isRowHiddenByUser(L.q + i)]).filter(r => !r[2]).map(r => r.slice(0, 2)); };
+const asks = env => { const L = GL(env); return G(env).getRange(L.q, 1, K(env.ctx, 'FV_N'), 2).getValues().map((r, i) => [sp(r[0]).replace(/\n/g, ' / '), r[1], G(env).isRowHiddenByUser(L.q + i)]).filter(r => !r[2]).map(r => r.slice(0, 2)); };
 const texts = env => asks(env).map(x => x[0]), answer = (env, i, v) => edit(env, GL(env).q + i, 2, v);
 const more = env => sp(G(env).getRange(GL(env).more, 1).getValue()), pick = (env, i, v) => edit(env, GL(env).mis + i * 2 + 1, 1, v !== false);
 const mis = env => { const L = GL(env); return [0, 1, 2].map(i => [sp(G(env).getRange(L.mis + i * 2, 1).getValue()), sp(G(env).getRange(L.mis + i * 2 + 1, 2).getValue()), G(env).getRange(L.mis + i * 2 + 1, 1).getValue()]); };
@@ -87,23 +87,21 @@ t('тиждень починається в обраний день і годи�
   eq([c.fiveWeek_('2027-03-14', 19, 'нд о 19:00'), c.fiveWeek_('2027-03-13', 10, 'сб о 11:00'), c.fiveWeek_('2027-03-12', 0, 'без нагадування'), c.fiveWeek_('2027-03-12', 18, 'щось')], ['2027-03-14', '2027-03-06', '2027-03-12', '2027-03-12']);
 });
 
-t('запитання за важливістю: скільки лишилось за боргом, план з минулою датою, операції без категорії (той самий магазин одним рядком, люди окремо, звична категорія підказкою); давніші за 14 днів чекають у «Журналі»', () => {
+t('запитання за важливістю: план з минулою датою, операції без категорії (той самий магазин одним рядком, люди окремо, звична категорія підказкою); давніші за 14 днів чекають у «Журналі»; чого бракує в боргах, тут не питають', () => {
   const env = setup({ reg: PAY.concat([debt('Ноутбук', 3900, 17, '2026-11-17', 'розстрочка', '', 190), food(17000)]), rows: OPS.concat([['2027-03-04', 3670, 'Комуналка', '[Регулярний] Комуналка тест: 03.2027 · ◔ сплачено', REG]]) });
-  eq(texts(env), ['«Ноутбук» / скільки лишилось сплатити?', '«Комуналка тест» / план 04.03 · 3 670 ₴: сплачено?', 'Переказ на картку / 07.03 · 820 ₴ / зазвичай: Подарунки', 'Від: Олена Коваленко / 05.03 · +700 ₴', 'SLOW TEST / 06.03 · 415 ₴', 'NOVA TEST / 2 рази · 413 ₴']);
+  eq(texts(env), ['«Комуналка тест» / план 04.03 · 3 670 ₴: сплачено?', 'Переказ на картку / 07.03 · 820 ₴ / зазвичай: Подарунки', 'Від: Олена Коваленко / 05.03 · +700 ₴', 'SLOW TEST / 06.03 · 415 ₴', 'NOVA TEST / 2 рази · 413 ₴']);
   eq(more(env), 'Відповідь у жовтій клітинці, решту зробить таблиця.');
-  const L = GL(env), dv = i => G(env).getRange(L.q + i, 2).getDataValidation();
-  eq([dv(0), dv(1).spec.list, dv(6)], [null, ['вже сплачено', 'перенести на тиждень'], null]);
-  const out = dv(2).spec.list, inc = dv(3).spec.list; eq([['Продукти', 'Переказ між своїми рахунками', 'Зарплата', '↔ Переказ (уточніть)'].map(x => out.indexOf(x) >= 0), inc.indexOf('Зарплата') < inc.indexOf('Продукти'), inc.indexOf('Продукти') > 0], [[true, true, false, false], true, true], 'списання: без надходжень; надходження: спершу вони');
-  assert.ok(/впишіть|відповідайте нижче/.test(sp(G(env).getRange('A6').getValue())));
+  const L = GL(env), dv = i => G(env).getRange(L.q + i, 2).getDataValidation(); eq(dv(0).spec.list, ['вже сплачено', 'перенести на тиждень']);
+  const out = dv(1).spec.list, inc = dv(2).spec.list; eq([['Продукти', 'Переказ між своїми рахунками', 'Зарплата', '↔ Переказ (уточніть)'].map(x => out.indexOf(x) >= 0), inc.indexOf('Зарплата') < inc.indexOf('Продукти'), inc.indexOf('Продукти') > 0], [[true, true, false, false], true, true], 'списання: без надходжень; надходження: спершу вони');
+  eq(sp(G(env).getRange('A6').getValue()), 'Дата неточна: у 1 покупки бракує суми. Допишіть на «💳 Платежі», угорі.');
 });
 
-t('відповідь «скільки лишилось»: йде в «Лишилось» звіркою, дата мети перераховується одразу, «не пізніше» зникає; не число: питає ще раз; «0»: борг сплачено', () => {
-  const env = setup({ reg: PAY.concat([debt('Ноутбук', 3900, 17, '2026-11-17', 'розстрочка', '', 190), food(17000)]) }), reg = env.ss.getSheetByName('Регулярні');
-  assert.ok(/^Не пізніше, ніж/.test(G(env).getRange('A2').getValue()));
-  answer(env, 0, 'багато'); eq([texts(env)[0], asks(env)[0][1]], ['⚠️ «Ноутбук» / напишіть суму числом', '']);
-  answer(env, 0, '7 800'); eq([reg.getRange('R9').getValue(), JSON.parse(env.docProps.getProperty('reg_bank'))['Ноутбук'].v, G(env).getRange('A6').getValue()], [7800, 7800, '']);
+t('покупці бракує суми: на вкладці з ціллю лише один рядок про це; дописали на «Платежах»: рядок зник, дата вже не «не пізніше, ніж»', () => {
+  const env = setup({ reg: PAY.concat([debt('Ноутбук', 3900, 17, '2026-11-17', 'розстрочка', '', 190), food(17000)]) }); eq(texts(env), []);
+  assert.ok(/^Не пізніше, ніж/.test(G(env).getRange('A2').getValue())); eq(state(env).noEnd, ['Ноутбук']); env.ctx.regPlansSync_(env.ss);
+  const P = env.ss.getSheetByName('💳 Платежі'), r = K(env.ctx, 'PL').g.fill.first, c = P.getRange(r, 2); c.setValue('лишилось 7 800'); env.ctx.mbsEdit({ range: c, source: env.ss, value: 'лишилось 7 800' }); env.ctx.regPlansSync_(env.ss); kit.recalc(env);
+  eq([env.ss.getSheetByName('Регулярні').getRange('R9').getValue(), JSON.parse(env.docProps.getProperty('reg_bank'))['Ноутбук'].v, G(env).getRange('A6').getValue(), state(env).noEnd], [7800, 7800, '', []]);
   assert.ok(!/Не пізніше/.test(G(env).getRange('A2').getValue()) && more(env) === '✓ Нового немає.', G(env).getRange('A2').getValue() + more(env));
-  const zero = setup({ reg: PAY.concat([debt('Ноутбук', 3900, 17, '2026-11-17', 'розстрочка', '', 190), food(17000)]) }); answer(zero, 0, 0); eq([zero.ss.getSheetByName('Регулярні').getRange('R9').getValue(), state(zero).noEnd], [0, []]);
 });
 
 t('операція без категорії: вибрали, і в журналі категорія й «✅ факт» (на всі покупки цього магазину), правило на майбутнє; «⏳ в обробці» лишається чернеткою; B35 «ні»: чернеткою теж', () => {
@@ -137,14 +135,17 @@ t('схоже на щомісячний платіж: «так» додає ря
   env = go(); answer(env, 0, 'ні, не треба'); eq([texts(env), JSON.parse(env.docProps.getProperty('five_no'))], [['✓ «LINGVO TEST» / більше не питаю'], ['LINGVO TEST']]); eq(env.ctx.fiveSuggest_(env.ss, env.ctx.readJournal_(env.ss), '2027-03-12'), []);
 });
 
-t('список: вісім за раз, відповіли на всі: наступні; 10 хв після вашої відповіді не рухається; «Це все» прибирає до наступного тижня', () => {
+t('до п\'яти на тиждень: решта почекає, і таблиця так і каже; 10 хв після вашої відповіді список не рухається; відповіли на п\'ять: «Це все» стає сама; зняли галочку: ще п\'ять; новий тиждень рахує заново', () => {
   const rows = Array.from({ length: 11 }, (x, i) => ['2027-03-0' + (1 + i % 9), 900 - i * 30, '', 'SHOP ' + 'ABCDEFGHIJK'[i] + 'TEST', DRAFT, -(900 - i * 30), 5999]), env = setup({ rows: rows });
-  eq([texts(env).length, texts(env)[0], more(env)], [8, 'SHOP ATEST / 01.03 · 900 ₴', 'Ще 3: з\'являться, щойно відповісте на ці.']);
+  eq([texts(env).length, texts(env)[0], more(env)], [5, 'SHOP ATEST / 01.03 · 900 ₴', 'Відповідь у жовтій клітинці, решту зробить таблиця. Ще 6 почекає до наступного тижня.']);
   answer(env, 0, 'Техніка'); env.ctx.goalSync_(env.ss); eq(texts(env)[0], '✓ SHOP ATEST / Техніка', 'новий імпорт списку під пальцем не зрушив');
-  kit.freeze(env, at('2027-03-10', '10:11')); env.ctx.goalSync_(env.ss); eq([texts(env)[0], texts(env)[7]], ['SHOP BTEST / 02.03 · 870 ₴', 'SHOP ITEST / 09.03 · 660 ₴']);
-  for (let i = 0; i < 8; i++) answer(env, i, 'Техніка'); eq(texts(env), ['SHOP JTEST / 01.03 · 630 ₴', 'SHOP KTEST / 02.03 · 600 ₴']);
-  edit(env, GL(env).all, 1, true); eq([texts(env), more(env), five(env).done], [[], '✓ Розібрано 10.03. Наступне: 12.03.', '2027-03-10']);
-  env.ctx.goalSync_(env.ss); eq(G(env).getRange(GL(env).all, 1).getValue(), true); edit(env, GL(env).all, 1, false); eq(texts(env).length, 2);
+  kit.freeze(env, at('2027-03-10', '10:11')); env.ctx.goalSync_(env.ss); eq([texts(env).length, texts(env)[0], texts(env)[3], more(env)], [4, 'SHOP BTEST / 02.03 · 870 ₴', 'SHOP ETEST / 05.03 · 780 ₴', 'Відповідь у жовтій клітинці, решту зробить таблиця. Ще 6 почекає до наступного тижня.'], 'одна відповідь уже є: лишилось чотири');
+  for (let i = 0; i < 4; i++) answer(env, i, 'Техніка');
+  eq([texts(env).length, texts(env)[3], more(env), five(env).done, five(env).ans, G(env).getRange(GL(env).all, 1).getValue()], [4, '✓ SHOP ETEST / Техніка', '✓ Розібрано 10.03. Наступне: 12.03. Ще 6 почекає. Хочете зараз: зніміть галочку.', '2027-03-10', 5, true]);
+  kit.freeze(env, at('2027-03-10', '10:25')); env.ctx.goalSync_(env.ss); eq([texts(env), env.docProps.getProperty('five_left')], [[], '0']);
+  edit(env, GL(env).all, 1, false); eq([texts(env).length, texts(env)[0], more(env)], [5, 'SHOP FTEST / 06.03 · 750 ₴', 'Відповідь у жовтій клітинці, решту зробить таблиця. Ще 1 почекає до наступного тижня.']);
+  edit(env, GL(env).all, 1, true); eq([texts(env), more(env)], [[], '✓ Розібрано 10.03. Наступне: 12.03. Ще 6 почекає. Хочете зараз: зніміть галочку.']);
+  edit(env, GL(env).all, 1, false); answer(env, 0, 'Техніка'); kit.freeze(env, at('2027-03-12', '18:05')); env.ctx.fiveIfDue_(env.ss); eq([five(env).ans, texts(env).length, five(env).done], [undefined, 5, '']);
 });
 
 /* ---------- місії ---------- */
@@ -156,8 +157,8 @@ t('місії за станом: у мінусі борг, підписка, д�
     'тиждень почався 05.03, перша п\'ятниця: третя про дохід');
   eq(m[1][1], 'До плюсу бракуватиме 990 ₴ замість 1 330 ₴.'); eq(chosen(minus), 'Поставте одну галочку.');
   const plus = setup({ reg: regs.concat([food(22200)]), rows: EATS, at: '2027-03-17', main: { 'Фокус-період: на кінець за планом': 2370 } }), p = mis(plus);
-  eq(p.map(x => x[0]), ['1. Відкласти на мету 2 300 ₴: це вільне до кінця місяця після всіх планів і бюджетів.', '2. Вимкнути «Хмара тест»: 340 ₴ на місяць, 4 080 ₴ на рік. Скасуйте в застосунку, тоді на «💳 Платежі» впишіть 0.', '3. Тиждень без «Доставка їжі»: зазвичай це 490 ₴ на тиждень.']);
-  assert.ok(/^Мета ближче на \d+ (день|дні|днів): \d\d\.\d\d\.2027 → \d\d\.\d\d\.2027\.$/.test(p[1][1]) && /^Якщо так щотижня: мета ближче на /.test(p[2][1]), JSON.stringify(p));
+  eq(p.map(x => x[0]), ['1. Відкласти на ціль 2 300 ₴: це вільне до кінця місяця після всіх планів і бюджетів.', '2. Вимкнути «Хмара тест»: 340 ₴ на місяць, 4 080 ₴ на рік. Скасуйте в застосунку, тоді на «💳 Платежі» впишіть 0.', '3. Тиждень без «Доставка їжі»: зазвичай це 490 ₴ на тиждень.']);
+  assert.ok(/^Ціль ближче на \d+ (день|дні|днів): \d\d\.\d\d\.2027 → \d\d\.\d\d\.2027\.$/.test(p[1][1]) && /^Якщо так щотижня: ціль ближче на /.test(p[2][1]), JSON.stringify(p));
   eq(setup({ reg: [], goal: false }).ctx.fiveGet_().mis, undefined, 'порожня таблиця: місій немає');
 });
 
@@ -170,7 +171,7 @@ t('чисті місії: у нулі спершу підписка й діра;
   const two = a(1000, { rows: [] }); two.subs = two.subs.concat([L('Кіно', 'must', 290, { cat: 'Підписки' })]); eq(c.fiveMissions_(two).map(x => x.id), ['sub:Хмара', 'earn3', 'sub:Кіно'], 'менше трьох: друга підписка');
   eq([ids(1000, { seen: { 'sub:Хмара': '2027-04-01' } }), ids(1000, { seen: { 'sub:Хмара': '2027-03-19' } })[0], ids(1000, { skip: 'hole:Кава' }), ids(1000, { seen: { 'sub:Хмара': '~2027-04-01' } })], [['hole:Кава', 'earn3'], 'sub:Хмара', ['sub:Хмара', 'earn3'], ['hole:Кава', 'earn3', 'sub:Хмара']], 'обране три тижні не повертається, показане й не обране: останнім');
   const mv = { periods: [{ key: '2027-03-05', to: '2027-03-22', need: 540, sum: 680, items: [{ key: '2027-03-20', b: 680, c: 'Краса', d: 'стрижка' }] }] }, x = c.fiveMissions_(a(-500, { moves: mv }))[0];
-  eq([x.id, sp(x.short), sp(x.eff), x.act.to], ['move', 'Перенести «стрижка» (680 ₴) на 22.03', 'До зарплати не бракуватиме 540 ₴. Дата мети та сама', '2027-03-22']);
+  eq([x.id, sp(x.short), sp(x.eff), x.act.to], ['move', 'Перенести «стрижка» (680 ₴) на 22.03', 'До зарплати не бракуватиме 540 ₴. Дата цілі та сама', '2027-03-22']);
   eq([1, 2, 3, 4, 5, 6].map(m => c.fiveMissions_(Object.assign(a(-500), { today: '2027-0' + m + '-19', earn: true })).pop().id), ['earn1', 'earn2', 'earn3', 'earn1', 'earn2', 'earn3'], 'щомісяця інша з трьох');
 });
 
@@ -198,12 +199,12 @@ t('п\'ятниця 18:00: нові місії, підсумок минулої 
   eq([env.tg.length, env.tg[0].m, env.tg[0].loud], [1, 'sendMessage', false]);
   const x = env.tg[0].text;
   assert.ok(/^⏱ <b>П'ять хвилин\?<\/b>\n🎯 Море: [а-яії]+ 2027/.test(x) && /\nМинула місія: Тиждень без «Доставка їжі»\. 0 ₴ замість 490 ₴ 👏\n/.test(x) && /\nНового: 4, по дотику на кожне\.\nОдна місія на тиждень:\n1\. /.test(x), x);
-  assert.ok(/<a href="https:\/\/docs\.google\.com\/spreadsheets\/d\/SS1\/edit#gid=\d+">відкрийте «Моя мета»<\/a>$/.test(x) && x.indexOf('—') < 0, x);
+  assert.ok(/<a href="https:\/\/docs\.google\.com\/spreadsheets\/d\/SS1\/edit#gid=\d+">відкрийте «Мої цілі»<\/a>$/.test(x) && x.indexOf('—') < 0, x);
   eq([five(env).wk, five(env).pick, chosen(env)], ['2027-03-12', null, 'Минула місія: Тиждень без «Доставка їжі». 0 ₴ замість 490 ₴ 👏']); assert.ok(!mis(env).some(m => /Доставка їжі/.test(m[0])), 'та сама місія підряд не повторюється');
   c.mbsTick(); kit.freeze(env, at('2027-03-15')); c.mbsTick(); eq(env.tg.length, 1);
 });
 
-t('без нагадування, «Тиша», без мети чи пропущена п\'ятниця (понад чотири години: вночі не пишемо): місії нові, повідомлення немає; інший день вибирається в клітинці', () => {
+t('без нагадування, «Тиша», без цілі чи пропущена п\'ятниця (понад чотири години: вночі не пишемо): місії нові, повідомлення немає; інший день вибирається в клітинці', () => {
   const go = (o, prep, when) => { const env = setup(Object.assign({ bot: true }, o)); if (prep) prep(env); env.tg.length = 0; kit.freeze(env, at((when || '2027-03-12 18:05').slice(0, 10), (when || '2027-03-12 18:05').slice(11))); env.ctx.mbsTick(); return [five(env).wk, env.tg.length]; };
   eq(go({}), ['2027-03-12', 1]); eq(go({}, env => edit(env, GL(env).five, 2, 'без нагадування')), ['2027-03-12', 0]); eq(go({}, env => env.ntMode('Тиша')), ['2027-03-12', 0]);
   eq(go({ goal: false }), ['2027-03-12', 0]); eq(go({}, null, '2027-03-14 09:00'), ['2027-03-12', 0]);
@@ -222,10 +223,10 @@ t('відповідь боту цифрою: раз на запуск читає
   const late = setup({ bot: true, at: '2027-03-17' }); kit.freeze(late, at('2027-03-19', '18:01')); late.ctx.mbsTick(); kit.freeze(late, at('2027-03-21', '18:30')); late.ctx.mbsTick(); eq([late.polls.length, five(late).wait], [0, undefined]);
 });
 
-t('перемога тихо й одразу: закрито борг, чверть і половина мети, з\'явився плюс; те саме двічі ні; видалений рядок не перемога', () => {
+t('перемога тихо й одразу: закрито борг, чверть і половина цілі, з\'явився плюс; те саме двічі ні; видалений рядок не перемога', () => {
   const regs = PAY.concat([debt('Каса', 1100, 20, '2026-12-20', 'кредит', 6600, 0), food(39300)]), env = setup({ bot: true, reg: regs }), c = env.ctx, reg = env.ss.getSheetByName('Регулярні'); env.tg.length = 0;
   eq(state(env).kind, 'plus'); reg.getRange('P9').setValue(D(env, '2027-03-10')); c.goalSync_(env.ss);
-  eq(env.tg.map(x => [x.loud, x.text]), [[false, '🏆 «Каса» закрито. 1 100 ₴ на місяць тепер ваші. Мета ближче на 18 місяців.\n🌱 З\'явився плюс: щомісяця лишається 300 ₴.']]);
+  eq(env.tg.map(x => [x.loud, x.text]), [[false, '🏆 «Каса» закрито. 1 100 ₴ на місяць тепер ваші. Ціль ближче на 18 місяців.\n🌱 З\'явився плюс: щомісяця лишається 300 ₴.']]);
   c.goalSync_(env.ss); eq(env.tg.length, 1); goal(env, { have: 27000 }); eq(env.tg[1].text, '🎯 Море: перша чверть. Є 27 000 ₴ з 90 000 ₴.'); goal(env, { have: 21000 }); goal(env, { have: 24000 }); eq(env.tg.length, 2, 'вдруге про ту саму чверть ні');
   goal(env, { have: 90000 }); eq(env.tg[2].text, '🎉 Море: зібрано!');
   const del = setup({ bot: true, reg: regs }); del.tg.length = 0; rules(del, PAY.concat([food(39300)])); del.ctx.goalSync_(del.ss); assert.ok(!del.tg.some(x => /закрито/.test(x.text)));
@@ -241,19 +242,19 @@ t('«Журнал» (П-1): обрали чернетці категорію, о
   env.ss.getSheetByName('Налаштування').getRange('B35').setValue('ні'); put('C8', 'Подарунки'); eq(j.getRange('E8').getValue(), DRAFT);
 });
 
-/** Аркуш мети з будовою 0.7.0: ті самі підписи, рядки 9…15. */
+/** Аркуш цілі з будовою 0.7.0: ті самі підписи, рядки 9…15. */
 function layout70(env) {
   const sh = G(env); sh.getRange(1, 1, sh.getMaxRows(), sh.getMaxColumns()).clearDataValidations(); sh.clear(); sh.hiddenRows = [];
-  sh.getRange('A8:E8').setValues([['Куди йду', 'Головна мета', 'Друга', 'Третя', 'Четверта']]);
+  sh.getRange('A8:E8').setValues([['Куди йду', 'Головна ціль', 'Друга', 'Третя', 'Четверта']]);
   sh.getRange('A9:B15').setValues([['Що', 'Море'], ['Скільки', 90000], ['Валюта', '₴'], ['До коли', D(env, '2028-08-31')], ['Навіщо', 'щоб відпочити'], ['Банка', ''], ['Уже є', 4300]]); sh.getRange('A17').setValue('Як рахуємо');
   ['five', 'five_left', 'goal_vis'].forEach(k => env.docProps.deleteProperty(k));
 }
 
-t('крок 60 на таблиці з 0.7.0: блок під датою, мета на місці, крок 59 не повторюється; вдруге нічого; «📦 Перенести дані» зі старої будови теж', () => {
+t('крок 60 на таблиці з 0.7.0: блок під датою, ціль на місці, крок 59 не повторюється; вдруге нічого; «📦 Перенести дані» зі старої будови теж', () => {
   const env = setup(), c = env.ctx; layout70(env); env.docProps.setProperties({ schema_v: '59', prot: 'on' });
   const r = c.schemaRun_(env.ss); eq([r.rep.err, r.rep.steps.filter(x => x.lines[0] !== 'уже було').map(x => x.v)], ['', [60]]); const L = GL(env), v = k => G(env).getRange(L[k], 2).getValue();
   eq([v('name'), v('sum'), v('cur'), env.Utilities.formatDate(v('by'), TZ, 'yyyy-MM-dd'), v('why'), v('have')], ['Море', 90000, '₴', '2028-08-31', 'щоб відпочити', 4300]); eq([G(env).getRange(L.five, 1, 1, 2).getValues()[0], G(env).getRange('A17').getValue() !== 'Як рахуємо'], [['⏱ П\'ять хвилин', 'пт о 18:00'], true]);
-  assert.ok(/місій на вибір 3/.test(r.rep.steps[0].lines[0]) && mis(env)[0][0], r.rep.steps[0].lines[0]); assert.ok(G(env).prots.some(p => p.unprot && p.unprot.indexOf('B' + L.q + ':B' + (L.q + 7)) >= 0), 'відповіді не під захистом'); assert.strictEqual(c.schemaRun_(env.ss).ran, false);
+  assert.ok(/місій на вибір 3/.test(r.rep.steps[0].lines[0]) && mis(env)[0][0], r.rep.steps[0].lines[0]); assert.ok(G(env).prots.some(p => p.unprot && p.unprot.indexOf('B' + L.q + ':B' + (L.q + K(c, 'FV_N') - 1)) >= 0), 'відповіді не під захистом'); assert.strictEqual(c.schemaRun_(env.ss).ran, false);
   const old = setup(), dst = setup({ goal: false }); layout70(old); dst.ctx.migrateCore_(old.ss, dst.ss); eq(['name', 'sum', 'have'].map(k => G(dst).getRange(L[k], 2).getValue()), ['Море', 90000, 4300]);
 });
 
