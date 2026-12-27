@@ -406,7 +406,7 @@ t('крок 55 на таблиці з боргами: журнал сортує�
 t('крок 55 у загальному порядку: таблиця версії 54 оновлюється розкладом, нова таблиця одразу на останній версії', () => {
   const env = setup(), c = env.ctx;
   assert.strictEqual(Number(env.docProps.getProperty('schema_v')), K(c, 'schemaLast_()'));
-  assert.ok(K(c, 'TEMPLATE_VERSION') >= '0.5.28');
+  assert.ok(c.verCmp_(K(c, 'TEMPLATE_VERSION'), '0.5.28') >= 0 && c.verCmp_('0.10.0', '0.9.1') > 0);
   assert.ok(/⏰/.test(K(c, 'STEPS').find(x => x.v === 55).title));
 });
 

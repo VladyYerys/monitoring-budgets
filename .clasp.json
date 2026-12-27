@@ -45,6 +45,8 @@
     "src/53_Goal.gs",
     "src/54_Five.gs",
     "src/55_Work.gs",
+    "src/56_Reserve.gs",
+    "src/57_Pay.gs",
     "src/90_Menu.gs"
   ]
 }

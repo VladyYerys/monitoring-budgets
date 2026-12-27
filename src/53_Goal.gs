@@ -26,11 +26,12 @@ const GL = (() => {
   let r = 8;
   const put = (k, n) => { g[k] = r; r += n || 1; };
   put('five'); put('q', FV_N); put('more'); put('all'); put('misHead'); put('mis', FV_MIS * 2); put('pick', 2);          // «П'ять хвилин» (версія 0.8.0)
-  put('head'); ['name', 'sum', 'cur', 'by', 'why', 'jar'].forEach(k => put(k)); put('have', 2); put('work', 2);
-  put('calcHead'); put('calc', 9); put('roadHead'); put('road', 13); put('note');
+  put('head'); ['name', 'sum', 'cur', 'by', 'why', 'jar'].forEach(k => put(k)); put('have', 2);
+  put('resHead'); ['resJar', 'resHave', 'resPer', 'resGoal', 'resRule'].forEach(k => put(k)); put('resSay', 2); put('work', 2);          // «Запас» (версія 0.10.0), друга робота (0.9.1)
+  put('calcHead'); put('calc', 10); put('roadHead'); put('road', 13); put('note');
   return g;
 })();
-const GOAL_N = 4, GOAL_COL = 2, GOAL_KEY = GOAL_COL + GOAL_N, GOAL_CALC_N = 8, GOAL_ROAD_N = 12;   // GOAL_KEY: схована F, службові позначки рядків
+const GOAL_N = 4, GOAL_COL = 2, GOAL_KEY = GOAL_COL + GOAL_N, GOAL_CALC_N = 9, GOAL_ROAD_N = 12;   // GOAL_KEY: схована F, службові позначки рядків
 const GOAL_LABELS = { name: 'Що', sum: 'Скільки', cur: 'Валюта', by: 'До коли', why: 'Навіщо', jar: 'Банка', have: 'Уже є' };
 const GOAL_INPUTS = ['name', 'sum', 'cur', 'by', 'why', 'jar', 'have'];
 const GOAL_HEADS = ['Куди йду', 'Головна мета', 'Друга', 'Третя', 'Четверта'], GOAL_CALC_HEAD = 'Як рахуємо', GOAL_ROAD_HEAD = 'Коли стає легше';
@@ -201,6 +202,8 @@ function goalFacts_(ss, m) {
   const calc = m.w ? m : regCalc_(ss, rows, today), rules = calc.rules, num = l => { const v = D(l); return typeof v === 'number' && isFinite(v) ? v : null; };
   const lines = goalLines_(rules, calc.w.state, types, today);
   const bud = round2_(rules.filter(r => r.budget && r.on && (!r.to || r.to >= today)).reduce((a, r) => a + r.amt, 0) + (num('Наступний місяць: бюджети понад плани') || 0));
+  const res = resRead_(ss), rl = resLine_(res, lines.filter(l => l.kind === 'save'), today);      // запас: доки збирається, його частка на мету не йде (56_Reserve.gs)
+  if (rl) lines.push(rl);
   const plan = {};
   lines.filter(l => l.kind === 'must' && l.cat).forEach(l => { plan[l.cat] = (plan[l.cat] || 0) + l.per; });
   let fact = goalLife_(rows, (calc.w || {}).used, rules, types, today, startKey_(ss), plan);
@@ -208,7 +211,7 @@ function goalFacts_(ss, m) {
   const tax = Math.max(0, round2_(goalTax_(ss, rows, today) - lines.filter(l => l.tax).reduce((a, l) => a + l.per, 0)));     // податок уже рядком «Регулярних»: удруге не рахуємо
   const end = [num('Як зараз: на картці на кінець місяця'), num('Прогноз на кінець місяця (за планом)')].find(x => x !== null);
   const closed = rules.filter(r => r.debt && (r.closed || (calc.w.state[r.i] || {}).left === 0)).map(r => r.name);
-  return { today: today, wait: waitList_(rows, rules, calc.w.state, today), src: { rows: rows, rules: rules, types: types, today: today }, closed: closed, lines: lines, life: { per: Math.max(bud, fact ? fact.per : 0), bud: bud, fact: fact ? fact.per : 0, n: fact ? fact.n : 0 }, tax: tax, start: Math.min(0, end || 0),
+  return { today: today, res: res, wait: waitList_(rows, rules, calc.w.state, today), src: { rows: rows, rules: rules, types: types, today: today }, closed: closed, lines: lines, life: { per: Math.max(bud, fact ? fact.per : 0), bud: bud, fact: fact ? fact.per : 0, n: fact ? fact.n : 0 }, tax: tax, start: Math.min(0, end || 0),
     loans: (calc.loans || []).map(x => (typeof x === 'string' ? x : x.name)) };
 }
 
@@ -216,7 +219,7 @@ function goalFacts_(ss, m) {
 
 /** Чиста функція: один місяць: { ym, in, must, debt, tax, life, free, ended: [рядки, що закінчились минулого місяця] }. */
 function goalMonth_(f, lines, what, ym) {
-  const s = { ym: ym, in: Number(what.income) || 0, must: 0, debt: 0, tax: f.tax || 0, life: Math.max(0, (f.life ? f.life.per : 0) + (Number(what.life) || 0)), free: 0, ended: [] };
+  const s = { ym: ym, in: Number(what.income) || 0, must: 0, debt: 0, res: 0, tax: f.tax || 0, life: Math.max(0, (f.life ? f.life.per : 0) + (Number(what.life) || 0)), free: 0, ended: [] };
   lines.forEach(l => {
     if (l.kind === 'debt') {
       if (l.last && ym > l.last) { if (!l.once && nextYm_(l.last) === ym) s.ended.push(l.name); return; }
@@ -227,7 +230,7 @@ function goalMonth_(f, lines, what, ym) {
     if (l.to && ym > l.to) { if (l.kind === 'must' && nextYm_(l.to) === ym) s.ended.push(l.name); return; }
     s[l.kind] += l.per;
   });
-  s.free = round2_(s.in - s.must - s.debt - s.tax - s.life);
+  s.free = round2_(s.in - s.must - s.debt - s.res - s.tax - s.life);
   return s;
 }
 
@@ -350,6 +353,7 @@ function goalSync_(ss, m, opt) {
   dp.deleteProperty('goal_due');
   try { goalNewsSend_(ss, was, snap, last, s, f.closed); } catch (e) { /* перемогу видно й у таблиці */ }
   try { fiveDraw_(ss, sh, f.src, f, s, opt); } catch (e) { /* запитання й місії: наступного разу */ }
+  try { resDraw_(ss, sh, f, s); incNews_(ss, f, s); } catch (e) { /* «Запас» і день доходу: наступного разу */ }
   try { workDraw_(ss, f.src.rows, today, f, s); } catch (e) { /* «💼 Робота»: наступного разу */ }
   return s;
 }
@@ -366,10 +370,10 @@ function goalBase_(dp, last, today) {
 /** Чиста функція: стан мети з фактів. kind: none (мети немає), sum (не вписано, скільки), rate (немає курсу), income (немає доходу), done, date, plus, minus. */
 function goalCount_(f, g, have, fx) {
   const rate = g.cur === '₴' ? 1 : fx && fx[g.cur] ? fx[g.cur].sell : 0, inc = f.lines.some(l => l.kind === 'in');
-  const s = { d: f.today, name: g.name, sum: g.sum, cur: g.cur, by: g.by, why: g.why, jar: g.jar, have: have, rate: rate, kind: '', date: '', plus: '', need: 0, more: 0, start: Math.round(f.start),
+  const s = { d: f.today, res: f.res && f.res.on ? f.res.have : null, name: g.name, sum: g.sum, cur: g.cur, by: g.by, why: g.why, jar: g.jar, have: have, rate: rate, kind: '', date: '', plus: '', need: 0, more: 0, start: Math.round(f.start),
     wait: Math.round((f.wait || []).reduce((a, x) => a + x.sum, 0)), noEnd: f.lines.filter(l => l.noEnd).map(l => l.name).concat(f.loans || []), win: goalWin_(f.lines, f.today), months: [], parts: null };
   const sum = k => Math.round(f.lines.filter(l => l.kind === k).reduce((a, l) => a + (l.once ? 0 : l.per), 0));
-  s.parts = { in: sum('in'), must: sum('must'), debt: sum('debt'), save: sum('save'), tax: Math.round(f.tax), life: Math.round(f.life.per), fact: f.life.fact > f.life.bud, n: f.life.n };
+  s.parts = { in: sum('in'), must: sum('must'), debt: sum('debt'), save: sum('save'), res: sum('res'), tax: Math.round(f.tax), life: Math.round(f.life.per), fact: f.life.fact > f.life.bud, n: f.life.n };
   const rest = g.sum && rate && have !== null ? round2_(Math.max(0, g.sum - have) * rate) : null, run = goalRun_(f, rest, { by: g.by, path: true });
   s.months = run.months.map(x => ({ ym: x.ym, free: Math.round(x.free), ended: x.ended }));
   s.plus = run.plus; s.date = run.date; s.need = run.need;
@@ -438,10 +442,10 @@ function goalSpan_(days) {
   return days < 60 ? daysN_(days) : m < 24 ? monthsN_(m) : y + ' ' + plural_(y, 'рік', 'роки', 'років');
 }
 
-/** Чиста функція: рядки «Як рахуємо» (8 × [назва, сума]) і «Коли стає легше» (12 × [місяць, текст]). */
+/** Чиста функція: рядки «Як рахуємо» (9 × [назва, сума]) і «Коли стає легше» (12 × [місяць, текст]). */
 function goalTables_(s) {
   const p = s.parts, ok = s.kind !== 'none' || p.in > 0, calc = !ok ? [] : [['Дохід', p.in], ['Платежі', -p.must], ['Борги й частини', -p.debt], ['Податки ФОП', -p.tax],
-    ['Життя (' + (p.fact ? (p.n ? 'факт, ' + p.n + ' міс.' : 'темп 30 днів') : 'бюджети') + ')', -p.life], ['Лишається', p.in - p.must - p.debt - p.tax - p.life]].concat(s.start < 0 ? [['Спершу закрити мінус на картці', s.start]] : [], s.wait > 0 ? [['Чекаємо (у дату не йде)', s.wait]] : []);
+    ['Життя (' + (p.fact ? (p.n ? 'факт, ' + p.n + ' міс.' : 'темп 30 днів') : 'бюджети') + ')', -p.life]].concat(p.res > 0 ? [['У запас', -p.res]] : [], [['Лишається', p.in - p.must - p.debt - p.tax - p.life - p.res]], s.start < 0 ? [['Спершу закрити мінус на картці', s.start]] : [], s.wait > 0 ? [['Чекаємо (у дату не йде)', s.wait]] : []);
   const road = [];
   let was = null;
   (ok ? s.months : []).forEach(m => {
@@ -505,6 +509,7 @@ function goalEdit_(e) {
   if (goalHold_(sh)) return false;
   if (fiveEdit_(ss, sh, r0, r1, c0, c1) && r1 < GL.name) return true;      // «П'ять хвилин» (54_Five.gs)
   if (r0 <= GL.work && r1 >= GL.work && c0 === 1) workToggle_(ss, sh.getRange(GL.work, 1).getValue() === true);   // друга робота (55_Work.gs)
+  if (resEdit_(sh, r0, r1, c0, c1) && r0 > GL.have) { PropertiesService.getDocumentProperties().setProperty('goal_due', '1'); goalSync_(ss); return true; }   // «Запас» (56_Reserve.gs)
   if (r1 < GL.name || r0 > GL.have || c1 < GOAL_COL || c0 > GOAL_COL + GOAL_N - 1) return false;
   for (let c = Math.max(c0, GOAL_COL); c <= Math.min(c1, GOAL_COL + GOAL_N - 1); c++) {
     const cell = k => sh.getRange(GL[k], c), sum = cell('sum').getValue(), by = cell('by').getValue();
@@ -527,6 +532,7 @@ function goalHold_(sh) { return codeNew_() && !goalLaid_(sh); }
 function goalKeep_(sh) {
   const v = sh.getRange(1, 1, Math.min(sh.getMaxRows(), 140), GOAL_COL + GOAL_N - 1).getValues(), out = {};
   GOAL_INPUTS.forEach(k => { const r = v.find(x => String(x[0]) === GOAL_LABELS[k]); if (r) out[k] = r.slice(GOAL_COL - 1); });
+  out.res = resKeep_(v);
   return out;
 }
 /** Повернути вписане на місця нової будови (список валюти на час запису знімаємо). */
@@ -536,6 +542,7 @@ function goalPut_(sh, keep) {
     g.clearDataValidations();
     try { g.setValues([keep[k]]); } finally { g.setDataValidations(dv); }
   });
+  resPut_(sh, keep.res || {});
 }
 
 /** Аркуш «🎯 Моя мета»: будова й вигляд; вписане вами лишається. Інша будова (старіша версія): аркуш заново, ваше на нові місця. */
@@ -578,6 +585,7 @@ function buildGoal_(ss) {
   sh.setColumnWidth(1, 190); sh.setColumnWidths(GOAL_COL, n, 190);
   try { sh.setHiddenGridlines(true); } catch (e) { /* вигляд не критичний */ }
   try { sh.hideColumns(GOAL_COL + 1, sh.getMaxColumns() - GOAL_COL); } catch (e) { /* друга…четверта мета й службова колонка: сховані */ }
+  buildReserve_(ss, sh);
   buildFive_(ss, sh);
   if (keep) goalPut_(sh, keep);
   return sh;

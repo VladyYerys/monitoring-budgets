@@ -34,7 +34,7 @@ const MODS = [
   { id: 'work', name: '💼 Друга робота', what: 'вкладка «' + WORK_SHEET + '»: хто, скільки й коли винен, межа на матеріали, скільки робота дає чистими', def: false },
 ];
 /** На виду (мета й робота: за своїми модулями). */
-const VISIBLE_SHEETS = [GOAL_SHEET, WORK_SHEET, JOURNAL, REG_SHEET, DASH_SHEET, MOB_SHEET, NOTIFY_SHEET, PF_SHEET];
+const VISIBLE_SHEETS = [GOAL_SHEET, WORK_SHEET, PAY_SHEET, JOURNAL, REG_SHEET, DASH_SHEET, MOB_SHEET, NOTIFY_SHEET, PF_SHEET];
 /** Аркуші, які ховає вимкнений модуль «🗂 Усі аркуші» («ФОП» ще й за своїм модулем). «Дані графіків» схований завжди. */
 const SERVICE_SHEETS = [START_SHEET, MONTHS_SHEET, DAYS_SHEET, DICT_SHEET, SETTINGS_SHEET, MAIN_SHEET, RULES_SHEET, ACC_SHEET, CP_SHEET, BANK_SHEET, HISTORY_SHEET, H_CAT_SHEET, CHECK_SHEET, GOAL_LOG];
 

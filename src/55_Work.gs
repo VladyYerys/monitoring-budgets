@@ -12,7 +12,7 @@
  */
 
 const WS = { wait: '⏳ чекаємо', came: '✓ прийшли', cash: '💵 готівкою', off: '✕ скасовано' };
-const WORK_N = 20, WORK_PROP = 'work', WORK_EVE_PROP = 'eve', WORK_KEEP = 45, WORK_BACK = 60, WORK_EARLY = 7, WORK_NET = 3, WORK_EVE = [20, 23];   // рядків; закриті тримаємо 45 днів; операції за 60 днів, за тиждень до завдання; чистими за 3 місяці; вечір
+const WORK_N = 20, WORK_PROP = 'work', WORK_KEEP = 45, WORK_BACK = 60, WORK_EARLY = 7, WORK_NET = 3;   // рядків; закриті тримаємо 45 днів; операції за 60 днів, за тиждень до завдання; чистими за 3 місяці
 /** Рядки аркуша й колонки списку (H…J сховані: назва в журналі, коли додано, коли закрито; «a» попереду: закрив скрипт). */
 const WK = { title: 1, big: 2, split: 3, next: 4, bar: 5, net: 6, goal: 7, form: 9, what: 10, mat: 11, earn: 12, due: 13, say: 14, add: 15, head: 17, list: 18, rules: 39, cap: 40, want: 41, note: 42 };
 const WC = { name: 1, rest: 2, due: 3, state: 4, mat: 5, earn: 6, got: 7, key: 8, added: 9, closed: 10 };
@@ -275,7 +275,10 @@ function workPlans_(ss, rows, today, opt) {
   const drop = rows.filter(o => o.e === STATUS_WAIT && workTagOf_(o.d) && !keep[WORK_TAG + workTagOf_(o.d)]).map(o => WORK_TAG + workTagOf_(o.d));
   const st = tagPlansSync_(ss, WORK_TAG, want, rows, drop), got = {}, sig = {};
   now.forEach(t => { got[t.name] = t.got; if (t.open && t.rest > 0) sig[t.name] = t.due + '|' + t.rest; });
-  const news = mem && !(opt && opt.quiet) ? now.filter(t => t.got - (m.got[t.name] || 0) >= 1).map(t => workNews_(t, m.got[t.name] || 0)) : [];
+  const came = mem && !(opt && opt.quiet) ? now.filter(t => t.got - (m.got[t.name] || 0) >= 1) : [];
+  let how = () => '';
+  if (came.length && modOn_('goal')) try { const f = goalFacts_(ss, { rows: rows, today: today }), g = jsonProp_(dp, GOAL_PROP) || {}; how = v => resSplitText_(v, f.res.rule, resDebt_(f.lines), g.sum ? g.name : ''); } catch (e) { /* без поділу */ }
+  const news = came.map(t => workNews_(t, m.got[t.name] || 0, how));
   const v = JSON.stringify({ sig: sig, got: got, no: m.no.slice(-60) });
   if (v !== dp.getProperty(WORK_PROP)) dp.setProperty(WORK_PROP, v);
   if (news.length && tgReady_() && ntSet_(ss).mode !== NT_MODE.quiet) { try { tgSend_(news.map(esc_).join('\n')); } catch (e) { /* видно на вкладці */ } }
@@ -291,11 +294,11 @@ function workFact_(ss, j, rows, o, name, sum, today) {
   Object.assign(o, { key: today, b: sum, c: CAT_WORK_IN, d: note, e: STATUS_FACT, m: 0, blank: false });
 }
 
-/** Чиста функція: рядок про гроші, що прийшли. t: завдання (workCalc_), was: скільки прийшло раніше. */
-function workNews_(t, was) {
+/** Чиста функція: рядок про гроші, що прийшли. t: завдання (workCalc_), was: скільки прийшло раніше, how(₴): як поділити заробіток за вашим правилом. */
+function workNews_(t, was, how) {
   const sum = round2_(t.got - was), own = round2_(Math.min(t.mat, t.got) - Math.min(t.mat, was)), earn = round2_(sum - own), m = money0_;
   const parts = (own > 0.5 ? 'Свої назад ' + m(own) : '') + (earn > 0.5 ? (own > 0.5 ? ', заробіток ' : 'Заробіток ') + m(earn) : '');
-  return (t.open ? '💼' : '🏆') + ' «' + t.name + '»: прийшло ' + m(sum) + '. ' + parts + '.' + (t.open && t.rest > 0 ? ' Ще чекаємо ' + m(t.rest) + '.' : ' Розрахувались повністю.');
+  return (t.open ? '💼' : '🏆') + ' «' + t.name + '»: прийшло ' + m(sum) + '. ' + parts + '.' + (t.open && t.rest > 0 ? ' Ще чекаємо ' + m(t.rest) + '.' : ' Розрахувались повністю.') + (how && earn >= RES_MIN ? ' ' + how(earn) : '').trimEnd();
 }
 
 /** Усе разом: журнал, дата мети, вкладка. Після правок на «💼 Робота» і кнопок. opt: як у workPlans_ */
@@ -402,28 +405,10 @@ function workTidy_(ss, today) {
   workRead_(sh, ss.getSpreadsheetTimeZone(), today).tasks.filter(t => t.closed && t.closed.slice(1) < addDays_(today, -WORK_KEEP)).forEach(t => sh.getRange(WK.list + t.i, 1, 1, WC.closed).setValues([Array(WC.closed).fill('')]));
 }
 
-/* ---------- вечір ---------- */
-
-/** Чиста функція: рядок про витрати на роботу. ops: нові операції «Матеріали для роботи». '' : не було. */
-function workEve_(ops, used, cap, goal) {
-  if (!ops.length) return '';
-  const sum = round2_(ops.reduce((a, o) => a + workSum_(o), 0)), m = money0_;
-  if (sum < 0.5) return '';
-  return '💼 На роботу: ' + m(sum) + '.' + (cap > 0 ? ' За місяць ' + m(used) + ' з ' + m(cap) + (used > cap ? ', далі краще передоплатою' : '') + '.' : '') + (goal ? ' Мета на місці.' : '');
-}
-
-/** З mbsTick: увечері, лише коли сьогодні (чи вчора пізно) було про що сказати: один тихий рядок. */
-function eveningIfDue_(ss) {
-  const h = hourNow_(ss), dp = PropertiesService.getDocumentProperties(), today = todayKey_(ss), e = jsonProp_(dp, WORK_EVE_PROP) || {};
-  if (h < WORK_EVE[0] || h >= WORK_EVE[1] || e.d === today || !modOn_('work')) return null;
-  const sh = ss.getSheetByName(WORK_SHEET), said = e.ids || [], put = ids => dp.setProperty(WORK_EVE_PROP, JSON.stringify({ d: today, ids: ids.slice(-60) }));
-  if (!sh || !workLaid_(sh)) return null;
-  const rows = readJournal_(ss), x = workRead_(sh, ss.getSpreadsheetTimeZone(), today), id = o => String(o.bank[0] || o.ord || o.row);
-  const ops = rows.filter(o => o.c === CAT_WORK_OUT && o.key >= addDays_(today, -1) && o.key <= today && workSum_(o) && said.indexOf(id(o)) < 0);
-  put(said.concat(ops.map(id)));
-  workTidy_(ss, today);
-  const s = jsonProp_(dp, GOAL_PROP), text = workEve_(ops, workUsed_(rows, x.tasks, today), x.cap, !!(modOn_('goal') && s && s.date));
-  if (!text || !tgReady_() || ntSet_(ss).mode === NT_MODE.quiet) return null;
-  try { tgSend_(esc_(text)); } catch (err) { /* завтра */ }
-  return true;
+/** Вечірній рядок про витрати на роботу (56_Reserve.gs, eveningIfDue_). ops: нові операції «Матеріали для роботи». '' : не було. */
+function workEve_(ss, rows, ops, today, goal) {
+  const sum = round2_(ops.reduce((a, o) => a + workSum_(o), 0)), sh = ss.getSheetByName(WORK_SHEET), m = money0_;
+  if (sum < 0.5 || !workLaid_(sh)) return '';
+  const x = workRead_(sh, ss.getSpreadsheetTimeZone(), today), used = workUsed_(rows, x.tasks, today);
+  return '💼 На роботу: ' + m(sum) + '.' + (x.cap > 0 ? ' За місяць ' + m(used) + ' з ' + m(x.cap) + (used > x.cap ? ', далі краще передоплатою' : '') + '.' : '') + (goal ? ' Мета на місці.' : '');
 }

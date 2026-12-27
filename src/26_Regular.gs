@@ -1136,6 +1136,7 @@ function regPlansSyncDo_(ss, sh) {
   // версія 0.7.0: дата мети (53_Goal.gs): з тими самими правилами й планами; журнал читаємо знову, лише якщо його щойно міняли
   try { goalSync_(ss, { rules: rules, w: w, rows: cur || (cur = readJournal_(ss)), today: today, types: types, loans: raw.filter((x, i) => x30 && !rules.some(y => y.i === i) && !!regLoanBlankCells_(x)).map(x => String(x[0]).trim()) }); } catch (e) { /* мета: наступного разу */ }
   try { if (!modOn_('goal')) workDraw_(ss, cur || (cur = readJournal_(ss)), today, null, null); } catch (e) { /* «💼 Робота»: наступного разу */ }
+  try { payDraw_(ss, rules, w.state); } catch (e) { /* «➕ Платіж»: наступного разу */ }
   perfLap_('reg.goal');
   PropertiesService.getDocumentProperties().setProperties({ reg_day: today, reg_t: String(Date.now()) });
   r.grace = grace;

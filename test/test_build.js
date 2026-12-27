@@ -15,11 +15,11 @@ const allFormulas = env => env.ss.getSheets().flatMap(sh => Array.from(sh.cells.
 t('all sheets, the empty starter sheet removed, marked as template, success dialog', () => {
   const env = built();
   assert.strictEqual(JSON.stringify(env.ss.getSheets().map(s => s.getName())), JSON.stringify(
-    ['🎯 Моя мета', 'Журнал', 'Регулярні', 'Charts', 'charts_mob', '📏 План і факт', '🔔 Сповіщення', '⚡ Швидке підключення', 'Місяці', 'Дні', 'Довідник', 'Налаштування', 'ФОП', 'Головне', 'Правила', 'Рахунки',
+    ['🎯 Моя мета', '➕ Платіж', 'Журнал', 'Регулярні', 'Charts', 'charts_mob', '📏 План і факт', '🔔 Сповіщення', '⚡ Швидке підключення', 'Місяці', 'Дні', 'Довідник', 'Налаштування', 'ФОП', 'Головне', 'Правила', 'Рахунки',
       'Залишки банку', 'Банк', 'Історія місяців', 'Історія категорій', 'Перевірка', 'Щоденник мети', 'Дані графіків', '🛡 Захист журналу']));
   const hidden = env.ss.getSheets().filter(s => s.isSheetHidden()).map(s => s.getName());
   const shown = env.ss.getSheets().filter(s => !s.isSheetHidden()).map(s => s.getName());
-  assert.strictEqual(JSON.stringify(shown), JSON.stringify(['🎯 Моя мета', 'Журнал', 'Регулярні', 'Charts', 'charts_mob', '📏 План і факт', '🔔 Сповіщення']), 'на виду лише сім вкладок: ' + shown);
+  assert.strictEqual(JSON.stringify(shown), JSON.stringify(['🎯 Моя мета', '➕ Платіж', 'Журнал', 'Регулярні', 'Charts', 'charts_mob', '📏 План і факт', '🔔 Сповіщення']), 'на виду лише вісім вкладок: ' + shown);
   assert.strictEqual(hidden.length, 17, '«⚡ Швидке підключення» схований (його читає ШІ), «Борги» більше немає');
   assert.ok(env.triggers.some(x => x.getHandlerFunction() === 'mbsChange' && x.spec.onChange), 'розклад «видалені рядки назад»');
   assert.strictEqual(env.docProps.getProperty('mbs'), 'monitoring-budgets-template');

@@ -177,12 +177,14 @@ const STEPS = [
     auto: ss => stepWait61_(ss), done: ss => waitOk61_(ss) },
   { v: 62, title: '💼 Є друга робота чи замовлення? Поставте галочку внизу «' + GOAL_SHEET + '», і з\'явиться вкладка «' + WORK_SHEET + '»: хто, скільки й коли винен, межа на матеріали, скільки вона дає чистими',
     auto: ss => stepWork62_(ss), done: ss => workOk62_(ss) },
+  { v: 63, title: '➕ Нова вкладка «' + PAY_SHEET + '»: додати чи змінити платіж з телефона, і перед записом видно, що станеться з датою мети. На «' + GOAL_SHEET + '» новий блок «🛟 Запас»: сюрприз оплачує запас, а не мета',
+    auto: ss => stepPay63_(ss), done: ss => payOk63_(ss) },
 ];
 /** Остання версія таблиці в цьому коді. */
 function schemaLast_() { return STEPS[STEPS.length - 1].v; }
 const SCHEMA_RETRY_MS = 6 * 3600 * 1000;
 /** Порядок вкладок: робочі зліва, службові (зазвичай сховані) справа. */
-const SHEET_ORDER = [GOAL_SHEET, WORK_SHEET, JOURNAL, REG_SHEET, DASH_SHEET, MOB_SHEET, PF_SHEET, NOTIFY_SHEET, START_SHEET, MONTHS_SHEET, DAYS_SHEET, DICT_SHEET, SETTINGS_SHEET, FOP_SHEET,
+const SHEET_ORDER = [GOAL_SHEET, WORK_SHEET, PAY_SHEET, JOURNAL, REG_SHEET, DASH_SHEET, MOB_SHEET, PF_SHEET, NOTIFY_SHEET, START_SHEET, MONTHS_SHEET, DAYS_SHEET, DICT_SHEET, SETTINGS_SHEET, FOP_SHEET,
   MAIN_SHEET, RULES_SHEET, ACC_SHEET, CP_SHEET, BANK_SHEET, HISTORY_SHEET, H_CAT_SHEET, CHECK_SHEET, GOAL_LOG, CH_SHEET, SHADOW_SHEET];
 
 function buildIfMissing_(ss, name, fn, out) { if (!ss.getSheetByName(name)) { fn(ss); out.push('«' + name + '» ✓'); } }
@@ -1714,7 +1716,8 @@ function stepWait61_(ss) {
 
 function workOk62_(ss) {
   const sh = ss.getSheetByName(GOAL_SHEET);
-  return (!sh || goalLaid_(sh)) && (!ss.getSheetByName(SETTINGS_SHEET) || modHas_(ss, 'work')) && (!modOn_('work') || workLaid_(ss.getSheetByName(WORK_SHEET)));
+  const row = sh ? goalRowOf_(sh, GOAL_CALC_HEAD) - 2 : 0;                // рядок галочки під метою; нинішню будову ставлять наступні кроки
+  return (!sh || (row > 0 && [WORK_OFFER, WORK_ON].some(t => String(sh.getRange(row, 2).getValue()).indexOf(t) === 0))) && (!ss.getSheetByName(SETTINGS_SHEET) || modHas_(ss, 'work')) && (!modOn_('work') || workLaid_(ss.getSheetByName(WORK_SHEET)));
 }
 
 /** Рядок модуля (типово «ні») і галочка на «🎯 Моя мета»; саму вкладку ставить модуль, коли його ввімкнено. Журналу й планів не чіпає. */
@@ -1727,6 +1730,25 @@ function stepWork62_(ss) {
   try { goalSync_(ss, null, { force: true }); } catch (e) { PropertiesService.getDocumentProperties().setProperty('goal_due', '1'); }
   return [modOn_('work') ? 'Вкладка «' + WORK_SHEET + '» на місці.' : 'Галочка: «' + GOAL_SHEET + '», рядок «' + WORK_OFFER + '» (одразу під метою; є і в «🚀 Підключенні», крок 5). Без неї нічого не змінюється.',
     'Завдання це чотири клітинки: що, матеріали, заробіток, коли заплатять. Відповідь одразу: чи в межі й що станеться з датою мети. Гроші за нього стоять «' + STATUS_WAIT + '», доки не прийдуть.'];
+}
+
+/* ---------- версія 63 (0.10.0): «➕ Платіж» і запас ---------- */
+
+function payOk63_(ss) { const sh = ss.getSheetByName(GOAL_SHEET); return payLaid_(ss.getSheetByName(PAY_SHEET)) && (!sh || goalLaid_(sh)); }
+
+/** Вкладка «➕ Платіж» після мети й роботи; блок «Запас» на «🎯 Моя мета» (вписане лишається). «Регулярних» і журналу не чіпає. */
+function stepPay63_(ss) {
+  const had = !!ss.getSheetByName(PAY_SHEET);
+  buildPay_(ss);
+  if (!had) { try { sheetAt_(ss, PAY_SHEET, [GOAL_SHEET, WORK_SHEET].filter(n => !!ss.getSheetByName(n)).length + 1); } catch (e) { /* порядок вкладок не критичний */ } }
+  if (ss.getSheetByName(GOAL_SHEET) && !goalLaid_(ss.getSheetByName(GOAL_SHEET))) buildGoal_(ss);
+  try { sheetsVisibility_(ss); } catch (e) { /* видимість наведе наступне оновлення */ }
+  try { if (modOn_('backup') && PropertiesService.getDocumentProperties().getProperty('prot') === 'on') applyProtection_(ss); } catch (e) { /* захист не критичний */ }
+  let n = 0;
+  if (ss.getSheetByName(REG_SHEET)) try { const c = regCalc_(ss, null, todayKey_(ss)); payDraw_(ss, c.rules, c.w.state); n = payDebts_(c.rules, c.w.state).length; } catch (e) { /* список боргів: наступна синхронізація */ }
+  try { goalSync_(ss, null, { force: true }); } catch (e) { PropertiesService.getDocumentProperties().setProperty('goal_due', '1'); }
+  return ['«' + PAY_SHEET + '»: оберіть, що додаєте, далі три-чотири клітинки. Є «скасувати». Там же змінити, пропустити чи закрити наявний платіж.' + (n ? ' Унизу ' + n + ' ' + plural_(n, 'відкритий борг', 'відкриті борги', 'відкритих боргів') + ' одним списком: впишіть «Залишилось сплатити» з банку.' : ''),
+    'Запас: на «' + GOAL_SHEET + '» під метою оберіть окрему банку й скільки туди йде щомісяця. Непланова покупка: увечері один тихий рядок, що її оплатить. Не вписали: нічого не змінюється.'];
 }
 
 /** Аркуші в зручному порядку; порожній стартовий аркуш прибрати. */
