@@ -76,7 +76,7 @@ t('типово «Картинка», 7:00, «коли горить» увімк
   c.cnTgToken(BOT); eq(c.cnTgPoll().ok, true);
   eq(morning(env), [[7, 0]]);
   eq(kinds(env), ['sendMessage', 'sendPhoto']);
-  assert.ok(env.tg[0].loud && /підключено\. Далі: щодня о 7:00 один графік «Гроші до зарплати», без звуку й тексту/.test(env.tg[0].text), env.tg[0].text);
+  assert.ok(env.tg[0].loud && /підключено\. Далі: щодня о 7:00 одна картинка без звуку: ваша мета, а доки її не вписано, «Гроші до зарплати»/.test(env.tg[0].text), env.tg[0].text);
   assert.ok(!env.tg[1].loud); eq(env.tg[1].titles, ['Гроші до зарплати 22.03']);
   assert.ok(/^📨 Telegram підключено ✓/.test(s.getRange('A5').getValue()), s.getRange('A5').getValue());
   const st = c.cnState();
@@ -201,19 +201,21 @@ t('строк: податок ФОП завтра (раз), внесок для 
   j.getRange('A20:E21').setValues([[D(env, '2027-03-11'), 954.6, 'Військовий збір', '[ФОП] Олена: ВЗ за березень 2027', REG], [D(env, '2027-02-10'), inc, 'Дохід ФОП', 'оплата', FACT]]); kit.recalc(env);
   c.mbsMorning();
   const text = env.tg.filter(x => x.text);
-  assert.ok(text.length === 1 && text[0].loud && /Завтра строк податку<\/b>: Олена: ВЗ за березень 2027 955 ₴\./.test(text[0].text) && /🧾 <b>ФОП Олена: 92 % ліміту доходу<\/b> 1 групи за рік/.test(text[0].text), JSON.stringify(text));
+  assert.ok(text.length === 1 && text[0].loud && /Завтра строк податку<\/b>: Олена: ВЗ за березень 2027 955 ₴\.$/.test(text[0].text), JSON.stringify(text));
+  assert.ok(env.tg[1].m === 'sendPhoto' && !env.tg[1].loud && /\n🧾 ФОП Олена: 92 % ліміту доходу 1 групи за рік \(/.test(env.tg[1].cap), 'ліміт доходу: тихо, під картинкою (0.7.0): ' + env.tg[1].cap);
   eq(env.docProps.getProperty('fop_lvl:Олена:2027'), '90');
   env.docProps.deleteProperty('tg_sent_day'); env.tg.length = 0; c.mbsMorning();
   eq(kinds(env), ['sendPhoto'], 'удруге про те саме мовчить');
 });
 
-t('банк: учора за весь день жодного вдалого імпорту: раз, далі раз на 3 дні; запрацював: пам\'ять стерто; без розкладу чи токена тиша', () => {
+t('банк: учора за весь день жодного вдалого імпорту: раз, далі раз на 3 дні, без звуку: під картинкою (0.7.0); запрацював: пам\'ять стерто; без розкладу чи токена тиша', () => {
   const env = setup(), c = env.ctx;
   env.userProps.setProperty('mono_token', 'uTest'); c.importTriggers_(TZ);
   env.docProps.setProperty('bank_last_ok', new Date(at('2027-03-08', '23:47')).toISOString());
-  const day = k => { kit.freeze(env, at(k)); main(env, { 'Сьогодні': k }); said(env); env.tg.length = 0; c.mbsMorning(); return env.tg.filter(x => x.text).map(x => x.text); };
+  const day = k => { kit.freeze(env, at(k)); main(env, { 'Сьогодні': k }); said(env); env.tg.length = 0; c.mbsMorning(); assert.ok(env.tg.every(x => !x.loud)); eq(kinds(env), ['sendPhoto']); return (env.tg[0].cap.match(/🏦[^\n]*/g) || []); };
   eq(day('2027-03-09'), [], 'одна ніч: ще не біда');
-  eq(day('2027-03-10'), ['🏦 <b>Банк не імпортується з 08.03</b>: цифри в таблиці старі. Причина: меню «🩺 Стан таблиці».']);
+  eq(day('2027-03-10'), ['🏦 Банк не імпортується з 08.03: цифри в таблиці старі. Причина: меню «🩺 Стан таблиці».']);
+  assert.ok(env.tg[0].cap.indexOf('Банк востаннє') < 0, 'двічі про те саме під однією картинкою не кажемо');
   eq([day('2027-03-11').length, day('2027-03-12').length, day('2027-03-13').length], [0, 0, 1]);
   env.docProps.setProperty('bank_last_ok', new Date(at('2027-03-13', '08:46')).toISOString());
   eq(day('2027-03-14'), []); eq(env.docProps.getProperty('voice'), '{}');
@@ -225,7 +227,8 @@ t('банк: учора за весь день жодного вдалого і�
   two.ctx.bankBad_(dp, ['ПриватБанк: відповів кодом 500'], 0, '2027-03-08'); two.ctx.bankBad_(dp, ['ПриватБанк: відповів кодом 403'], 7, '2027-03-09');
   eq(bad(), { b: { 'ПриватБанк': '2027-03-08' }, lost: 7 }, 'з першого дня, а не з останнього');
   two.ctx.mbsMorning();
-  eq(two.tg.filter(x => x.text).map(x => [x.loud, x.text]), [[true, '🏦 <b>ПриватБанк не імпортується з 08.03</b>. Причина: меню «🩺 Стан таблиці».\n🏦 <b>Журнал заповнений</b>: не вмістилось операцій з банку: 7. Звільніть місце: «🧰 Ще → 🧹 Зачистити дані…».']]);
+  eq(two.tg.map(x => [x.m, x.loud]), [['sendPhoto', false], ['sendMessage', false]], 'задовго для підпису: окремим тихим повідомленням');
+  eq(two.tg[1].text, '🏦 ПриватБанк не імпортується з 08.03. Причина: меню «🩺 Стан таблиці».\n🏦 Журнал заповнений: не вмістилось операцій з банку: 7. Звільніть місце: «🧰 Ще → 🧹 Зачистити дані…».');
   dp.deleteProperty('tg_sent_day'); two.tg.length = 0; two.ctx.mbsMorning(); eq(kinds(two), ['sendPhoto']);
   two.ctx.bankBad_(dp, [], 0, '2027-03-10'); eq(dp.getProperty('bank_bad'), null);
 });
@@ -263,8 +266,8 @@ t('крок 58 на таблиці з 0.5.29: «Картинка», 7:00 зам�
   assert.strictEqual(c.ntConf_(env.ss).week.on, false, 'до кроку рядки читаються й зі старих місць'); eq(c.ntSet_(env.ss), { mode: 'Картинка', hour: 7, voice: true });
   c.ScriptApp.newTrigger('mbsMorning').timeBased().atHour(5).everyDays(1).create(); env.docProps.deleteProperty('tg_hour'); env.docProps.setProperties({ schema_v: '57', prot: 'on' });
   const r = c.schemaRun_(env.ss);
-  eq(r.rep.steps.map(x => x.v), [58], JSON.stringify(r.rep.steps.map(x => x.v))); eq(env.tg.length, 0);
-  assert.ok(/Режим «Картинка»: щодня один графік .* Година: о 7:00 \(розклад переставлено\)\./.test(r.rep.steps[0].lines[0]), r.rep.steps[0].lines[0]);
+  eq(r.rep.steps.filter(x => x.lines[0] !== 'уже було').map(x => x.v), [58], JSON.stringify(r.rep.steps.map(x => x.v))); eq(env.tg.length, 0);
+  assert.ok(/Режим «Картинка»: щодня одна картинка: ваша мета .* Година: о 7:00 \(розклад переставлено\)\./.test(r.rep.steps[0].lines[0]), r.rep.steps[0].lines[0]);
   eq(morning(env), [[7, 0]]);
   const s = nt(env);
   eq([s.getRange('A2:B4').getValues(), s.getRange('A6').getValue(), s.getRange('G7').getValue(), s.isRowHiddenByUser(7)], [[['Режим', 'Картинка'], ['Година', 'о 7:00'], ['Рядок, коли горить', 'так']], 'Сповіщення', 'morning', true]);
@@ -278,7 +281,7 @@ t('меню «🌅 Як уранці»: те саме, що за розклад�
   const env = setup({ main: GAP }), c = env.ctx, dlg = () => env.calls.dialogs.pop().html;
   c.telegramMorningNow();
   eq(kinds(env), ['sendMessage', 'sendPhoto']); eq([env.docProps.getProperty('tg_sent_day'), env.docProps.getProperty('voice')], [null, null]);
-  assert.ok(/Надіслано ✓: один графік, як щодня о 7:00/.test(dlg()));
+  assert.ok(/Надіслано ✓: одна картинка, як щодня о 7:00/.test(dlg()));
   env.ntMode('Тиша'); env.tg.length = 0; main(env, { 'Розрив за планом: з': '' }); c.telegramMorningNow();
   eq(env.tg.length, 0); let h = dlg(); assert.ok(/вранці нічого не приходить/.test(h) && /зараз нічого не горить/.test(h), h);
   env.ntMode('Усе'); c.telegramMorningNow(); assert.ok(env.tg.some(x => /Підсумок ·/.test(x.text)));

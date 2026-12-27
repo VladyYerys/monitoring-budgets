@@ -8,7 +8,7 @@
  */
 
 const TEMPLATE_MARK = 'monitoring-budgets-template';   // мітка шаблону: її шукає CI перед заливкою (ci/guard.js)
-const TEMPLATE_VERSION = '0.6.0';
+const TEMPLATE_VERSION = '0.7.0';
 const SUPPORT_URL = 'https://send.monobank.ua/jar/6ChdYHjkd9';   // «❤️ Підтримати автора»: публічна банка автора
 const APP_NAME = 'Monitoring Budgets';
 const REPO_URL = 'https://github.com/VladyYerys/monitoring-budgets';                 // відкритий код, «Що нового», питання (issues)
@@ -35,6 +35,7 @@ const FOP_SHEET = 'ФОП';
 const DEBTS_SHEET = 'Борги';                                          // до версії 30: тепер борги на «Регулярних»
 const NOTIFY_SHEET = '🔔 Сповіщення';                                  // версія 32: які сповіщення Telegram надсилати
 const PF_SHEET = '📏 План і факт';                                    // версія 39: де факт регулярних розійшовся з планом
+const GOAL_SHEET = '🎯 Моя мета', GOAL_LOG = 'Щоденник мети';          // версія 59: куди йду й коли дійду; щоденний запис дати (схований)
 
 /* ---------- журнал ---------- */
 const J_HEAD = 4, J_FIRST = 5, J_LAST = 3004;        // 3 000 рядків

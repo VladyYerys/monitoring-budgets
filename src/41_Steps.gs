@@ -27,11 +27,11 @@ const STEPS = [
       String(ss.getSheetByName(SETTINGS_SHEET).getRange('A22').getValue()) === 'Радник і нагадування' },
   { v: 7, title: '🧭 Шапка журналу: мої, бюджети зі смужками, прогноз, грейс', auto: ss => stepHeader_(ss), done: ss => headerIsNew_(ss) },
   { v: 8, title: '🗂 Менше вкладок: «Регулярні», «Дані графіків», службові аркуші сховано', auto: ss => stepTabs_(ss),
-    done: ss => [REG_SHEET, CH_SHEET].every(n => !!ss.getSheetByName(n)) && modBlockFull_(ss) },
+    done: ss => [REG_SHEET, CH_SHEET].every(n => !!ss.getSheetByName(n)) && modHas_(ss, 'service') },
   { v: 9, title: '📊 «Charts» і «charts_mob» (темні дашборди) замість «Головного» й «📱 Телефону»', auto: ss => stepDash_(ss),
     done: ss => [DASH_SHEET, MOB_SHEET].every(n => !!ss.getSheetByName(n)) && !ss.getSheetByName(PHONE_SHEET) && !chartsDataOld_(ss) },
   { v: 10, title: '🗂 На виду лише «Старт», «Журнал», «Регулярні», «Charts» і «charts_mob»; приклади регулярних платежів і боргів', auto: ss => stepVisible_(ss),
-    done: ss => (!startHasModules_(ss) || modBlockFull_(ss)) && (!ss.getSheetByName(REG_SHEET) || !!PropertiesService.getDocumentProperties().getProperty('reg_ex')) },
+    done: ss => (!startHasModules_(ss) || modHas_(ss, 'service')) && (!ss.getSheetByName(REG_SHEET) || !!PropertiesService.getDocumentProperties().getProperty('reg_ex')) },
   { v: 11, title: '🤖 «Мої правила» для радника Gemini на «Налаштуваннях»; навичка Gemini версії ' + ADV_SKILL.v, auto: ss => stepRules_(ss),
     done: ss => !ss.getSheetByName(SETTINGS_SHEET) || String(ss.getSheetByName(SETTINGS_SHEET).getRange('A26').getValue()) === ADV_RULES_HEAD },
   { v: 12, title: '🚀 Простіший «Старт»: кроки з номерами панелі; перемикачі модулів у «🚀 Підключення», крок 5', auto: ss => stepStart12_(ss),
@@ -166,13 +166,16 @@ const STEPS = [
   { v: 58, title: '🔕 Менше Telegram: режим «Тиша · Картинка · Усе» і година вгорі «' + NOTIFY_SHEET + '». Типово «Картинка»: щодня о 7:00 один графік «Гроші до зарплати», ' +
     'тиждень і місяць теж картинками, без тексту й звуку; один рядок зі звуком, лише коли горить. Усе, як було: режим «Усе»',
     auto: ss => stepQuiet58_(ss), done: ss => quietOk58_(ss) },
+  { v: 59, title: '🎯 Нова вкладка «' + GOAL_SHEET + '»: куди йдете, коли дійдете і що рухає цю дату. Впишіть мету, і ранкова картинка починатиметься з неї, а не з витрат; ' +
+    'поки мінус, видно місяць, з якого буде плюс, і який платіж закриється першим',
+    auto: ss => stepGoal59_(ss), done: ss => goalOk59_(ss) },
 ];
 /** Остання версія таблиці в цьому коді. */
 function schemaLast_() { return STEPS[STEPS.length - 1].v; }
 const SCHEMA_RETRY_MS = 6 * 3600 * 1000;
 /** Порядок вкладок: робочі зліва, службові (зазвичай сховані) справа. */
-const SHEET_ORDER = [JOURNAL, REG_SHEET, DASH_SHEET, MOB_SHEET, PF_SHEET, NOTIFY_SHEET, START_SHEET, MONTHS_SHEET, DAYS_SHEET, DICT_SHEET, SETTINGS_SHEET, FOP_SHEET,
-  MAIN_SHEET, RULES_SHEET, ACC_SHEET, CP_SHEET, BANK_SHEET, HISTORY_SHEET, H_CAT_SHEET, CHECK_SHEET, CH_SHEET, SHADOW_SHEET];
+const SHEET_ORDER = [GOAL_SHEET, JOURNAL, REG_SHEET, DASH_SHEET, MOB_SHEET, PF_SHEET, NOTIFY_SHEET, START_SHEET, MONTHS_SHEET, DAYS_SHEET, DICT_SHEET, SETTINGS_SHEET, FOP_SHEET,
+  MAIN_SHEET, RULES_SHEET, ACC_SHEET, CP_SHEET, BANK_SHEET, HISTORY_SHEET, H_CAT_SHEET, CHECK_SHEET, GOAL_LOG, CH_SHEET, SHADOW_SHEET];
 
 function buildIfMissing_(ss, name, fn, out) { if (!ss.getSheetByName(name)) { fn(ss); out.push('«' + name + '» ✓'); } }
 
@@ -1511,6 +1514,11 @@ function stepUnify30_(ss) {
   return out;
 }
 
+/** Рядок цього модуля вже є в блоці (для кроків: новий модуль не має повторювати старі кроки). */
+function modHas_(ss, id) {
+  const b = modBlock_(ss), name = modName_(id);
+  return !!b && b.sh.getRange(b.first, 1, MODS.length, 1).getValues().some(r => String(r[0]) === name);
+}
 /** Блок модулів має рядок для кожного модуля (нові модулі дописуються в кінець). */
 function modBlockFull_(ss) {
   const b = modBlock_(ss);
@@ -1543,11 +1551,20 @@ function sheetsReorder_(ss) {
   try { if (was) ss.setActiveSheet(was); } catch (e) { /* ignore */ }
 }
 
+/** Вкладку name на перше місце; решти порядку не чіпає. */
+function sheetFirst_(ss, name) {
+  if (!ss.setActiveSheet || !ss.moveActiveSheet) return;
+  const was = ss.getActiveSheet ? ss.getActiveSheet() : null;
+  ss.setActiveSheet(ss.getSheetByName(name)); ss.moveActiveSheet(1);
+  try { if (was) ss.setActiveSheet(was); } catch (e) { /* ignore */ }
+}
+
 /** Видимість вкладок (і після перестановки: активація могла показати схований аркуш): VISIBLE_SHEETS завжди; решта за модулем «🗂 Усі аркуші» (all: його нове значення); «ФОП» і «Борги» ще й за своїми модулями. */
 function sheetsVisibility_(ss, all) {
   const on = all === undefined ? modOn_('service') : all;
   VISIBLE_SHEETS.forEach(n => sheetShow_(ss, n, true));
   SERVICE_SHEETS.forEach(n => sheetShow_(ss, n, on));
+  if (!modOn_('goal')) sheetShow_(ss, GOAL_SHEET, false);
   sheetShow_(ss, FOP_SHEET, on && modOn_('fop'));
   sheetShow_(ss, DEBTS_SHEET, true);                                    // старий аркуш лишився (не вмістився на «Регулярних»): на виду, щоб помітити
   sheetShow_(ss, DEBTS_ARCHIVE, false);                                 // архів після кроку 30: схований
@@ -1603,6 +1620,31 @@ function stepQuiet58_(ss) {
     'Змінити: «' + NOTIFY_SHEET + '», угорі, або «🚀 Підключення», крок 2. Режим «Усе» повертає тексти й таблицю сповіщень, ваші «так» / «ні» в ній на місці.'];
 }
 
+/* ---------- версія 59 (0.7.0): моя мета ---------- */
+
+function goalOk59_(ss) {
+  const sh = ss.getSheetByName(GOAL_SHEET);
+  return !!sh && !!ss.getSheetByName(GOAL_LOG) && GOAL_INPUTS.every(k => String(sh.getRange(GL[k], 1).getValue()) === GOAL_LABELS[k]) && (!ss.getSheetByName(SETTINGS_SHEET) || modHas_(ss, 'goal'));
+}
+
+/** Вкладка «🎯 Моя мета» першою, схований «Щоденник мети», рядок модуля. Журналу, планів і ваших налаштувань не чіпає. */
+function stepGoal59_(ss) {
+  const had = !!ss.getSheetByName(GOAL_SHEET);
+  buildGoal_(ss);
+  buildGoalLog_(ss);
+  if (ss.getSheetByName(SETTINGS_SHEET)) modBlockAdd_(ss);
+  const on = modOn_('goal');
+  if (!had) { try { sheetFirst_(ss, GOAL_SHEET); } catch (e) { /* порядок вкладок не критичний */ } }
+  try { sheetsVisibility_(ss); } catch (e) { /* видимість наведе наступне оновлення */ }
+  try { if (modOn_('backup') && PropertiesService.getDocumentProperties().getProperty('prot') === 'on') applyProtection_(ss); } catch (e) { /* захист не критичний */ }
+  let s = null;
+  try { s = goalSync_(ss); } catch (e) { PropertiesService.getDocumentProperties().setProperty('goal_due', '1'); }
+  return ['Вкладка «' + GOAL_SHEET + '»' + (on ? '' : ' (схована: модуль вимкнено)') + ': впишіть, що, скільки й до коли. Дату таблиця порахує одразу.',
+    s && s.win ? 'Найближча перемога вже видна: ' + namesText_(s.win.names) + ' (' + ymName_(s.win.ym) + ').' : '',
+    s && s.noEnd.length ? 'Щоб дата була точною, на «' + REG_SHEET + '» у «Лишилось» (' + RC.left + ') бракує цифри в рядках: ' + namesText_(s.noEnd, 5) + '.' : '',
+    'Мети не вписано: вранці, як і досі, «Гроші до зарплати». Вимкнути зовсім: модуль «' + modName_('goal') + '» (' + MOD_WHERE + ').'];
+}
+
 /** Аркуші в зручному порядку; порожній стартовий аркуш прибрати. */
 function tidySheets_(ss) {
   const ours = SHEET_ORDER.filter(n => !!ss.getSheetByName(n));
@@ -1654,10 +1696,16 @@ function copyStart_(ss, set) {
 
 /* ---------- запуск кроків ---------- */
 
+/**
+ * Код змінився, а кроки ще не звірили будову таблиці (версія 0.7.0). Так буває і без нових кроків: код повернули на старішу версію чи знову поставили новішу, а вкладка
+ * лишилась від іншої. Тоді schemaTick_ проходить кроки ще раз: зроблене лише відмічає, чужу будову ставить свою, вписане вами переносить.
+ */
+function codeNew_() { const v = PropertiesService.getDocumentProperties().getProperty('mbs_version'); return !!v && v !== TEMPLATE_VERSION; }
+
 /** З mbsTick: є нові кроки → копія й кроки по черзі. true: щось застосовано. */
 function schemaTick_(ss) {
   const dp = PropertiesService.getDocumentProperties();
-  if (Number(dp.getProperty('schema_v') || 0) >= schemaLast_()) {
+  if (Number(dp.getProperty('schema_v') || 0) >= schemaLast_() && !codeNew_()) {
     try { settingsVersionSync_(ss); } catch (e) { /* «Шаблон: версія»: наступного разу */ }   // версія 0.5.21 (B-07): з кожною версією коду
     return false;
   }
@@ -1700,7 +1748,8 @@ function schemaRun_(ss, opt) {
     }
     if (ran && !hadData) { try { tidySheets_(ss); } catch (e) { /* порядок аркушів не критичний */ } }     // лише перше збирання
     try { copyStamp_(ss, rep.to); } catch (e) { /* копія пройде кроки сама, як раніше */ }
-    dp.setProperties({ schema_last: JSON.stringify(rep), mbs_version: TEMPLATE_VERSION });
+    dp.setProperties(Object.assign({ schema_last: JSON.stringify(rep) }, rep.err ? {} : { mbs_version: TEMPLATE_VERSION }));      // помилка: спробуємо ще раз за 6 год
+    if (ran && hadData && !fresh) { try { dp.setProperty(SCHEMA_REP_PROP, schemaRep_(rep)); } catch (e) { /* без звіту в «Стані таблиці» */ } }
     if (rep.err) dp.setProperty('schema_fail', JSON.stringify({ t: rep.t, to: schemaLast_(), msg: rep.err }));
     else dp.deleteProperty('schema_fail');
     if ((ran && hadData && !fresh) || rep.err) {
@@ -1708,6 +1757,23 @@ function schemaRun_(ss, opt) {
     }
     return { ran: ran, rep: rep, lines: schemaReport_(rep) };
   } finally { if (lock) lock.releaseLock(); }
+}
+
+/**
+ * Чиста функція (версія 0.7.0): що зробило останнє оновлення, для «🩺 Стану таблиці»: режими «Картинка» і «Тиша» такого звіту в Telegram не надсилають.
+ * До чотирьох останніх кроків, з кожного до п'яти рядків; довгий звіт коротшає: властивість Google вміщає 9 КБ.
+ */
+const SCHEMA_REP_PROP = 'schema_rep';
+function schemaRep_(rep) {
+  const did = rep.steps.filter(s => s.lines.length && s.lines[0] !== 'уже було').slice(-4);
+  const cut = n => JSON.stringify({ t: rep.t, from: rep.from, to: rep.to, steps: did.map(s => ({ v: s.v, lines: s.lines.slice(0, 5).map(x => String(x).slice(0, n)) })) }), all = cut(320);
+  return all.length > 4300 ? cut(120) : all;
+}
+/** Ті самі рядки для вікна (HTML): [] : оновлень ще не було. */
+function schemaRepLines_(ss) {
+  const r = jsonProp_(PropertiesService.getDocumentProperties(), SCHEMA_REP_PROP);
+  return !r || !r.steps ? [] : ['<b>Останнє оновлення ' + Utilities.formatDate(new Date(r.t), ss.getSpreadsheetTimeZone(), 'dd.MM HH:mm') + ': ' + r.from + ' → ' + r.to + '</b>']
+    .concat(r.steps.map(s => s.v + ' · ' + s.lines.map(esc_).join('<br>')));
 }
 
 function schemaReport_(rep) {
@@ -1757,7 +1823,7 @@ function tableStatus() {
     'Код відкритий: ' + link_(REPO_URL, 'github.com/VladyYerys/monitoring-budgets') + ' (MIT).'];
   show_('🩺 Стан таблиці', [supportButton_(ss),
     perms ? '⚠️ <b>Google дав не всі дозволи</b>' + (perms.names.length ? ': бракує ' + perms.names.map(esc_).join('; ') : '') + '. ' + (perms.url ? link_(perms.url, 'Відкрити екран згоди') : 'Відкрийте «🚀 Підключення»') + ' і поставити всі галочки.' : '',
-    sec('🛠 Версія', ver),
+    sec('🛠 Версія', ver), schemaRepLines_(ss).join('<br>'),
     sec('✔️ Перевірка', cs.none ? ['аркуша немає'] : cs.bad.length ? ['⚠️ ' + cs.bad.length + ': ' + cs.bad.map(esc_).join('; ')] : ['усе OK (' + cs.ok + ')']),
     sec('⏱ Швидкість', perfStatusLines_(ss)),                           // версія 0.5.22: скільки тривають запуски скрипта
     sec('💾 Копії', backupStatusLines_(ss)), sec('🏦 Імпорт з банку', bankStatusLines_(ss)), sec('📨 Telegram', tgStatusLines_(ss)),

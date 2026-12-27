@@ -76,6 +76,7 @@ function mbsEdit(e) {
   if (isModulesEdit_(e.range)) { journalTouch_(); try { modulesIfChanged_(e.range.getSheet().getParent()); } catch (x) { /* застосує mbsTick */ } return; }
   if (isRegLimitEdit_(e.range)) { journalTouch_(); try { regLimitConfirm_(e.range.getSheet().getParent()); } catch (x) { /* «так» лишилось: спробуйте ще раз */ } return; }
   const name = e.range.getSheet().getName();
+  if (name === GOAL_SHEET) { try { goalEdit_(e); } catch (x) { /* порахує mbsTick (goal_due) */ } return; }   // версія 0.7.0: мету змінено: дата одразу
   if (name === REG_SHEET && e.range.getLastRow() >= REG_FIRST) { soonPlan_(SORT_SOON_MS); return; }
   if (name !== JOURNAL || e.range.getLastRow() < J_FIRST || e.range.getColumn() > J_INPUT_N) return;
   soonPlan_(SORT_SOON_MS);
@@ -132,7 +133,8 @@ function mbsTickDo_() {
   step('month', monthCloseIfDue_);                                        // закриття місяця в «Історії місяців»
   step('month', monthsYearIfDue_);                                        // новий рік на «Місяцях» (раз на рік)
   step('fop', fopIfDue_);                                                 // плани ФОП
-  step('reg', regIfDue_);                                                 // регулярні плани
+  step('reg', regIfDue_);                                                 // регулярні плани (і дата мети)
+  step('goal', goalIfDue_);                                               // дата мети: змінилась банка чи клітинки мети
   step('cal', calIfDue_);                                                 // помилка в cal_err
   step('start', startIfDue_);                                             // чекліст
   step('adv', advisorIfDue_);                                             // знімок: помилка в adv_err

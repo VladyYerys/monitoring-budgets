@@ -30,6 +30,15 @@ details{margin:8px 0}summary{cursor:pointer;color:#5f6368}
 <div id="fam" class="hide"><div class="row"><input type="text" id="members" placeholder="Учасники через кому: Олена, Іван"></div>
 <button onclick="setMode(true)">Зберегти учасників</button></div>
 
+<div class="step hide" id="s0"><div class="sh" onclick="toggle(0)"><span class="n">🎯</span>Куди ви йдете?<span class="st" id="st0"></span></div><div class="sb">
+<p class="hint">Одна мета. Таблиця порахує день, коли ви там будете, і щоранку показуватиме його замість витрат.</p>
+<div class="row"><input type="text" id="gn" maxlength="60" placeholder="Море, перший внесок, авто…"></div>
+<div class="row"><input type="text" id="gs" placeholder="Скільки, можна на око" style="flex:1;width:auto"><select id="gc"></select></div>
+<div class="row">До коли хочете: <input type="date" id="gb"></div>
+<div class="row"><input type="text" id="gw" maxlength="200" placeholder="Навіщо це вам (не обов'язково)"></div>
+<button class="pri" onclick="goalSave()">Зберегти</button>
+<p class="hint" id="gres"></p></div></div>
+
 <div class="step" id="s1"><div class="sh" onclick="toggle(1)"><span class="n">1</span>Додайте картку<span class="st" id="st1"></span></div><div class="sb">
 <p class="t">Mono</p>
 <ol class="how"><li><a id="monoLink" href="#">Відкрийте api.monobank.ua</a>, відскануйте QR застосунком monobank і підтвердьте.</li>
@@ -117,8 +126,11 @@ details{margin:8px 0}summary{cursor:pointer;color:#5f6368}
   }
   function call(fn) { run(fn, [], function () { load(); }); }
   function toggle(n) { var s = el('s' + n); s.className = s.className.indexOf('open') >= 0 ? s.className.replace(' open', '') : s.className + ' open'; }
-  function go(n) { [1, 2, 3, 4, 5].forEach(function (k) { var s = el('s' + k); s.className = s.className.replace(' open', '') + (k === n ? ' open' : ''); }); el('s' + n).scrollIntoView(); }
+  function go(n) { [0, 1, 2, 3, 4, 5].forEach(function (k) { var s = el('s' + k); s.className = s.className.replace(' open', '') + (k === n ? ' open' : ''); }); el('s' + n).scrollIntoView(); }
   function showFam(on) { el('fam').className = on ? '' : 'hide'; }
+  function goalSave() {
+    run('cnGoal', [el('gn').value, el('gs').value, el('gc').value, el('gb').value, el('gw').value], render, '⏳ Рахую дату…');
+  }
   function setMode(fam) { run('cnMode', [fam, el('members').value], render); }
 
   function render(s) {
@@ -126,6 +138,14 @@ details{margin:8px 0}summary{cursor:pointer;color:#5f6368}
     el('m0').checked = !s.family; el('m1').checked = s.family; showFam(s.family); el('members').value = s.members.join(', ');
     el('monoLink').href = s.links.mono; el('bfLink').href = s.links.botfather; el('bfqr').innerHTML = s.qrBotFather;
     var b = s.bank, done = [b.accounts.length > 0, s.tg.connected, s.reg.items.length > 0, s.adv.on && !!s.adv.doc, s.modsSeen || s.done];
+    var g = s.goal, g0 = el('s0');
+    g0.className = 'step' + (g ? '' : ' hide') + (g && g.sum ? ' done' : '') + (g0.className.indexOf('open') >= 0 || (g && !g.sum && !GO && !document.querySelector('.step.open')) ? ' open' : '');
+    if (g) {
+      el('st0').innerHTML = g.sum ? h(g.name) : 'ще не вписано';
+      el('gc').innerHTML = g.curs.map(function (c) { return '<option' + (c === g.cur ? ' selected' : '') + '>' + c + '</option>'; }).join('');
+      if (g.sum) { el('gn').value = g.name; el('gs').value = g.sum; el('gb').value = g.by; el('gw').value = g.why; }
+      el('gres').innerHTML = g.when ? '<b>' + h(g.when) + '</b>' + (g.pace ? '<br>' + h(g.pace) : '') : '';
+    }
     el('st1').innerHTML = b.accounts.length ? h(b.accounts.map(function (a) { return a.name; }).join(', ')) : 'не підключено';
     el('st2').innerHTML = s.tg.connected ? '@' + h(s.tg.bot) + (s.tg.on ? '' : ' (модуль вимкнено)') : s.tg.bot ? 'чекає Start' : 'не підключено';
     el('st3').innerHTML = s.reg.items.length ? s.reg.items.length + ' на аркуші' : 'ще немає';

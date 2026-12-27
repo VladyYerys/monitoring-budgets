@@ -12,7 +12,7 @@
  *
  * Набір на сповіщення: tgpKeys_ (перші NT[id].pics графіків, для яких є дані; решта списку: запас). Ранковий: «Залишок: факт і прогноз»
  * і другий графік щодня інший (TGP_ROTA). Вимикач на кожне сповіщення: «🔔 Сповіщення», колонка «Графік». У режимі «Картинка» (типовий,
- * 51_Quiet.gs) вранці йде один графік «Гроші до зарплати» (tgpPay_) і без тексту.
+ * 51_Quiet.gs) вранці йде одна картинка з вашою метою (tgpGoal_; мети немає: «Гроші до зарплати», tgpPay_) і без тексту.
  * Графіки з «Charts» мають запасні способи (TGP_WAYS), якщо сервіс графіків не намалював; графіки з журналу малюються лише ним.
  * Картинка не вийшла: текст уже пішов, причина в «🩺 Стан таблиці» і в самоперевірці наступного ранку.
  */
@@ -79,7 +79,7 @@ function tgpTickText_(v, top, unit) {
   const a = Math.abs(v), sign = v < 0 ? '−' : '';
   if (unit === 'pct') return sign + Math.round(a) + ' %';
   if (a < 1e-9) return '0';
-  if (unit !== 'count' && top >= 10000) { const t = a / 1000; return sign + (Math.abs(t - Math.round(t)) < 1e-6 ? String(Math.round(t)) : t.toFixed(1).replace('.', ',')) + ' тис.'; }
+  if (unit !== 'count' && top >= 10000) { const mln = top >= 1e6, t = a / (mln ? 1e6 : 1000); return sign + String(Math.round(t * (mln ? 100 : 10)) / (mln ? 100 : 10)).replace('.', ',') + (mln ? ' млн' : ' тис.'); }
   return sign + String(Math.round(a)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 }
 
@@ -179,7 +179,7 @@ function tgpHas_(ctx, k) {
   const def = TGP_CHARTS[k];
   if (!def) return false;
   if (def.sheet) { const s = ctx.specs()[k]; return !!s && !s.skip; }
-  return k !== 'budgets' || modOn_('budgets');
+  return k === 'goal' ? modOn_('goal') : k !== 'budgets' || modOn_('budgets');
 }
 
 /** Дані графіка k з «Даних графіків»: { head, rows } без рядків з порожньою віссю X; null: аркуша чи такого графіка немає. */
@@ -463,6 +463,7 @@ function tgpPeriodOps_(ctx) {
  * Порядок: як у вікні «🖼 Графіки (перевірка)».
  */
 const TGP_CHARTS = {
+  goal: { title: 'Моя мета', make: ctx => tgpGoal_(ctx) },
   pay: { title: 'Гроші до зарплати', make: tgpPay_ },
   fc: { title: 'Залишок: факт і прогноз', sheet: true, make: tgpFc_ },
   days14: { title: 'Витрати по днях: 14 днів', make: tgpDays14_ },
@@ -496,7 +497,7 @@ function tgpName_(k) { const t = tgpTitle_(k); return t.charAt(0) === '«' ? t :
 function tgpKeys_(id, ctx) {
   if (id === 'morning') {
     const rota = TGP_ROTA.filter(k => tgpHas_(ctx, k)), i = rota.length ? tgpDayNo_(ctx.today) % rota.length : 0;
-    return ['fc'].concat(rota.slice(i), rota.slice(0, i));
+    return (tgpGoalOn_(ctx) ? ['goal'] : []).concat(['fc'], rota.slice(i), rota.slice(0, i));
   }
   if (id === 'import') return ctx.hour < 15 ? ['budgets', 'today', 'pace'] : ctx.hour < 21 ? ['today', 'budgets', 'pace'] : ['pace', 'today', 'budgets'];
   if (id === 'week') return ['weekDays', 'weekCats', 'groups', 'b60'];
@@ -509,7 +510,7 @@ function tgpKeys_(id, ctx) {
 /** Словами для підказки «🔔 Сповіщень» і звіту кроку таблиці: що приходить до сповіщення id. */
 function tgpWhat_(id) {
   return ({
-    morning: tgpName_('fc') + ' і другий графік, щодня інший по колу: ' + TGP_ROTA.map(tgpName_).join(', '),
+    morning: 'ваша мета (є мета на «' + GOAL_SHEET + '») і ' + tgpName_('fc') + '; без мети: ' + tgpName_('fc') + ' і другий графік, щодня інший по колу: ' + TGP_ROTA.map(tgpName_).join(', '),
     import: 'один графік: до 15:00 ' + tgpName_('budgets') + ', до 21:00 ' + tgpName_('today') + ', пізніше ' + tgpName_('pace'),
     week: tgpName_('weekDays') + ' і ' + tgpName_('weekCats'),
     month: tgpName_('monthCats') + ' і ' + tgpName_('months6'),
@@ -530,7 +531,7 @@ function tgpPng_(ctx, k, probe) {
   try {
     const def = TGP_CHARTS[k];
     if (!def) return { skip: true, why: 'такого графіка немає' };
-    if (!tgpHas_(ctx, k)) return { skip: true, why: def.sheet ? 'у вашій таблиці цього графіка немає (модуль ліміту, групи витрат чи «чорні діри»)' : 'модуль бюджетів вимкнено' };
+    if (!tgpHas_(ctx, k)) return { skip: true, why: def.sheet ? 'у вашій таблиці цього графіка немає (модуль ліміту, групи витрат чи «чорні діри»)' : k === 'goal' ? 'модуль «Моя мета» вимкнено' : 'модуль бюджетів вимкнено' };
     if (def.sheet && !ctx.ss.getSheetByName(CH_SHEET)) return { err: 'немає аркуша «' + CH_SHEET + '»' };
     let ways = ['data'], first = '';
     const dp = PropertiesService.getDocumentProperties();
@@ -547,7 +548,7 @@ function tgpPng_(ctx, k, probe) {
         if (way === 'data') {
           const spec = def.make(ctx);
           if (!spec || spec.none) return { skip: true, why: spec && spec.none || TGP_NO_DATA };
-          out.title = spec.title; out.cap = spec.cap || ''; out.icon = spec.kind === 'line' ? '📈' : '📊'; cap = out.icon + ' ' + (out.cap || out.title);
+          out.title = spec.title; out.cap = spec.cap || ''; out.icon = spec.icon || (spec.kind === 'line' ? '📈' : '📊'); cap = out.icon + ' ' + (out.cap || out.title);
           try { out.blob = tgpDraw_(spec).getAs('image/png'); }
           catch (e) { errs.look = msg(e); out.blob = tgpDraw_(spec, true).getAs('image/png'); out.way = 'plain'; }   // повний вигляд не вийшов: спрощений
         } else out.blob = dashPngBy_(ctx.ss, k, ctx.specs()[k], way);

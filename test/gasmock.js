@@ -213,6 +213,7 @@ function makeEnv(opts = {}) {
     fs.forEach((row, i) => row.forEach((f, j) => { const x = this.sh.cell(this.r + i, this.c + j); const p = probe(f);
     this.sh.put(this.r + i, this.c + j, p === undefined ? x.v : p, f); })); return this; };
   R.setFormula = function (f) { return this.setFormulas([[f]]); };
+  R.clearNote = function () { const ns = this.sh.notes || {}; for (let i = 0; i < this.nr; i++) for (let k = 0; k < this.nc; k++) { const a = this.sh.getRange(this.r + i, this.c + k).getA1Notation(); if (a in ns) delete ns[a]; } return this; };
   R.setNote = function (t) { this.sh.notes = this.sh.notes || {}; this.sh.notes[this.getA1Notation()] = t; return this; };
   R.getNote = function () { return String(this.getNotes()[0][0] || ''); };
   R.getNotes = function () {

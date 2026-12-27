@@ -23,6 +23,15 @@ const SAV_NOTE = 'Накопичення окремо від «моїх»: ба�
   '(рядки «Заощадження» чи «Резерв» з назвою банки в коментарі; депозит: зі словом «депозит»). У журналі поповнення своєї банки йде ' +
   'в «Заощадження» чи в план накопичень поруч (як «Заплати собі»), зняття мінусом: гроші повертаються в «мої».';
 
+/** Скільки валюти у валютних банках: { ключ банки: { cur, v } }. mine: усі банки того, хто імпортує (банки інших учасників не чіпаємо). Немає жодної: властивості немає. */
+function savFxKeep_(list, mine) {
+  const dp = PropertiesService.getDocumentProperties(), was = dp.getProperty(SAV_FX_PROP), o = jsonProp_(dp, SAV_FX_PROP) || {};
+  mine.forEach(k => { delete o[k]; });
+  list.forEach(x => { o[x[0]] = x[1]; });
+  const s = JSON.stringify(o);
+  if (!Object.keys(o).length) { if (was) dp.deleteProperty(SAV_FX_PROP); } else if (was !== s) dp.setProperty(SAV_FX_PROP, s);
+}
+
 /** «💰 Накопичення» вже на місці? */
 function savingsOk_(sh) { return !!sh && sh.getMaxColumns() >= colNum_(RS.upd) && String(sh.getRange(SAV_HEAD, colNum_(RS.name)).getValue()) === SAV_COLS[0]; }
 
@@ -70,7 +79,8 @@ function savingsRows_(ss) {
 
 /**
  * Банки з Mono (client-info, jars; null: не чіпати) → рядки блоку: залишок і мета (мета з Mono, якщо є), «Оновлено»; нова банка в перший
- * вільний рядок; закрита (була в цього користувача минулого разу, тепер немає): 0. Гривневі лише. opt.dep: у журналі є депозит → рядок «Депозит»,
+ * вільний рядок; закрита (була в цього користувача минулого разу, тепер немає): 0. Банки в доларах і євро (версія 0.7.0): у гривні за курсом Mono,
+ * а скільки там валюти, пам'ятає властивість sav_fx (для мети у валюті); курсу ще немає: пропускаємо. opt.dep: у журналі є депозит → рядок «Депозит»,
  * якщо рядка з «Де: депозит» ще немає. → { added: [назви], updated, closed: [назви], dep, full }
  */
 function savingsSync_(ss, jars, opt) {
@@ -78,11 +88,15 @@ function savingsSync_(ss, jars, opt) {
   if (!sh || !savingsOk_(sh)) return out;
   const n = SAV_LAST - SAV_FIRST + 1, c0 = colNum_(RS.name), v = sh.getRange(SAV_FIRST, c0, n, 4).getValues(), now = new Date();
   const where = r => String(r[1]).trim(), free = () => v.findIndex(r => !String(r[0]).trim() && !where(r));
-  const list = Array.isArray(jars) ? jars.filter(j => j && Number(j.currencyCode) === 980 && jarKey_(j.title)) : null;
+  const curOf = j => Object.keys(GOAL_CUR_CODE).find(k => GOAL_CUR_CODE[k] === Number(j.currencyCode)) || '', all = Array.isArray(jars) ? jars.filter(j => j && jarKey_(j.title)) : null;
+  const fx = all && all.some(curOf) ? fxSync_(todayKey_(ss)) : null, rateOf = j => (Number(j.currencyCode) === 980 ? 1 : curOf(j) && fx && fx[curOf(j)] ? fx[curOf(j)].buy : 0);
+  const list = all ? all.filter(rateOf) : null;
   if (list) {
-    const up = PropertiesService.getUserProperties(), keys = list.map(j => jarKey_(j.title));
+    const up = PropertiesService.getUserProperties(), keys = all.map(j => jarKey_(j.title));
+    let moved = false;
     let prev = [];
     try { prev = JSON.parse(up.getProperty(SAV_MINE_PROP) || '[]') || []; } catch (e) { prev = []; }
+    savFxKeep_(all.filter(curOf).map(j => [jarKey_(j.title), { cur: curOf(j), v: round2_(Number(j.balance) / 100) }]), prev.concat(keys));
     list.forEach(j => {
       const k = jarKey_(j.title);
       let i = v.findIndex(r => String(r[0]).trim() && jarKey_(r[0]) === k && [SAV_JAR, SAV_OFF].indexOf(where(r)) >= 0);
@@ -94,8 +108,10 @@ function savingsSync_(ss, jars, opt) {
         sh.getRange(SAV_FIRST + i, c0, 1, 2).setValues([[v[i][0], SAV_JAR]]);
         out.added.push(v[i][0]);
       }
-      const goal = Number(j.goal) > 0 ? round2_(Number(j.goal) / 100) : v[i][3];
-      sh.getRange(SAV_FIRST + i, colNum_(RS.now), 1, 2).setValues([[round2_(Number(j.balance) / 100), goal === null || goal === undefined ? '' : goal]]);
+      const k1 = rateOf(j) / 100;
+      if (Math.abs((Number(v[i][2]) || 0) - round2_(Number(j.balance) * k1)) >= 0.01) moved = true;
+      const goal = Number(j.goal) > 0 ? round2_(Number(j.goal) * k1) : v[i][3];
+      sh.getRange(SAV_FIRST + i, colNum_(RS.now), 1, 2).setValues([[round2_(Number(j.balance) * k1), goal === null || goal === undefined ? '' : goal]]);
       sh.getRange(SAV_FIRST + i, colNum_(RS.upd)).setValue(now);
       out.updated++;
     });
@@ -104,9 +120,10 @@ function savingsSync_(ss, jars, opt) {
       if (where(r) !== SAV_JAR || !k || keys.indexOf(k) >= 0 || prev.indexOf(k) < 0 || Number(r[2]) === 0) return;
       sh.getRange(SAV_FIRST + i, colNum_(RS.now)).setValue(0);
       sh.getRange(SAV_FIRST + i, colNum_(RS.upd)).setValue(now);
-      out.closed.push(String(r[0]).trim());
+      out.closed.push(String(r[0]).trim()); moved = true;
     });
     up.setProperty(SAV_MINE_PROP, JSON.stringify(keys.filter((k, i) => keys.indexOf(k) === i).slice(0, JARS_KEEP)));
+    if (moved && ss.getSheetByName(GOAL_SHEET)) PropertiesService.getDocumentProperties().setProperty('goal_due', '1');   // «Уже є» й дата мети: найближчий запуск
   }
   if (opt && opt.dep && !v.some(r => where(r) === SAV_DEP)) {
     const i = free();

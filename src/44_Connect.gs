@@ -77,6 +77,7 @@ function cnState() {
     mods: MODS.map(m => ({ id: m.id, name: m.name, what: m.what, on: modOn_(m.id) })), modsSeen: !!dp.getProperty('mods_seen'),
     demo: !!jsonProp_(dp, 'demo'), empty: !readJournal_(ss).some(o => !o.blank), done: !!dp.getProperty('wiz_done'),
     links: { mono: CN_MONO, botfather: CN_BOTFATHER, gemini: CN_GEMINI },
+    goal: cnGoalState_(ss),
   };
 }
 
@@ -96,6 +97,31 @@ function cnMode(family, names) {
     set.getRange(SET.mode).setValue(MODE_FAMILY);
     if (list.length) set.getRange(SET_MEMBERS_FIRST, 2, SET_MEMBERS_N, 1).setValues(Array.from({ length: SET_MEMBERS_N }, (x, i) => [list[i] || '']));
   } else if (family === false) set.getRange(SET.mode).setValue(MODE_SOLO);
+  return cnState();
+}
+
+/* ---------- куди ви йдете (версія 0.7.0) ---------- */
+
+/** Мета для панелі: { on, name, sum, cur, by ('рррр-мм-дд'), why, curs, when, pace }. Аркуша ще немає: null. */
+function cnGoalState_(ss) {
+  const sh = ss.getSheetByName(GOAL_SHEET);
+  if (!sh || !modOn_('goal')) return null;
+  const g = goalRead_(sh, ss.getSpreadsheetTimeZone())[0], s = jsonProp_(PropertiesService.getDocumentProperties(), GOAL_PROP), t = s && s.sum && s.name === g.name && s.sum === g.sum ? goalTexts_(s) : null;
+  return { name: g.name, sum: g.sum, cur: g.cur, by: g.by, why: g.why, curs: GOAL_CUR, when: t ? t.when : '', pace: t ? t.pace : '' };
+}
+
+/** Записати головну мету з панелі й одразу порахувати дату. by: 'рррр-мм-дд' або порожньо. */
+function cnGoal(name, sum, cur, by, why) {
+  const ss = cnSs_(), sh = ss.getSheetByName(GOAL_SHEET) || buildGoal_(ss), tz = ss.getSpreadsheetTimeZone(), x = goalSum_(sum), k = goalDay_(by, tz);
+  name = String(name || '').trim().slice(0, 60);
+  if (!name) throw new Error('Напишіть, куди ви йдете: наприклад, «Море» або «Перший внесок».');
+  if (x.v === null) throw new Error('Скільки на це потрібно? Можна на око.');
+  if (by && !k) throw new Error('Не зрозумів дату. Наприклад: 31.12.2028.');
+  const put = (key, v) => sh.getRange(GL[key], GOAL_COL).setValue(v);
+  put('name', name); put('sum', x.v); put('cur', GOAL_CUR.indexOf(String(cur)) >= 0 ? String(cur) : x.cur || GOAL_CUR[0]);
+  put('by', k ? Utilities.parseDate(k, tz, 'yyyy-MM-dd') : ''); put('why', String(why || '').trim().slice(0, 200));
+  PropertiesService.getDocumentProperties().setProperty('goal_due', '1');
+  goalSync_(ss);
   return cnState();
 }
 
@@ -229,7 +255,7 @@ function cnTgPoll() {
   try { tgCall_(token, 'getUpdates', { offset: upd[upd.length - 1].update_id + 1, limit: 1 }); } catch (e) { /* черга не критична */ }
   tgSend_(tgHello_(ss), true);
   ntStatus_(ss);
-  try { if (ntSet_(ss).mode === NT_MODE.pic) picsOnly_(ss, 'morning', { keys: ['pay'], max: 1 }); } catch (e) { /* перша картинка: завтра вранці */ }   // операції вже є: одразу видно, що приходитиме
+  try { if (ntSet_(ss).mode === NT_MODE.pic) picsOnly_(ss, 'morning', { keys: ['goal', 'pay'], max: 1 }); } catch (e) { /* перша картинка: завтра вранці */ }   // операції вже є: одразу видно, що приходитиме
   return { ok: true, chat: m.chat.type === 'private' ? 'особисті повідомлення' : 'група «' + String(m.chat.title || '') + '»' };
 }
 

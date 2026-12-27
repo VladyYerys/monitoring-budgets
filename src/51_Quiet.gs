@@ -2,11 +2,13 @@
 
 /*
  * Режим, годину й «Рядок, коли горить» людина обирає вгорі аркуша «🔔 Сповіщення» або в «🚀 Підключенні», крок 2 (47_Notify.gs, ntSet_).
- *   Картинка (типово)  о вибраній годині один графік «Гроші до зарплати» з трьома цифрами в підписі; тиждень, місяць і кінець імпорту за період теж
+ *   Картинка (типово)  о вибраній годині одна картинка: ваша мета й дата (53_Goal.gs), а без мети графік «Гроші до зарплати» з трьома цифрами в підписі;
+ *                      тиждень, місяць і кінець імпорту за період теж
  *                      лише графіками. Без тексту й без звуку. Графік не вийшов: той самий підпис коротким рядком.
  *   Тиша               не приходить нічого.
  *   Усе                тексти й графіки за таблицею «🔔 Сповіщень» (31_Telegram.gs, 32_Reports.gs), теж без звуку.
- * Рядок, коли горить (у будь-якому режимі, єдине зі звуком): раз на день перед ранковим перевіряємо три речі, про які мовчати дорого:
+ * Рядок, коли горить (у будь-якому режимі): раз на день перед ранковим. Зі звуком (версія 0.7.0) лише гроші й строки: коли нема чим заплатити або завтра
+ * податок чи внесок. Решта (ліміт доходу ФОП, банк мовчить, журнал заповнений) тихо: під картинкою, а без картинки тихим повідомленням. Перевіряємо:
  *   гроші   за 7 днів за планом забракне навіть з лімітом: раз, коли до цього 2…7 днів, і ще раз напередодні;
  *   строк   завтра (чи сьогодні): податок ФОП, внесок для грейсу; дохід ФОП дійшов до 90 чи 100 % ліміту групи;
  *   банк    учора за весь день жодного вдалого імпорту (усі банки чи один з них) або журнал заповнений і нові операції не вміщаються: раз, далі раз на 3 дні.
@@ -14,6 +16,7 @@
  */
 
 const VOICE_DAYS = 7, VOICE_NEAR = 1, VOICE_BANK_EVERY = 3, VOICE_GRACE_DAYS = 2;
+const QUIET_UNDER = 170;                                              // стільки знаків тихих рядків вміщає підпис картинки; довші йдуть окремим тихим повідомленням
 
 /* ---------- година ---------- */
 
@@ -29,7 +32,7 @@ function morningSlotFix_(ss) {
 function ntModeText_(ss) {
   const s = ntSet_(ss), at = 'щодня ' + ntHour_(s.hour);
   return s.mode === NT_MODE.quiet ? 'режим «Тиша»: нічого не надсилаю' + (s.voice ? ', крім рядка, коли горить' : '') :
-    s.mode === NT_MODE.all ? 'режим «Усе»: підсумок ' + at + ', тексти без звуку' : at + ' один графік «Гроші до зарплати», без звуку й тексту';
+    s.mode === NT_MODE.all ? 'режим «Усе»: підсумок ' + at + ', тексти без звуку' : at + ' одна картинка без звуку: ваша мета, а доки її не вписано, «Гроші до зарплати»';
 }
 
 /* ---------- ранкове в режимах «Картинка» і «Тиша» ---------- */
@@ -42,11 +45,15 @@ function sendQuiet_(ss, test) {
   const dp = PropertiesService.getDocumentProperties(), set = ntSet_(ss), today = todayKey_(ss), rows = readJournal_(ss).filter(o => !o.blank && o.key), D = mainByLabel_(ss);
   const out = { ok: true, mode: set.mode, voice: '', pics: 0, picsErr: '', skipped: '' };
   perfLap_('build');
-  out.voice = voiceSend_(ss, { rows: rows, D: D, today: today, test: test });
+  const m = { rows: rows, D: D, today: today, test: test, hold: set.mode === NT_MODE.pic };   // hold: тихі рядки підуть під картинкою
+  out.voice = voiceSend_(ss, m);
   perfLap_('tg');
   if (set.mode === NT_MODE.pic) {
-    const p = picsOnly_(ss, 'morning', { rows: rows, keys: ['pay', 'fc', 'b60'], max: 1, tail: quietTail_(ss, D, today, test) });
+    const warn = quietTail_(ss, D, today, test, /🏦/.test(m.quiet || '')), under = !!m.quiet && (m.quiet + warn).length <= QUIET_UNDER;
+    const p = picsOnly_(ss, 'morning', { rows: rows, keys: ['goal', 'pay', 'fc', 'b60'], max: 1, tail: [under ? m.quiet : '', warn].filter(Boolean).join('\n') });
     out.pics = p.n; out.picsErr = p.err; out.text = p.text || '';
+    if (m.quiet && (!under || (!p.n && !p.text))) tgSend_(esc_(m.quiet));   // під картинкою задовго або картинки немає
+    if (m.said) m.said();                                               // сказано: лише тепер запам'ятовуємо
     if (!p.n && !p.text) out.skipped = p.err || TGP_NO_DATA;
     ntMark_(ss, 'morning', out.skipped ? '⏭ ' + out.skipped : (p.n ? '✅ графік' : '✅ рядок (графік не вийшов)') + (test ? ' (вручну)' : ''));
   } else { out.skipped = 'режим «' + set.mode + '»'; ntMark_(ss, 'morning', '⏭ ' + out.skipped); }
@@ -61,12 +68,12 @@ function picsOnly_(ss, id, opt) {
   return p;
 }
 
-/** Під підписом картинки: лише коли цифрам не можна вірити цілком. '' : усе гаразд. test: про помилку версії скажемо й за розкладом. */
-function quietTail_(ss, D, today, test) {
+/** Під підписом картинки: лише коли цифрам не можна вірити цілком. '' : усе гаразд. test: про помилку версії скажемо й за розкладом. bankSaid: про банк уже є окремий рядок. */
+function quietTail_(ss, D, today, test, bankSaid) {
   const dp = PropertiesService.getDocumentProperties(), tz = ss.getSpreadsheetTimeZone(), out = [], last = dp.getProperty('bank_last_ok') || '', fail = jsonProp_(dp, 'schema_fail');
   const seen = D('Сьогодні'), up = PropertiesService.getUserProperties();
   if (seen !== null && dateKey_(seen, tz) !== today) out.push('⚠️ Таблиця ще рахує за вчора.');
-  if (up.getProperty('mono_token') && hasTrigger_(TRG.imp) && last && new Date(last).getTime() < Utilities.parseDate(addDays_(today, -1) + ' 21:00:00', tz, 'yyyy-MM-dd HH:mm:ss').getTime())
+  if (!bankSaid && up.getProperty('mono_token') && hasTrigger_(TRG.imp) && last && new Date(last).getTime() < Utilities.parseDate(addDays_(today, -1) + ' 21:00:00', tz, 'yyyy-MM-dd HH:mm:ss').getTime())
     out.push('⚠️ Банк востаннє ' + Utilities.formatDate(new Date(last), tz, 'dd.MM HH:mm') + ': цифри неповні.');
   if (fail && fail.to === schemaLast_()) out.push('⚠️ Оновлення таблиці зупинилось: меню «🩺 Стан таблиці».');
   const info = jsonProp_(dp, 'ver_info'), bad = verCritical_(info);
@@ -92,18 +99,27 @@ function payCap_(f) {
 
 /* ---------- рядок, коли горить ---------- */
 
-/** Перевірити й надіслати (зі звуком) те, про що ще не казали. m: { rows, D, today, test }. test: нічого не запам'ятовує. → надісланий текст або '' */
+/**
+ * Перевірити й надіслати те, про що ще не казали: гроші й строки зі звуком, решту тихо. m: { rows, D, today, test, hold }. hold: тихі рядки не надсилати, а лишити
+ * в m.quiet (звичайний текст для підпису картинки); тоді, що їх сказано, запам'ятає m.said(), коли картинка піде. test: нічого не запам'ятовує.
+ * → надісланий зі звуком текст або ''
+ */
 function voiceSend_(ss, m) {
   if (!ntSet_(ss).voice) return '';
   const dp = PropertiesService.getDocumentProperties();
   let v;
   try { v = voicePick_(voiceFacts_(ss, m), m.test ? {} : jsonProp_(dp, 'voice') || {}, m.today); } catch (e) { return ''; }        // без цифр не лякаємо
   if (v.lines.length) tgSend_(v.lines.join('\n'), true);
-  if (!m.test) {
-    const s = JSON.stringify(v.mem);
-    if (s !== (dp.getProperty('voice') || '{}')) dp.setProperty('voice', s);
-    v.fop.forEach(x => dp.setProperty(x.prop, String(x.lvl)));             // той самий поріг ліміту доходу вдруге не скаже ні цей рядок, ні текст режиму «Усе»
-  }
+  // спершу пам'ятаємо сказане зі звуком: якщо тихий рядок не пройде, звук за 20 хв не повториться; тихі рядки, лише коли їх справді надіслано
+  const was = jsonProp_(dp, 'voice') || {}, put = mem => { const s = JSON.stringify(mem); if (!m.test && s !== (dp.getProperty('voice') || '{}')) dp.setProperty('voice', s); };
+  const all = () => { put(v.mem); if (!m.test) v.fop.forEach(x => dp.setProperty(x.prop, String(x.lvl))); };   // той самий поріг ліміту доходу вдруге не скаже ні цей рядок, ні текст режиму «Усе»
+  if (!v.quiet.length) { all(); return v.lines.join('\n'); }
+  const loud = Object.assign({}, v.mem);
+  delete loud.bank;
+  if (was.bank) loud.bank = was.bank;
+  put(loud);
+  if (m.hold) { m.quiet = v.quiet.map(plain_).join('\n'); m.said = all; }
+  else { tgSend_(v.quiet.join('\n')); all(); }
   return v.lines.join('\n');
 }
 
@@ -144,9 +160,12 @@ function voiceFacts_(ss, m) {
   return f;
 }
 
-/** Чиста функція: що сказати з фактів f (voiceFacts_) і що вже сказано (mem). → { lines (HTML), mem (що запам'ятати), fop } */
+/** Чиста функція: рядок з HTML → звичайний текст (підпис картинки). */
+function plain_(html) { return String(html).replace(/<[^>]*>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&'); }
+
+/** Чиста функція: що сказати з фактів f (voiceFacts_) і що вже сказано (mem). → { lines (HTML, зі звуком), quiet (HTML, тихо), mem (що запам'ятати), fop } */
 function voicePick_(f, mem, today) {
-  const lines = [], said = {}, next = {}, tomorrow = addDays_(today, 1), day = k => (k <= today ? 'Сьогодні' : k === tomorrow ? 'Завтра' : dd_(k));
+  const lines = [], quiet = [], said = {}, next = {}, tomorrow = addDays_(today, 1), day = k => (k <= today ? 'Сьогодні' : k === tomorrow ? 'Завтра' : dd_(k));
   Object.keys(mem.said || {}).forEach(k => { if (mem.said[k] >= today) said[k] = mem.said[k]; });      // минулі строки забуваємо
   const once = (k, till) => { if (said[k]) return false; said[k] = till; return true; };
   // гроші
@@ -167,7 +186,7 @@ function voicePick_(f, mem, today) {
     if (t.length) lines.push('🧾 <b>' + d + ' строк податку</b>: ' + t.map(x => esc_(x.name) + ' ' + money0_(x.sum)).join('; ') + '.');
   });
   if (f.grace && once('grace ' + f.grace.key, f.grace.key)) lines.push('💳 <b>До ' + dd_(f.grace.key) + ' внесіть ' + money0_(f.grace.sum) + '</b> на картку, інакше банк нарахує відсотки за ліміт.');
-  f.fop.forEach(x => lines.push((x.lvl >= 100 ? '⛔' : '🧾') + ' <b>ФОП ' + esc_(x.name) + ': ' + x.pct + ' % ліміту доходу</b> ' + x.group + ' групи за рік (' + money0_(x.inc) + ' з ' + money0_(x.lim) + ').'));
+  f.fop.forEach(x => quiet.push((x.lvl >= 100 ? '⛔' : '🧾') + ' <b>ФОП ' + esc_(x.name) + ': ' + x.pct + ' % ліміту доходу</b> ' + x.group + ' групи за рік (' + money0_(x.inc) + ' з ' + money0_(x.lim) + ').'));
   // банк
   const bank = [];
   if (f.bank) bank.push(['усі ' + f.bank, '🏦 <b>Банк не імпортується з ' + dd_(f.bank) + '</b>: цифри в таблиці старі. Причина: меню «🩺 Стан таблиці».']);
@@ -175,11 +194,11 @@ function voicePick_(f, mem, today) {
   if (f.lost) bank.push(['журнал', '🏦 <b>Журнал заповнений</b>: не вмістилось операцій з банку: ' + f.lost + '. Звільніть місце: «🧰 Ще → ' + WIPE_T + '…».']);
   bank.forEach(x => {
     const was = (mem.bank || {})[x[0]], say = !was || dayDiff_(today, was) >= VOICE_BANK_EVERY;
-    if (say) lines.push(x[1]);
+    if (say) quiet.push(x[1]);
     (next.bank = next.bank || {})[x[0]] = say ? today : was;
   });
   if (Object.keys(said).length) next.said = said;
-  return { lines: lines, mem: next, fop: f.fop };
+  return { lines: lines, quiet: quiet, mem: next, fop: f.fop };
 }
 
 /* ---------- меню ---------- */
@@ -193,7 +212,7 @@ function telegramMorningNow() {
   let r;
   try { r = sendQuiet_(ss, true); } catch (e) { show_(T, ['⚠️ Не надіслано: ' + esc_(e && e.message || e)]); return; }
   const where = 'Режим і година: аркуш «' + NOTIFY_SHEET + '», угорі.';
-  show_(T, [set.mode === NT_MODE.quiet ? 'Режим «Тиша»: вранці нічого не приходить.' : r.pics ? 'Надіслано ✓: один графік, як щодня ' + ntHour_(set.hour) + '.' :
+  show_(T, [set.mode === NT_MODE.quiet ? 'Режим «Тиша»: вранці нічого не приходить.' : r.pics ? 'Надіслано ✓: одна картинка, як щодня ' + ntHour_(set.hour) + '.' :
     r.text ? 'Графік не вийшов (' + esc_(r.picsErr) + '), тож надіслано його підпис.' : '⚠️ Графіка немає: ' + esc_(r.skipped) + '.',
     !set.voice ? 'Рядок, коли горить: вимкнено.' : r.voice ? 'Зараз горить, тож прийшов ще й рядок зі звуком.' : 'Рядок, коли горить: зараз нічого не горить.', where]);
 }

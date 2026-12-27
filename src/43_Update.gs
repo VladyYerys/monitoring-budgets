@@ -104,7 +104,7 @@ function versionNow() {
 function migratePlan_() {
   const rows = (a, b) => a + ':' + b;
   return [
-    { sheet: SETTINGS_SHEET, byLabel: [4, 5, 6, 7, 8, 10, 13, 14, 15, 16, 17, 18, 23, 24, 27, 28, 29, 30, 31, 32, 35] },
+    { sheet: SETTINGS_SHEET, byLabel: [4, 5, 6, 7, 8, 10, 13, 14, 15, 16, 17, 18, 23, 24, 27, 28, 29, 30, 31, 32, 35, 37, 38] },
     { sheet: DICT_SHEET, ranges: [rows('A' + D_FIRST, 'G' + D_LAST), rows('I' + D_HOLES_FIRST, 'J' + D_HOLES_LAST), rows('K' + D_REASONS_FIRST, 'K' + D_REASONS_LAST)] },
     { sheet: RULES_SHEET, ranges: [rows('A' + RULES_FIRST, 'G' + RULES_LAST)] },
     { sheet: ACC_SHEET, ranges: [rows('A' + ACC_FIRST, 'H' + ACC_LAST)] },
@@ -112,11 +112,14 @@ function migratePlan_() {
     { sheet: JOURNAL, ranges: [rows('A' + J_FIRST, 'H' + J_LAST), rows(JC.bankId + J_FIRST, JC.order + J_LAST)], acct: true },
     { sheet: FOP_SHEET, ranges: [rows('A' + FOP_RATE_FIRST, 'L' + FOP_RATE_LAST), rows('A' + FOP_FIRST, 'E' + FOP_LAST), FOP_YEAR, rows('J' + FOP_Q_FIRST, 'K' + (FOP_Q_FIRST + 19))] },
     { sheet: REG_SHEET, ranges: [rows('A' + REG_FIRST, 'I' + REG_LAST)], reg: [rows(RC.kind + REG_FIRST, RC.closed + REG_LAST),     // K…P і ліміти: лише зі стару копії версії 30+
-      rows(RL.name + REG_LIM_FIRST, RL.avail + REG_LIM_LAST)], flex: rows(REG_FLEX.col + REG_FIRST, REG_FLEX.col + REG_LAST) },   // V «↔ Можна переносити»: з копії версії 35+
+      rows(RL.name + REG_LIM_FIRST, RL.avail + REG_LIM_LAST)], flex: rows(REG_FLEX.col + REG_FIRST, REG_FLEX.col + REG_LAST),   // V «↔ Можна переносити»: з копії версії 35+
+      sav: rows(RS.name + SAV_FIRST, RS.goal + SAV_LAST) },              // «💰 Накопичення» (версія 0.7.0): депозит та інше, вписане руками, теж переїздить
     { sheet: DEBTS_SHEET, debts: true },                                 // старий аркуш «Борги» (до версії 30) → рядки «Регулярних»
     { sheet: DASH_SHEET, ranges: [rows(colStr_(DASH_LIMIT_COL) + (DASH_HOLE_HEAD + 1), colStr_(DASH_LIMIT_COL) + (DASH_HOLE_HEAD + CH_HOLES))] },
     { sheet: SETTINGS_SHEET, mods: true },                               // модулі: блок на «Налаштуваннях» (у старих копіях ще на «Старті»)
     { sheet: NOTIFY_SHEET, notify: true },                               // режим, година, «коли горить» і ваші «так» / «ні» за id рядка (версія 0.6.0)
+    { sheet: GOAL_SHEET, goal: true },                                   // ваша мета (версія 0.7.0): клітинки для вводу
+    { sheet: GOAL_LOG, log: GOAL_LOG_COLS.length },
     { sheet: HISTORY_SHEET, history: H_COLS.length },
     { sheet: H_CAT_SHEET, history: 6 },
   ];
@@ -197,6 +200,24 @@ function migrateCore_(src, dst) {
       total += cells;
       return;
     }
+    if (p.goal) {                                                       // мета: чотири колонки вводу; дату порахує перший запуск
+      const n = GL.have - GL.name + 1, v = a.getRange(GL.name, GOAL_COL, n, GOAL_N).getValues(), g = b.getRange(GL.name, GOAL_COL, n, GOAL_N), dv = g.getDataValidations();
+      if (String(a.getRange(GL.name, 1).getValue()) !== GOAL_LABELS.name) { lines.push('«' + p.sheet + '»: у старій копії інша будова, пропущено'); return; }
+      g.clearDataValidations();
+      try { g.setValues(v); } finally { g.setDataValidations(dv); }
+      cells = v[0].filter(x => String(x).trim()).length;
+      PropertiesService.getDocumentProperties().setProperty('goal_due', '1');
+      lines.push('«' + p.sheet + '»: цілей ' + cells);
+      total += cells;
+      return;
+    }
+    if (p.log) {
+      const last = a.getLastRow(), v = last > 1 ? a.getRange(2, 1, last - 1, p.log).getValues() : [];
+      if (v.length) { ensureSize_(b, v.length + 20, p.log); b.getRange(2, 1, v.length, p.log).setValues(v); }
+      lines.push('«' + p.sheet + '»: рядків ' + v.length);
+      total += v.length;
+      return;
+    }
     if (p.history) {
       const last = a.getLastRow();
       if (last >= H_FIRST) {
@@ -218,6 +239,7 @@ function migrateCore_(src, dst) {
     const ranges = p.ranges.slice();
     if (p.reg && regIsX_(a)) p.reg.forEach(r => ranges.push(r));
     if (p.flex && regHasFlex_(a) && regHasFlex_(b)) ranges.push(p.flex);
+    if (p.sav && savingsOk_(a) && savingsOk_(b)) ranges.push(p.sav);
     if (p.acct && a.getMaxColumns() >= colNum_(JC.acct) && String(a.getRange(JC.acct + J_HEAD).getValue()).indexOf('Рахунок') === 0) ranges.push(JC.acct + J_FIRST + ':' + JC.acct + J_LAST);
     ranges.forEach(r => {
       const g = a.getRange(r), w = { r: g.getRow(), c: g.getColumn(), nr: g.getNumRows(), nc: g.getNumColumns() };

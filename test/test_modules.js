@@ -217,7 +217,7 @@ t('upgrade of a version-11 table to 12: the module block moves from «Старт
 t('panel step 5: a checkbox switches a module at once (sheets, rows, schedules), the block on «Налаштування» follows; «apply all» repairs; unknown id refused', () => {
   const env = setup(), c = env.ctx;
   let s = c.cnState();
-  assert.strictEqual(s.mods.length, 9); assert.strictEqual(s.modsSeen, false);
+  assert.strictEqual(s.mods.length, 10); assert.strictEqual(s.modsSeen, false);
   const r = c.cnModule('debts', true);
   assert.ok(r.lines.some(l => /Борги й розстрочки: увімкнено/.test(l)), r.lines.join(' | '));
   assert.strictEqual(c.modOn_('debts'), true);
@@ -230,7 +230,7 @@ t('panel step 5: a checkbox switches a module at once (sheets, rows, schedules),
   c.cnModule('tg', false);
   assert.ok(!env.triggers.some(x => x.getHandlerFunction() === 'mbsMorning'));
   const a = c.cnModsApply();
-  assert.ok(a.lines.length >= 9, 'усі модулі заново');
+  assert.ok(a.lines.length >= 10, 'усі модулі заново');
   assert.throws(() => c.cnModule('nope', true), /Невідомий модуль/);
   const start = env.ss.getSheetByName('⚡ Швидке підключення').getRange('A8:C22').getValues();
   assert.ok(start.some(x => x[0] === 'Модулі увімкнено' && /Борги й розстрочки/.test(x[1])), 'стан: модулі');

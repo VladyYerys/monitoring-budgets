@@ -13,7 +13,7 @@ function copyOf(env) {
   return env;
 }
 const snap = env => JSON.stringify(env.ss.getSheets().map(s => [s.getName(), Array.from(s.cells.entries())]));
-const steps = env => JSON.parse(env.docProps.getProperty('schema_last')).steps.map(x => x.v);
+const steps = env => JSON.parse(env.docProps.getProperty('schema_last')).steps.filter(x => x.lines[0] !== 'уже було').map(x => x.v);   // лише ті, що справді щось робили
 
 t('перший клік у копії шаблону: лише розклади й захист; жоден старий крок не повторюється, аркуші не міняються, копії на Диск і повідомлень немає; одразу панель', () => {
   const env = copyOf(built()), c = env.ctx, before = snap(env);

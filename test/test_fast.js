@@ -307,7 +307,7 @@ t('великий журнал: читання за етапами менші щ
   const was = { 2: 555438, 5: 509939, 6: 335386, 7: 285217, 8: 115966, 9: 335386 };
   Object.keys(was).forEach(k => assert.ok(got[k].readCells * 2 <= was[k], 'етап ' + k + ': читає ' + got[k].readCells + ', було ' + was[k]));
   assert.ok(got[9].writeCells < 200, 'після правки пише ' + got[9].writeCells + ' клітинок (було 10,3 тис.)');
-  assert.strictEqual(got[4].readCells, 19, 'запуск без змін як і був: 19 клітинок');
+  assert.strictEqual(got[4].readCells, 21, 'запуск без змін: 21 клітинка (19 і рядок модуля «🎯 Моя мета»)');
 });
 
 console.log(n + ' tests passed');

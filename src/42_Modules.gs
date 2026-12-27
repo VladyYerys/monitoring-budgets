@@ -3,7 +3,7 @@
 /*
  * Вимкнений модуль ховає свої аркуші, рядки «Головного» й повідомлення та знімає свої розклади. Дані не видаляються:
  * увімкнули знову, і все повертається. Усе вимкнено: простий журнал з «Місяцями», «Днями» й графіками.
- * «🗂 Усі аркуші» (типово «ні»): на виду лише «Журнал», «Регулярні», «Charts», «charts_mob» і «🔔 Сповіщення» (VISIBLE_SHEETS, версія 32);
+ * «🗂 Усі аркуші» (типово «ні»): на виду лише «🎯 Моя мета», «Журнал», «Регулярні», «Charts», «charts_mob» і «🔔 Сповіщення» (VISIBLE_SHEETS, версія 32);
  * «⚡ Швидке підключення» (його читає ШІ), «Місяці», «Дні», «Довідник», «Налаштування», «ФОП» і службові працюють схованими. «так» показує їх
  * («ФОП» лише з увімкненим модулем). Борги з версії 30 на «Регулярних» (колонка K «Вид»), окремого аркуша немає.
  * Перемикачі: галочки в панелі «🚀 Підключення», крок 5. Вони пишуть «так» / «ні» в блок «🧩 Модулі» на «Налаштуваннях»
@@ -19,7 +19,7 @@ const MOD_WHERE = '«🚀 Підключення», крок 5';           // д
 
 const MOD_YES = 'так', MOD_NO = 'ні';
 const MODS = [
-  { id: 'tg', name: '📨 Telegram', what: 'щоденний графік, тиждень і місяць, рядок, коли горить (режим і година: «' + NOTIFY_SHEET + '»)', def: true },
+  { id: 'tg', name: '📨 Telegram', what: 'щоденна картинка з вашою метою, тиждень і місяць, рядок, коли горить (режим і година: «' + NOTIFY_SHEET + '»)', def: true },
   { id: 'credit', name: '💳 Кредитний ліміт і грейс', what: 'борг за лімітом, «мої» проти ліміту, причини, грейс Mono і комісія за перекриття', def: true },
   { id: 'debts', name: '🤝 Борги й розстрочки', what: 'підсумки боргів з «' + REG_SHEET + '» (вид частинами, розстрочка, кредит, позика): Telegram (залишки, платежі, ліміти), ' +
     '«Головне» і шапка журналу; тривоги про позику без платежу й брак рядків приходять і без модуля', def: false },
@@ -30,11 +30,12 @@ const MODS = [
   { id: 'advisor', name: '🤖 Радник Gemini', what: 'щоденний знімок фінансів на вашому Диску для навички Gemini', def: false },
   { id: 'service', name: '🗂 Усі аркуші', what: 'показати «' + START_SHEET + '», «' + MONTHS_SHEET + '», «' + DAYS_SHEET + '», «' + DICT_SHEET + '», «' + SETTINGS_SHEET + '», «' + FOP_SHEET +
     '» і службові (схованими вони працюють так само)', def: false },
+  { id: 'goal', name: '🎯 Моя мета', what: 'вкладка «' + GOAL_SHEET + '»: куди йдете й коли дійдете; ранкова картинка починається з мети', def: true },
 ];
-/** Завжди на виду. */
-const VISIBLE_SHEETS = [JOURNAL, REG_SHEET, DASH_SHEET, MOB_SHEET, NOTIFY_SHEET, PF_SHEET];
+/** На виду (мета: за своїм модулем). */
+const VISIBLE_SHEETS = [GOAL_SHEET, JOURNAL, REG_SHEET, DASH_SHEET, MOB_SHEET, NOTIFY_SHEET, PF_SHEET];
 /** Аркуші, які ховає вимкнений модуль «🗂 Усі аркуші» («ФОП» ще й за своїм модулем). «Дані графіків» схований завжди. */
-const SERVICE_SHEETS = [START_SHEET, MONTHS_SHEET, DAYS_SHEET, DICT_SHEET, SETTINGS_SHEET, MAIN_SHEET, RULES_SHEET, ACC_SHEET, CP_SHEET, BANK_SHEET, HISTORY_SHEET, H_CAT_SHEET, CHECK_SHEET];
+const SERVICE_SHEETS = [START_SHEET, MONTHS_SHEET, DAYS_SHEET, DICT_SHEET, SETTINGS_SHEET, MAIN_SHEET, RULES_SHEET, ACC_SHEET, CP_SHEET, BANK_SHEET, HISTORY_SHEET, H_CAT_SHEET, CHECK_SHEET, GOAL_LOG];
 
 let MODS_CACHE_ = null;
 function modState_() {
@@ -187,6 +188,12 @@ const MOD_APPLY = {
     if (was === true) return 'увімкнено ✓';
     try { const r = snapshotWrite_(ss); return 'увімкнено ✓: знімок «' + esc_(ADV_DOC) + '» (' + r.chars + ' знаків)'; }
     catch (e) { return '⚠️ увімкнено, але знімок не записано: ' + esc_(e && e.message || e); }
+  },
+  goal: (ss, on) => {
+    if (on && !ss.getSheetByName(GOAL_SHEET)) buildGoal_(ss);
+    sheetShow_(ss, GOAL_SHEET, on);
+    if (on) PropertiesService.getDocumentProperties().setProperty('goal_due', '1');   // дату порахує найближчий запуск
+    return on ? 'увімкнено ✓: вкладка «' + GOAL_SHEET + '»' : 'вимкнено: вкладку сховано, вранці приходить «Гроші до зарплати»; вписане лишається';
   },
 };
 

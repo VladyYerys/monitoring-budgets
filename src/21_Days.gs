@@ -99,14 +99,17 @@ function buildDays_(ss) {
  *  - комісії перекидання для грейсу, коли ввімкнено план «Комісія за грейс»; відсотки «Кредиту готівкою», доки така позика відкрита (вони в її плані).
  * Борги, заощадження й надходження в темп і так не входять; бюджети на місяць повертає колонка Q «Днів».
  */
-function paceCovered_(rows, w, rules, types, today) {
-  const from = addDays_(today, -30), seen = {}, keys = {}, spend = c => (types || {})[c] === T_SPEND, inWin = k => !!k && k >= from && k < today;
+function paceCovered_(rows, w, rules, types, today) { return coveredSpend_(rows, (w && w.used) || [], rules, types, addDays_(today, -30), today, today); }
+/** Те саме за будь-який проміжок від from до toExcl (не включно): і для «життя» останніх місяців (53_Goal.gs). used: факти, що закрили плани цього разу; by: { категорія: сума }. */
+function coveredSpend_(rows, used, rules, types, from, toExcl, today, by) {
+  const seen = {}, keys = {}, spend = c => (types || {})[c] === T_SPEND, inWin = k => !!k && k >= from && k < toExcl;
   const fact = (e, key) => e === STATUS_FACT || (e === '' && key <= today);                   // чернетки в темп не входять (O = 0)
   let sum = 0;
-  ((w && w.used) || []).forEach(u => {
+  const add = (c, v) => { sum += v; if (by) by[c] = (by[c] || 0) + v; };
+  (used || []).forEach(u => {
     keys[u.plan] = 1;
     if (seen[u.row] || !inWin(u.key) || !spend(u.c) || !fact(u.e, u.key)) return;
-    seen[u.row] = 1; sum += Number(u.amt) || 0;
+    seen[u.row] = 1; add(u.c, Number(u.amt) || 0);
   });
   const grace = (rules || []).some(r => r.on && !r.debt && r.name === GRACE_RULE && r.amt > 0), cash = (rules || []).some(r => r.on && r.cash && !r.closed);
   (rows || []).forEach(o => {
@@ -114,13 +117,13 @@ function paceCovered_(rows, w, rules, types, today) {
     if (isDone_(o.e)) {
       if (String(o.d).indexOf(REG_TAG) !== 0 || !spend(o.c)) return;
       const p = doneParse_(o.d);
-      if (p && !keys[p.key] && inWin(p.date) && p.fact > 0) sum += p.fact;
+      if (p && !keys[p.key] && inWin(p.date) && p.fact > 0) add(o.c, p.fact);
       return;
     }
     if (seen[o.row] || !inWin(o.key) || !spend(o.c) || !fact(o.e, o.key) || !(Number(o.b) > 0)) return;
     const isGrace = grace && String(o.d).indexOf(GRACE_MARK) >= 0;
     const ch = !isGrace && cash && o.bank && o.bank[0] && /списання/i.test(String(o.bank[1])) ? cashOf_(o.bank[1], -1) : null;
-    if (isGrace || (ch && ch.kind === 'interest')) { seen[o.row] = 1; sum += Number(o.b) || 0; }
+    if (isGrace || (ch && ch.kind === 'interest')) { seen[o.row] = 1; add(o.c, Number(o.b) || 0); }
   });
   return round2_(Math.max(0, sum));
 }
