@@ -96,7 +96,8 @@ function buildDays_(ss) {
  * Чиста функція (версія 0.5.28, B-39): скільки з витрат (тип «Витрати», факти) останніх 30 днів уже стоїть планами, тож у темп «як зараз» не йде:
  *  - факти, якими синхронізація цього разу закрила чи зменшила плани «Регулярних» (w.used з regWanted_);
  *  - плани, виконані раніше (їхній місяць синхронізація вже не перебирає): за «✓ факт дд.мм.рррр · сума» в коментарі «☑ план виконано»;
- *  - комісії перекидання для грейсу, коли ввімкнено план «Комісія за грейс»; відсотки «Кредиту готівкою», доки така позика відкрита (вони в її плані).
+ *  - комісії перекидання для грейсу, коли ввімкнено план «Комісія за грейс»; відсотки «Кредиту готівкою», доки така позика відкрита (вони в її плані);
+ *  - «Матеріали для роботи» (55_Work.gs).
  * Борги, заощадження й надходження в темп і так не входять; бюджети на місяць повертає колонка Q «Днів».
  */
 function paceCovered_(rows, w, rules, types, today) { return coveredSpend_(rows, (w && w.used) || [], rules, types, addDays_(today, -30), today, today); }
@@ -120,6 +121,7 @@ function coveredSpend_(rows, used, rules, types, from, toExcl, today, by) {
       if (p && !keys[p.key] && inWin(p.date) && p.fact > 0) add(o.c, p.fact);
       return;
     }
+    if (o.c === CAT_WORK_OUT) { if (!seen[o.row] && inWin(o.key) && fact(o.e, o.key)) { seen[o.row] = 1; add(o.c, Number(o.b) || 0); } return; }   // матеріали для роботи (0.9.1): їх повертає робота, це не щоденний темп
     if (seen[o.row] || !inWin(o.key) || !spend(o.c) || !fact(o.e, o.key) || !(Number(o.b) > 0)) return;
     const isGrace = grace && String(o.d).indexOf(GRACE_MARK) >= 0;
     const ch = !isGrace && cash && o.bank && o.bank[0] && /списання/i.test(String(o.bank[1])) ? cashOf_(o.bank[1], -1) : null;

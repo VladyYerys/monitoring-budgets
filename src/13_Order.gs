@@ -77,6 +77,7 @@ function mbsEdit(e) {
   if (isRegLimitEdit_(e.range)) { journalTouch_(); try { regLimitConfirm_(e.range.getSheet().getParent()); } catch (x) { /* «так» лишилось: спробуйте ще раз */ } return; }
   const name = e.range.getSheet().getName();
   if (name === GOAL_SHEET) { try { goalEdit_(e); } catch (x) { /* порахує mbsTick (goal_due) */ } return; }   // версія 0.7.0: мету змінено: дата одразу
+  if (name === WORK_SHEET) { try { workEdit_(e); } catch (x) { /* порахує mbsTick (reg_edit) */ } return; }   // версія 0.9.1: завдання другої роботи
   if (name === REG_SHEET && e.range.getLastRow() >= REG_FIRST) { soonPlan_(SORT_SOON_MS); return; }
   if (name !== JOURNAL || e.range.getLastRow() < J_FIRST || e.range.getColumn() > J_INPUT_N) return;
   soonPlan_(SORT_SOON_MS);
@@ -136,6 +137,7 @@ function mbsTickDo_() {
   step('reg', regIfDue_);                                                 // регулярні плани (і дата мети)
   step('goal', goalIfDue_);                                               // дата мети: змінилась банка чи клітинки мети
   step('five', fiveIfDue_);                                               // «П'ять хвилин»: новий тиждень, відповідь боту
+  step('eve', eveningIfDue_);                                             // увечері, лише в день витрат на роботу
   step('cal', calIfDue_);                                                 // помилка в cal_err
   step('start', startIfDue_);                                             // чекліст
   step('adv', advisorIfDue_);                                             // знімок: помилка в adv_err

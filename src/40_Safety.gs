@@ -37,8 +37,9 @@ function protectList_() {
       colStr_(NT_PIC_COL) + NT_FIRST + ':' + colStr_(NT_PIC_COL) + (NT_FIRST + NT.length - 1)] },   // режим, година, «коли горить»; «Надсилати», «Умова» і «Графік»; решту пише скрипт
     { sheet: PF_SHEET, allow: [] },                                        // «📏 План і факт»: пише скрипт
     { sheet: GOAL_SHEET, allow: [colStr_(GOAL_COL) + GL.name + ':' + colStr_(GOAL_COL + GOAL_N - 1) + GL.have, 'B' + GL.five, 'B' + GL.q + ':B' + (GL.q + FV_N - 1), 'A' + GL.all]
-      .concat(Array.from({ length: FV_MIS }, (x, i) => 'A' + (GL.mis + i * 2 + 1))) },   // «🎯 Моя мета»: ваші клітинки, відповіді й галочки; решту пише скрипт
+      .concat(Array.from({ length: FV_MIS }, (x, i) => 'A' + (GL.mis + i * 2 + 1)), ['A' + GL.work]) },   // «🎯 Моя мета»: ваші клітинки, відповіді й галочки; решту пише скрипт
     { sheet: GOAL_LOG, allow: [] },
+    { sheet: WORK_SHEET, allow: ['B' + WK.what + ':C' + WK.due, 'A' + WK.add, 'A' + WK.list + ':A' + (WK.list + WORK_N - 1), 'C' + WK.list + ':F' + (WK.list + WORK_N - 1), 'B' + WK.cap + ':C' + WK.want] },   // «💼 Робота»: форма, список, правила
   ];
 }
 

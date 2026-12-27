@@ -120,6 +120,7 @@ function migratePlan_() {
     { sheet: NOTIFY_SHEET, notify: true },                               // режим, година, «коли горить» і ваші «так» / «ні» за id рядка (версія 0.6.0)
     { sheet: GOAL_SHEET, goal: true },                                   // ваша мета (версія 0.7.0): клітинки для вводу
     { sheet: GOAL_LOG, log: GOAL_LOG_COLS.length },
+    { sheet: WORK_SHEET, work: true },                                   // друга робота (версія 0.9.1): завдання й правила
     { sheet: HISTORY_SHEET, history: H_COLS.length },
     { sheet: H_CAT_SHEET, history: 6 },
   ];
@@ -144,6 +145,16 @@ function migrateCore_(src, dst) {
   let total = 0;
   migratePlan_().forEach(p => {
     const a = src.getSheetByName(p.sheet), b = dst.getSheetByName(p.sheet);
+    if (p.work) {                                                       // лише коли в старій копії вона була
+      if (!a || !workLaid_(a)) return;
+      const to = workLaid_(b) ? b : buildWork_(dst), v = a.getRange(WK.list, 1, WORK_N, WC.closed).getValues(), n = v.filter(r => String(r[0]).trim()).length;
+      to.getRange(WK.list, 1, WORK_N, WC.closed).setValues(v);
+      to.getRange(WK.cap, 2, 2, 2).setValues(a.getRange(WK.cap, 2, 2, 2).getValues());
+      if (!modOn_('work')) sheetShow_(dst, WORK_SHEET, false);           // покаже модуль: його «так» теж переноситься
+      lines.push('«' + p.sheet + '»: завдань ' + n);
+      total += n;
+      return;
+    }
     if (!a) { lines.push('«' + p.sheet + '»: у старій копії немає, пропущено'); return; }
     if (p.debts) {                                                      // «Борги» старої копії: перенести рядки на «Регулярні» цієї
       const m = debtsMigrate_(a, dst);

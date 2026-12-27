@@ -175,12 +175,14 @@ const STEPS = [
   { v: 61, title: '⏳ Гроші, які ще не прийшли, це «чекаємо», а не «є»: новий статус у журналі. Вам винні чи заплатять за роботу: рядок стоїть з датою, але в «мої», ' +
     '«можна на день» і прогноз не йде, доки гроші не прийдуть',
     auto: ss => stepWait61_(ss), done: ss => waitOk61_(ss) },
+  { v: 62, title: '💼 Є друга робота чи замовлення? Поставте галочку внизу «' + GOAL_SHEET + '», і з\'явиться вкладка «' + WORK_SHEET + '»: хто, скільки й коли винен, межа на матеріали, скільки вона дає чистими',
+    auto: ss => stepWork62_(ss), done: ss => workOk62_(ss) },
 ];
 /** Остання версія таблиці в цьому коді. */
 function schemaLast_() { return STEPS[STEPS.length - 1].v; }
 const SCHEMA_RETRY_MS = 6 * 3600 * 1000;
 /** Порядок вкладок: робочі зліва, службові (зазвичай сховані) справа. */
-const SHEET_ORDER = [GOAL_SHEET, JOURNAL, REG_SHEET, DASH_SHEET, MOB_SHEET, PF_SHEET, NOTIFY_SHEET, START_SHEET, MONTHS_SHEET, DAYS_SHEET, DICT_SHEET, SETTINGS_SHEET, FOP_SHEET,
+const SHEET_ORDER = [GOAL_SHEET, WORK_SHEET, JOURNAL, REG_SHEET, DASH_SHEET, MOB_SHEET, PF_SHEET, NOTIFY_SHEET, START_SHEET, MONTHS_SHEET, DAYS_SHEET, DICT_SHEET, SETTINGS_SHEET, FOP_SHEET,
   MAIN_SHEET, RULES_SHEET, ACC_SHEET, CP_SHEET, BANK_SHEET, HISTORY_SHEET, H_CAT_SHEET, CHECK_SHEET, GOAL_LOG, CH_SHEET, SHADOW_SHEET];
 
 function buildIfMissing_(ss, name, fn, out) { if (!ss.getSheetByName(name)) { fn(ss); out.push('«' + name + '» ✓'); } }
@@ -1557,11 +1559,11 @@ function sheetsReorder_(ss) {
   try { if (was) ss.setActiveSheet(was); } catch (e) { /* ignore */ }
 }
 
-/** Вкладку name на перше місце; решти порядку не чіпає. */
-function sheetFirst_(ss, name) {
+/** Вкладку name на місце pos (з 1); решти порядку не чіпає. */
+function sheetAt_(ss, name, pos) {
   if (!ss.setActiveSheet || !ss.moveActiveSheet) return;
   const was = ss.getActiveSheet ? ss.getActiveSheet() : null;
-  ss.setActiveSheet(ss.getSheetByName(name)); ss.moveActiveSheet(1);
+  ss.setActiveSheet(ss.getSheetByName(name)); ss.moveActiveSheet(pos);
   try { if (was) ss.setActiveSheet(was); } catch (e) { /* ignore */ }
 }
 
@@ -1571,6 +1573,7 @@ function sheetsVisibility_(ss, all) {
   VISIBLE_SHEETS.forEach(n => sheetShow_(ss, n, true));
   SERVICE_SHEETS.forEach(n => sheetShow_(ss, n, on));
   if (!modOn_('goal')) sheetShow_(ss, GOAL_SHEET, false);
+  if (!modOn_('work')) sheetShow_(ss, WORK_SHEET, false);
   sheetShow_(ss, FOP_SHEET, on && modOn_('fop'));
   sheetShow_(ss, DEBTS_SHEET, true);                                    // старий аркуш лишився (не вмістився на «Регулярних»): на виду, щоб помітити
   sheetShow_(ss, DEBTS_ARCHIVE, false);                                 // архів після кроку 30: схований
@@ -1640,7 +1643,7 @@ function stepGoal59_(ss) {
   buildGoalLog_(ss);
   if (ss.getSheetByName(SETTINGS_SHEET)) modBlockAdd_(ss);
   const on = modOn_('goal');
-  if (!had) { try { sheetFirst_(ss, GOAL_SHEET); } catch (e) { /* порядок вкладок не критичний */ } }
+  if (!had) { try { sheetAt_(ss, GOAL_SHEET, 1); } catch (e) { /* порядок вкладок не критичний */ } }
   try { sheetsVisibility_(ss); } catch (e) { /* видимість наведе наступне оновлення */ }
   try { if (modOn_('backup') && PropertiesService.getDocumentProperties().getProperty('prot') === 'on') applyProtection_(ss); } catch (e) { /* захист не критичний */ }
   let s = null;
@@ -1670,7 +1673,8 @@ function stepFive60_(ss) {
 /* ---------- версія 61 (0.9.0): «чекаємо», а не «є» ---------- */
 
 function waitOk61_(ss) {
-  return (!ss.getSheetByName(JOURNAL) || [JC.state, JC.forecast].every(c => journalColOk_(ss, c))) && (!ss.getSheetByName(GOAL_SHEET) || goalLaid_(ss.getSheetByName(GOAL_SHEET)));
+  const sh = ss.getSheetByName(GOAL_SHEET);                              // «Як рахуємо» довше на рядок; нинішню будову ставлять наступні кроки
+  return (!ss.getSheetByName(JOURNAL) || [JC.state, JC.forecast].every(c => journalColOk_(ss, c))) && (!sh || goalRowOf_(sh, GOAL_ROAD_HEAD) - goalRowOf_(sh, GOAL_CALC_HEAD) >= 10);
 }
 
 /**
@@ -1704,6 +1708,25 @@ function stepWait61_(ss) {
   try { if (modOn_('backup') && PropertiesService.getDocumentProperties().getProperty('prot') === 'on') applyProtection_(ss); } catch (e) { /* захист не критичний */ }
   try { goalSync_(ss, null, { force: true }); } catch (e) { PropertiesService.getDocumentProperties().setProperty('goal_due', '1'); }
   return out;
+}
+
+/* ---------- версія 62 (0.9.1): друга робота окремо ---------- */
+
+function workOk62_(ss) {
+  const sh = ss.getSheetByName(GOAL_SHEET);
+  return (!sh || goalLaid_(sh)) && (!ss.getSheetByName(SETTINGS_SHEET) || modHas_(ss, 'work')) && (!modOn_('work') || workLaid_(ss.getSheetByName(WORK_SHEET)));
+}
+
+/** Рядок модуля (типово «ні») і галочка на «🎯 Моя мета»; саму вкладку ставить модуль, коли його ввімкнено. Журналу й планів не чіпає. */
+function stepWork62_(ss) {
+  if (ss.getSheetByName(GOAL_SHEET) && !goalLaid_(ss.getSheetByName(GOAL_SHEET))) buildGoal_(ss);
+  if (ss.getSheetByName(SETTINGS_SHEET)) modBlockAdd_(ss);
+  if (modOn_('work')) workApply_(ss, true); else workSwitch_(ss);
+  try { sheetsVisibility_(ss); } catch (e) { /* видимість наведе наступне оновлення */ }
+  try { if (modOn_('backup') && PropertiesService.getDocumentProperties().getProperty('prot') === 'on') applyProtection_(ss); } catch (e) { /* захист не критичний */ }
+  try { goalSync_(ss, null, { force: true }); } catch (e) { PropertiesService.getDocumentProperties().setProperty('goal_due', '1'); }
+  return [modOn_('work') ? 'Вкладка «' + WORK_SHEET + '» на місці.' : 'Галочка: «' + GOAL_SHEET + '», рядок «' + WORK_OFFER + '» (одразу під метою; є і в «🚀 Підключенні», крок 5). Без неї нічого не змінюється.',
+    'Завдання це чотири клітинки: що, матеріали, заробіток, коли заплатять. Відповідь одразу: чи в межі й що станеться з датою мети. Гроші за нього стоять «' + STATUS_WAIT + '», доки не прийдуть.'];
 }
 
 /** Аркуші в зручному порядку; порожній стартовий аркуш прибрати. */

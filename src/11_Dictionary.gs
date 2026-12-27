@@ -76,7 +76,7 @@ function dictWhoRule_(ss, sh) {
 /** Оновлення «Довідника» (версія 18): категорії «Заплати собі» й «Інвестиції» (тип «Заощадження») у вільні рядки; ваші не чіпає. */
 function dictSelfInvest_(ss) { return dictAddCats_(ss, [[CAT_SELF, T_SAVE, '💰 Заощадження'], [CAT_INVEST, T_SAVE, '💰 Заощадження']]); }
 
-/** Категорії [назва, тип, група] у вільні рядки «Довідника», якщо таких назв ще немає. → [повідомлення] */
+/** Категорії [назва, тип, група, «чорна діра», мої гроші] (останні дві необов'язково) у вільні рядки «Довідника», якщо таких назв ще немає. → [повідомлення] */
 function dictAddCats_(ss, cats) {
   const sh = ss.getSheetByName(DICT_SHEET), out = [];
   if (!sh) return out;
@@ -85,7 +85,7 @@ function dictAddCats_(ss, cats) {
     if (names.indexOf(c[0]) >= 0) return;
     const free = names.findIndex(n => !n);
     if (free < 0) { out.push('⚠️ у «' + DICT_SHEET + '» немає вільного рядка для «' + c[0] + '»'); return; }
-    sh.getRange(D_FIRST + free, 1, 1, 3).setValues([c]); names[free] = c[0]; out.push('категорія «' + c[0] + '»');
+    sh.getRange(D_FIRST + free, 1, 1, c.length).setValues([c]); names[free] = c[0]; out.push('категорія «' + c[0] + '»');
   });
   return out;
 }

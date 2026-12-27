@@ -19,9 +19,9 @@ const FV_PROP = 'five', FV_NO_PROP = 'five_no', FV_EDIT_PROP = 'five_edit';
 const FV_WHEN = { 'пт о 18:00': [5, 18], 'сб о 11:00': [6, 11], 'нд о 19:00': [0, 19], 'без нагадування': [5, 0] };
 const FV_WHEN_DEF = 'пт о 18:00', FV_MUTE = 'без нагадування';
 const FV_DAYS = 14, FV_IDLE_MS = 10 * 60 * 1000, FV_WAIT_MS = 48 * 3600 * 1000, FV_LATE_MS = 24 * 3600 * 1000;   // операції за 14 днів; список не рухаємо, доки ви відповідаєте
-const FV_CAME = 'прийшли', FV_MONTH = 'перенести на місяць', FV_OFF = 'більше не чекаю';
+const FV_CAME = 'прийшли', FV_CASH = 'прийшли готівкою', FV_MONTH = 'перенести на місяць', FV_OFF = 'більше не чекаю';
 const FV_PAID = 'вже сплачено', FV_WEEK = 'перенести на тиждень', FV_PAYDAY = 'після зарплати', FV_YES = 'так, щомісяця', FV_NO = 'ні, не треба';
-const FV_SUG_N = 2, FV_SUG_MONTHS = 3, FV_REST = { sub: 56, hole: 14, debt: 28 }, FV_REST_NO = 21, FV_EARN = [
+const FV_SUG_N = 2, FV_SUG_MONTHS = 3, FV_REST = { sub: 56, hole: 14, debt: 28, ask: 7 }, FV_REST_NO = 21, FV_EARN = [
   ['earn1', 'Підніміть ціну своєї роботи або спитайте про підвищення'], ['earn2', 'Візьміть одне додаткове замовлення чи зміну'], ['earn3', 'Відмовтесь від роботи, яка майже нічого не дає']];
 
 function fiveGet_() { return jsonProp_(PropertiesService.getDocumentProperties(), FV_PROP) || {}; }
@@ -120,7 +120,8 @@ function fiveReplies_(ss, x) {
 
 /**
  * Чиста функція: запитання від найважливішого: [{ key, kind, text, list (відповіді), cats (список категорій), num (чекаємо число) }].
- * a: { rows, today, start, noEnd: [назви боргів без «Лишилось»], loans: [позики без платежу], sug, payday ('рррр-мм-дд' наступної зарплати) }
+ * a: { rows, today, start, noEnd: [назви боргів без «Лишилось»], loans: [позики без платежу], sug, payday ('рррр-мм-дд' наступної зарплати), bank (операції приходять
+ *   з банку), work: { due: [назви завдань, за які чекаємо], ask: [операції, про які не ясно, за яке вони завдання], cats: [категорії] } }
  */
 function fiveAsk_(a) {
   const out = [], q = s => '«' + s + '»';
@@ -131,7 +132,10 @@ function fiveAsk_(a) {
       text: q(planName_(o)) + '\nплан ' + dd_(o.key) + ' · ' + money0_(o.b) + ': сплачено?' }));
   // гроші, яких чекали, а дата минула: без докорів, лише нова дата (версія 0.9.0)
   a.rows.filter(o => o.e === STATUS_WAIT && o.key && o.key < a.today && Number(o.b) > 0).sort((x, y) => (x.key < y.key ? -1 : 1)).forEach(o => out.push({ key: 'wait|' + fiveRowKey_(o), kind: 'wait',
-    list: [FV_CAME, FV_WEEK, FV_MONTH].concat(o.d.indexOf(REG_TAG) === 0 ? [] : [FV_OFF]), text: q(waitName_(o)) + '\nчекали ' + dd_(o.key) + ' · ' + money0_(o.b) + ': прийшли?' }));
+    list: [FV_CAME].concat(a.bank ? [FV_CASH] : [], [FV_WEEK, FV_MONTH], o.d.indexOf(REG_TAG) === 0 ? [] : [FV_OFF]), text: q(waitName_(o)) + '\nчекали ' + dd_(o.key) + ' · ' + money0_(o.b) + ': прийшли?' }));
+  // гроші за роботу: за яке завдання (версія 0.9.1)
+  const wk = a.work && a.work.due.length ? a.work : null, tasks = wk ? wk.due.map(n => WORK_PICK + n) : [];
+  if (wk) wk.ask.forEach(o => out.push({ key: 'work|' + o.bank[0], kind: 'work', list: tasks.concat([WORK_NONE]), mark: tasks.join(), text: tgpCut_(String(o.bank[1]).trim(), 28) + '\n' + dd_(o.key) + ' · +' + money0_(o.b) + ': за яку роботу?' }));
   (a.sug || []).forEach(x => out.push({ key: 'reg|' + x.name, kind: 'reg', list: [FV_YES, FV_NO], text: q(x.name) + '\n' + money0_(x.amount) + ' · ' + x.day + '-го: щомісяця?' }));
   const g = {}, ops = [], from = addDays_(a.today, -FV_DAYS);
   a.rows.filter(o => o.e === STATUS_DRAFT && looseCat_(o.c) && o.bank && o.bank[0] && o.key >= a.start && o.key >= from && o.key <= a.today).forEach(o => {
@@ -143,16 +147,17 @@ function fiveAsk_(a) {
   const sum = l => l.reduce((s, o) => s + Math.abs(Number(o.bank[2]) || Number(o.b) || 0), 0);
   ops.sort((x, y) => sum(y) - sum(x)).forEach(l => {
     const o = l[0], days = l.map(x => x.key).sort(), hint = /(?:за історією|зазвичай): ([^(·]+)/.exec(o.d), name = tgpCut_(String(o.bank[1] || o.d || 'операція').replace(/\s+/g, ' ').trim(), 28);
-    out.push({ key: 'op|' + l.map(x => x.bank[0]).slice(0, 12).join(','), kind: 'op', cats: true, text: name + '\n' + (days.length > 1 ? days.length + ' рази · '.replace('рази', plural_(days.length, 'раз', 'рази', 'разів')) : dd_(days[0]) + ' · ') +
+    const job = Number(o.bank[2]) > 0 ? tasks : [];                      // надходження: спершу ваші завдання
+    out.push({ key: 'op|' + l.map(x => x.bank[0]).slice(0, 12).join(','), kind: 'op', cats: !job.length, list: job.length ? job.concat(wk.cats) : null, mark: job.join(), text: name + '\n' + (days.length > 1 ? days.length + ' рази · '.replace('рази', plural_(days.length, 'раз', 'рази', 'разів')) : dd_(days[0]) + ' · ') +
       (Number(o.bank[2]) > 0 ? '+' : '') + money0_(sum(l)) + (hint ? '\nзазвичай: ' + hint[1].trim() : '') });
   });
   return out;
 }
 /** Чиста функція: як назвати рядок «⏳ чекаємо»: назва правила «Регулярних» або початок коментаря. */
-function waitName_(o) { return o.d.indexOf(REG_TAG) === 0 ? planName_(o) : String(o.d).split(' · ')[0].trim() || o.c; }
+function waitName_(o) { return o.d.indexOf(REG_TAG) === 0 ? planName_(o) : workTagOf_(o.d) || String(o.d).split(' · ')[0].trim() || o.c; }
 /** Чиста функція: той самий день наступного місяця (31-го немає: останній). */
 function plusMonth_(k) { const last = lastDayOf_(nextYm_(k.slice(0, 7))); return last.slice(0, 8) + (k.slice(8) < last.slice(8) ? k.slice(8) : last.slice(8)); }
-/** Ключ запитання зі схованої колонки F (після табуляції: останній пункт списку відповідей). */
+/** Ключ запитання зі схованої колонки F (після табуляції: список відповідей). */
 function fiveKey_(v) { return String(v || '').split('\t')[0]; }
 /** Позначка рядка плану, що не міняється від сортування. */
 function fiveRowKey_(o) { return [o.key, Number(o.b), o.c, String(o.d).split(' · ')[0]].join('~'); }
@@ -220,6 +225,11 @@ function fiveAnswer_(ss, key, v) {
     const o = rows.find(y => y.e === STATUS_WAIT && fiveRowKey_(y) === id), today = todayKey_(ss), a = String(v);
     if (!o) return { ok: true, text: 'рядка вже немає' };
     dp.setProperty('lastEdit', String(Date.now()));
+    if (workTagOf_(o.d) && workSet_(ss, rows, workTagOf_(o.d), a, a === FV_MONTH ? plusMonth_(today) : addDays_(today, 7))) return { ok: true, date: true, text: a === FV_CAME || a === FV_CASH ? 'чудово' : a === FV_OFF ? 'більше не чекаємо' : 'чекаємо ' + dd_(a === FV_MONTH ? plusMonth_(today) : addDays_(today, 7)) };
+    if (a === FV_CASH || (a === FV_CAME && !rows.some(y => y.bank && y.bank[0]))) {                // готівка чи без банку: надходження запише таблиця
+      put(o, JC.date, Utilities.parseDate(today, ss.getSpreadsheetTimeZone(), 'yyyy-MM-dd')); put(o, JC.status, STATUS_FACT);
+      return { ok: true, date: true, text: 'записано' };
+    }
     if (a === FV_CAME) { put(o, JC.status, STATUS_DONE); return { ok: true, date: true, text: 'чудово' }; }
     if (a === FV_OFF) {
       j.getRange(o.row, 1, 1, J_INPUT_N).setValues([Array(J_INPUT_N).fill('')]); j.getRange(o.row, colNum_(JC.bankId), 1, J_MOVE_N).setValues([emptyBank_().concat(['', ''])]);
@@ -228,6 +238,10 @@ function fiveAnswer_(ss, key, v) {
     const to = a === FV_MONTH ? plusMonth_(today) : addDays_(today, 7);
     put(o, JC.date, Utilities.parseDate(to, ss.getSpreadsheetTimeZone(), 'yyyy-MM-dd'));
     return { ok: true, date: true, text: 'чекаємо ' + dd_(to) };
+  }
+  if (kind === 'work' || String(v).indexOf(WORK_PICK) === 0) {            // гроші за роботу: до обраного завдання (55_Work.gs)
+    dp.setProperty('lastEdit', String(Date.now()));
+    return workAnswer_(ss, j, rows, id.split(','), String(v));
   }
   // операція з банку: категорія, статус (П-1) і правило на майбутнє, як після вашої правки в «Журналі»
   const cat = String(v).trim(), ids = id.split(','), auto = autoFact_(ss), mine = rows.filter(o => o.bank && ids.indexOf(String(o.bank[0])) >= 0 && o.e === STATUS_DRAFT);
@@ -280,7 +294,7 @@ function misEffect_(f, rest, base, what) {
  *   seen: fiveSeen_, skip (id минулої), earn (раз на місяць: місія про дохід), jar }
  */
 function fiveMissions_(a) {
-  const base = goalRun_(a.f, a.rest, null), eff = w => misEffect_(a.f, a.rest, base, w).text, free = a.s.months.length ? a.s.months[0].free : 0, all = {};
+  const low = s => s.replace(/^(Мета|Плюс|Щомісяця|До|Дата|З)/, x => x.charAt(0).toLowerCase() + x.slice(1)), base = goalRun_(a.f, a.rest, null), eff = w => misEffect_(a.f, a.rest, base, w).text, free = a.s.months.length ? a.s.months[0].free : 0, all = {};
   const inc = Math.max(1, a.s.parts ? a.s.parts.in : 0), rank = id => { const s = String(a.seen[id] || ''), soft = s.charAt(0) === '~'; return !s || s.replace('~', '') <= a.today ? 0 : soft ? 1 : 2; };   // 0: давно не пропонували, 1: нещодавно (лише якщо бракує інших), 2: вже обирали
   // перенести платіж на після зарплати: єдина, яку скрипт робить сам
   const p = (a.moves && a.moves.periods || []).find(x => x.items.length);
@@ -289,6 +303,10 @@ function fiveMissions_(a) {
     all.move = { id: 'move', short: 'Перенести ' + names + ' (' + money0_(p.sum) + ') на ' + dd_(p.to), text: 'Перенести ' + names + ', ' + money0_(p.sum) + ', на ' + dd_(p.to) + ', після надходження. Перенесу сам, щойно оберете.',
       eff: 'До зарплати не бракуватиме ' + money0_(Math.min(p.need, p.sum)) + '. Дата мети та сама', act: { move: p.items.map(o => ({ k: fiveRowKey_(o), from: o.key })), to: p.to } };
   }
+  // гроші, яких чекаєте, а дата минула: нагадати (версія 0.9.1)
+  const w = (a.f.wait || []).filter(x => x.over && x.sum >= 200).sort((x, y) => y.sum - x.sum)[0];
+  if (w && rank('ask:' + w.name) < 2) all.ask = { id: 'ask:' + w.name, short: 'Нагадати про «' + w.name + '»: ' + money0_(w.sum), text: 'Нагадати про «' + w.name + '»: ' + money0_(w.sum) + ' чекаєте з ' + dd_(w.date) + '. Одне коротке повідомлення.',
+    eff: 'Прийдуть і підуть на мету: ' + low(eff({ once: w.sum })), act: { ask: w.name } };
   // найдорожчий борг, якщо його залишок під силу: до половини місячного доходу
   const d = a.f.lines.filter(l => l.kind === 'debt' && l.left > 0.5 && l.left <= inc / 2 && (l.fee > 0 || l.once)).sort((x, y) => y.fee / y.left - x.fee / x.left)[0];
   if (d && rank('debt:' + d.name) < 2) all.debt = { id: 'debt:' + d.name, short: 'Закрити «' + d.name + '»: ' + money0_(d.left), text: 'Закрити «' + d.name + '» достроково: ' + money0_(d.left) + '. Це ваш найдорожчий борг' + (d.fee > 0 ? ': ' + money0_(d.fee) + ' комісії щомісяця' : '') + '.',
@@ -304,15 +322,15 @@ function fiveMissions_(a) {
   topOf_(h, 8).filter(x => !/підписк|комісі/i.test(x[0]) && x[1] >= 200 && rank('hole:' + x[0]) < 2).sort((x, y) => rank('hole:' + x[0]) - rank('hole:' + y[0])).slice(0, 2).forEach((hole, i) => {
     const wk = Math.round(hole[1] / 4 / 10) * 10;
     all[i ? 'hole2' : 'hole'] = { id: 'hole:' + hole[0], nm: 'Тиждень без «' + hole[0] + '»', short: 'Тиждень без «' + hole[0] + '»: зазвичай ' + money0_(wk), text: 'Тиждень без «' + hole[0] + '»: зазвичай це ' + money0_(wk) + ' на тиждень.',
-    eff: 'Якщо так щотижня: ' + eff({ life: -round2_(hole[1] / 28 * 30) }).replace(/^(Мета|Плюс|Щомісяця|До|Дата|З)/, x => x.charAt(0).toLowerCase() + x.slice(1)), act: { hole: hole[0], week: wk } };
+    eff: 'Якщо так щотижня: ' + low(eff({ life: -round2_(hole[1] / 28 * 30) })), act: { hole: hole[0], week: wk } };
   });
   // плюс: вільне відкласти зараз, доки не розійшлось
   const put = Math.floor((a.own || 0) / 100) * 100;
   if (free > 0.5 && put >= 300 && a.s.sum) all.goal = { id: 'goal', short: 'Відкласти на мету ' + money0_(put), text: 'Відкласти на мету ' + money0_(put) + (a.jar ? ' у банку «' + a.jar + '»' : '') + ': це вільне до ' + (a.payday ? dd_(a.payday) : 'кінця місяця') + ' після всіх планів і бюджетів.',
     eff: 'Саме з цього складається ваша дата', act: { goal: put } };
   const e = FV_EARN[(Number(a.today.slice(5, 7)) + 2) % 3];
-  all.earn = { id: e[0], short: e[1], text: e[1] + '.', eff: 'Кожна 1 000 ₴ на місяць: ' + eff({ income: 1000 }).replace(/^(Мета|Плюс|До|Дата|З)/, x => x.charAt(0).toLowerCase() + x.slice(1)), act: { earn: 1 } };
-  const order = free <= 0.5 || a.f.start < -0.5 ? ['move', 'debt', 'sub', 'hole', 'earn'] : free < inc * 0.05 ? ['sub', 'hole', 'move', 'debt', 'earn'] : ['goal', 'sub', 'hole', 'debt', 'move', 'earn'];
+  all.earn = { id: e[0], short: e[1], text: e[1] + '.', eff: 'Кожна 1 000 ₴ на місяць: ' + low(eff({ income: 1000 })), act: { earn: 1 } };
+  const order = free <= 0.5 || a.f.start < -0.5 ? ['move', 'ask', 'debt', 'sub', 'hole', 'earn'] : free < inc * 0.05 ? ['ask', 'sub', 'hole', 'move', 'debt', 'earn'] : ['goal', 'ask', 'sub', 'hole', 'debt', 'move', 'earn'];
   const got = order.concat(['sub2', 'hole2']).filter(k => all[k] && (all[k].id !== a.skip || k === 'move' || k === 'goal')).map((k, i) => [k, rank(all[k].id), i]).sort((x, y) => x[1] - y[1] || x[2] - y[2]).map(x => x[0]).slice(0, FV_MIS);
   if (a.earn && got.indexOf('earn') < 0) got[Math.min(got.length, FV_MIS - 1)] = 'earn';
   return got.map(k => all[k]);
@@ -339,6 +357,7 @@ function fiveResult_(p, s, rows, today, rules) {
   if (a.sub) { const r = rule(a.sub); return !r || !r.on ? 'вимкнено ✓' : 'рядок ще ввімкнено'; }
   if (a.debt) { const r = rule(a.debt); return !r || r.closed ? 'закрито ✓' : ''; }
   if (a.move) return 'перенесено ✓';
+  if (a.ask) return rows.some(o => o.e === STATUS_WAIT && waitName_(o) === a.ask) ? 'ще чекаємо' : 'прийшли ✓';
   if (a.goal && s && typeof p.have === 'number' && s.have !== null) { const d = round2_(s.have - p.have); return d > 0.5 ? 'на меті +' + goalMoney_(d, s.cur) + ' ✓' : ''; }
   return '';
 }
@@ -420,8 +439,9 @@ function fiveDraw_(ss, sh, m, f, s, opt) {
   fiveDrawMis_(sh, x);
   if (!force && Date.now() - Number(dp.getProperty(FV_EDIT_PROP) || 0) < FV_IDLE_MS) return;
   const cur = sh.getRange(GL.q, 1, FV_N, GOAL_KEY).getValues(), tags = cur.map(r => String(r[GOAL_KEY - 1] || '')), keys = tags.map(fiveKey_);
-  const tag = q => q.key + (q.list ? '\t' + q.list[q.list.length - 1] : '');   // інший список відповідей (нова дата зарплати): рядок оновити
-  const asks = x.done ? [] : fiveOrder_(keys, fiveAsk_({ rows: m.rows, today: m.today, start: startKey_(ss), noEnd: s.noEnd, loans: f.loans || [], sug: x.sug, payday: fivePayday_(m.rows, m.today) }));
+  const tag = q => q.key + (q.list ? '\t' + (q.mark || q.list.join('|')) : '');   // інший список відповідей (нова дата зарплати): рядок оновити
+  const asks = x.done ? [] : fiveOrder_(keys, fiveAsk_({ rows: m.rows, today: m.today, start: startKey_(ss), noEnd: s.noEnd, loans: f.loans || [], sug: x.sug, payday: fivePayday_(m.rows, m.today),
+    bank: m.rows.some(o => o.bank && o.bank[0]), work: workFive_(ss, m.rows, m.today, m.types) }));
   const show = asks.slice(0, FV_N), dict = ss.getSheetByName(DICT_SHEET), V = () => SpreadsheetApp.newDataValidation();
   for (let i = 0; i < FV_N; i++) {
     const q = show[i], r = GL.q + i, same = q ? tags[i] === tag(q) && String(cur[i][0]) === q.text && cur[i][1] === '' : !tags[i] && cur[i][0] === '' && cur[i][1] === '';

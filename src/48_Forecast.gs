@@ -26,15 +26,16 @@ function sureIn_(rules, types) {
  */
 function waitSync_(ss, rows, rules, types, today) {
   const sh = ss.getSheetByName(JOURNAL), dp = PropertiesService.getDocumentProperties(), sure = sureIn_(rules, types), seen = jsonProp_(dp, WAIT_PROP) || [];
-  let n = 0;
+  let n = 0, own = false;
   rows.forEach(o => {
     const id = String(o.ord || '');
-    if (o.blank || !o.key || !id || !(Number(o.b) > 0) || (types || {})[o.c] !== T_IN || sure[o.c] || (o.bank && o.bank[0]) || [REG_TAG, DEBT_TAG, FOP_TAG].some(t => o.d.indexOf(t) === 0)) return;
+    if (o.blank || !o.key || !id || !(Number(o.b) > 0) || (types || {})[o.c] !== T_IN || sure[o.c] || (o.bank && o.bank[0]) || [REG_TAG, DEBT_TAG, FOP_TAG, WORK_TAG].some(t => o.d.indexOf(t) === 0)) return;
+    if (o.e === STATUS_WAIT && seen.indexOf(id) < 0) { seen.push(id); own = true; return; }     // ви самі поставили «чекаємо»: повернете «план», лишиться «план»
     if (!(o.e === STATUS_PLAN || (o.e === '' && o.key > today)) || seen.indexOf(id) >= 0) return;
     sh.getRange(o.row, colNum_(JC.status)).setValue(STATUS_WAIT);
     o.e = STATUS_WAIT; o.m = J_DONE_M; o.ai = 0; seen.push(id); n++;
   });
-  if (n) dp.setProperty(WAIT_PROP, JSON.stringify(seen.slice(-200)));
+  if (n || own) dp.setProperty(WAIT_PROP, JSON.stringify(seen.slice(-200)));
   return n;
 }
 
@@ -44,7 +45,7 @@ function waitList_(rows, rules, state, today) {
     const s = state[r.i] || {}, row = rows.filter(o => o.e === STATUS_WAIT && o.key && o.d.indexOf(REG_TAG + r.name + ':') === 0).sort((a, b) => (a.key < b.key ? -1 : 1))[0];
     return { name: r.name, date: row ? row.key : s.next || '', sum: round2_(s.left > 0 ? s.left : r.amt) };
   });
-  rows.forEach(o => { if (o.e === STATUS_WAIT && o.key && o.d.indexOf(REG_TAG) !== 0) out.push({ name: String(o.d).split(' · ')[0].trim() || o.c, date: o.key, sum: round2_(Number(o.b) || 0) }); });
+  rows.forEach(o => { if (o.e === STATUS_WAIT && o.key && o.d.indexOf(REG_TAG) !== 0) out.push({ name: waitName_(o), date: o.key, sum: round2_(Number(o.b) || 0) }); });
   return out.map(x => Object.assign(x, { over: !!x.date && x.date < today })).sort((a, b) => (a.date || '9') < (b.date || '9') ? -1 : 1);
 }
 

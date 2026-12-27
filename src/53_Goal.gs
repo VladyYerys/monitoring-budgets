@@ -26,7 +26,7 @@ const GL = (() => {
   let r = 8;
   const put = (k, n) => { g[k] = r; r += n || 1; };
   put('five'); put('q', FV_N); put('more'); put('all'); put('misHead'); put('mis', FV_MIS * 2); put('pick', 2);          // «П'ять хвилин» (версія 0.8.0)
-  put('head'); ['name', 'sum', 'cur', 'by', 'why', 'jar'].forEach(k => put(k)); put('have', 2);
+  put('head'); ['name', 'sum', 'cur', 'by', 'why', 'jar'].forEach(k => put(k)); put('have', 2); put('work', 2);
   put('calcHead'); put('calc', 9); put('roadHead'); put('road', 13); put('note');
   return g;
 })();
@@ -168,7 +168,7 @@ function goalLife_(rows, used, rules, types, today, start, plan) {
     const from = ym + '-01', to = addDays_(lastDayOf_(ym), 1), by = {}, paid = {};
     (rows || []).forEach(o => {
       const draft = o.e === STATUS_DRAFT;
-      if (!o.key || o.key < from || o.key >= to || (o.i !== T_SPEND && !(draft && !o.c)) || o.kind === K_FOP || isPlan_(o.e) || isDone_(o.e)) return;
+      if (!o.key || o.key < from || o.key >= to || (o.i !== T_SPEND && !(draft && !o.c)) || o.kind === K_FOP || o.c === CAT_WORK_OUT || isPlan_(o.e) || isDone_(o.e)) return;   // матеріали для роботи: не життя, їх повертає робота (0.9.1)
       by[o.c] = (by[o.c] || 0) + (draft ? Math.max(0, -Number((o.bank || [])[2]) || 0) : Number(o.m) === 0 ? Number(o.o) || 0 : 0);
     });
     coveredSpend_(rows, used, rules, types, from, to, today, paid);
@@ -350,6 +350,7 @@ function goalSync_(ss, m, opt) {
   dp.deleteProperty('goal_due');
   try { goalNewsSend_(ss, was, snap, last, s, f.closed); } catch (e) { /* перемогу видно й у таблиці */ }
   try { fiveDraw_(ss, sh, f.src, f, s, opt); } catch (e) { /* запитання й місії: наступного разу */ }
+  try { workDraw_(ss, f.src.rows, today, f, s); } catch (e) { /* «💼 Робота»: наступного разу */ }
   return s;
 }
 
@@ -503,6 +504,7 @@ function goalEdit_(e) {
   const sh = e.range.getSheet(), ss = sh.getParent(), tz = ss.getSpreadsheetTimeZone(), r0 = e.range.getRow(), r1 = e.range.getLastRow(), c0 = e.range.getColumn(), c1 = e.range.getLastColumn();
   if (goalHold_(sh)) return false;
   if (fiveEdit_(ss, sh, r0, r1, c0, c1) && r1 < GL.name) return true;      // «П'ять хвилин» (54_Five.gs)
+  if (r0 <= GL.work && r1 >= GL.work && c0 === 1) workToggle_(ss, sh.getRange(GL.work, 1).getValue() === true);   // друга робота (55_Work.gs)
   if (r1 < GL.name || r0 > GL.have || c1 < GOAL_COL || c0 > GOAL_COL + GOAL_N - 1) return false;
   for (let c = Math.max(c0, GOAL_COL); c <= Math.min(c1, GOAL_COL + GOAL_N - 1); c++) {
     const cell = k => sh.getRange(GL[k], c), sum = cell('sum').getValue(), by = cell('by').getValue();
@@ -549,7 +551,7 @@ function buildGoal_(ss) {
   const sh = ensureSize_(sheetOf_(ss, GOAL_SHEET), GL.note + 5, GOAL_KEY), n = GOAL_N, V = () => SpreadsheetApp.newDataValidation(), row = (r, c, w) => sh.getRange(r, c || 1, 1, w || 2);
   const top = sh.getRange(1, 1, GL.ask + 1, GOAL_KEY);
   top.setBackground(DK.tile).setFontColor(DK.text).setVerticalAlignment('middle').setWrap(true);
-  [GL.title, GL.when, GL.bar, GL.pace, GL.win, GL.ask].forEach(r => row(r).merge());
+  [GL.title, GL.when, GL.bar, GL.pace, GL.win, GL.ask].forEach(r => { row(r).merge(); if (r > GL.when && sh.getRange(r, 1).getValue() === '') sh.setRowHeight(r, 8); });
   row(GL.title).setFontSize(16).setFontWeight('bold');
   row(GL.when).setFontSize(20).setFontWeight('bold');
   row(GL.bar).setFontSize(11);
@@ -564,6 +566,8 @@ function buildGoal_(ss) {
   sh.getRange(GL.cur, GOAL_COL, 1, n).setDataValidation(V().requireValueInList(GOAL_CUR).setAllowInvalid(false).build());
   const reg = ss.getSheetByName(REG_SHEET);
   if (reg && savingsOk_(reg)) sh.getRange(GL.jar, GOAL_COL, 1, n).setDataValidation(V().requireValueInRange(reg.getRange(RS.name + SAV_FIRST + ':' + RS.name + SAV_LAST)).setAllowInvalid(true).build());
+  sh.getRange(GL.work, 1).setDataValidation(V().requireCheckbox().build()).setHorizontalAlignment('center').setBackground('#e6f4ea').setValue(modOn_('work'));
+  sh.getRange(GL.work, 2).setValue(modOn_('work') ? WORK_ON : WORK_OFFER).setWrap(true).setVerticalAlignment('middle');
   row(GL.calcHead).setValues([[GOAL_CALC_HEAD, 'на місяць, ₴']]).setFontWeight('bold').setBackground('#f1f3f4');
   sh.getRange(GL.calc, 2, GOAL_CALC_N, 1).setNumberFormat('#,##0;"−"#,##0;0').setHorizontalAlignment('left');
   row(GL.roadHead).setValues([[GOAL_ROAD_HEAD, 'лишається на місяць']]).setFontWeight('bold').setBackground('#f1f3f4');

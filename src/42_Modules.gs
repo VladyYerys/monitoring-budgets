@@ -31,9 +31,10 @@ const MODS = [
   { id: 'service', name: '🗂 Усі аркуші', what: 'показати «' + START_SHEET + '», «' + MONTHS_SHEET + '», «' + DAYS_SHEET + '», «' + DICT_SHEET + '», «' + SETTINGS_SHEET + '», «' + FOP_SHEET +
     '» і службові (схованими вони працюють так само)', def: false },
   { id: 'goal', name: '🎯 Моя мета', what: 'вкладка «' + GOAL_SHEET + '»: куди йдете й коли дійдете; ранкова картинка починається з мети', def: true },
+  { id: 'work', name: '💼 Друга робота', what: 'вкладка «' + WORK_SHEET + '»: хто, скільки й коли винен, межа на матеріали, скільки робота дає чистими', def: false },
 ];
-/** На виду (мета: за своїм модулем). */
-const VISIBLE_SHEETS = [GOAL_SHEET, JOURNAL, REG_SHEET, DASH_SHEET, MOB_SHEET, NOTIFY_SHEET, PF_SHEET];
+/** На виду (мета й робота: за своїми модулями). */
+const VISIBLE_SHEETS = [GOAL_SHEET, WORK_SHEET, JOURNAL, REG_SHEET, DASH_SHEET, MOB_SHEET, NOTIFY_SHEET, PF_SHEET];
 /** Аркуші, які ховає вимкнений модуль «🗂 Усі аркуші» («ФОП» ще й за своїм модулем). «Дані графіків» схований завжди. */
 const SERVICE_SHEETS = [START_SHEET, MONTHS_SHEET, DAYS_SHEET, DICT_SHEET, SETTINGS_SHEET, MAIN_SHEET, RULES_SHEET, ACC_SHEET, CP_SHEET, BANK_SHEET, HISTORY_SHEET, H_CAT_SHEET, CHECK_SHEET, GOAL_LOG];
 
@@ -195,6 +196,7 @@ const MOD_APPLY = {
     if (on) PropertiesService.getDocumentProperties().setProperty('goal_due', '1');   // дату порахує найближчий запуск
     return on ? 'увімкнено ✓: вкладка «' + GOAL_SHEET + '»' : 'вимкнено: вкладку сховано, вранці приходить «Гроші до зарплати»; вписане лишається';
   },
+  work: (ss, on) => workApply_(ss, on),
 };
 
 /**

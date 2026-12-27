@@ -8,7 +8,7 @@
  */
 
 const TEMPLATE_MARK = 'monitoring-budgets-template';   // мітка шаблону: її шукає CI перед заливкою (ci/guard.js)
-const TEMPLATE_VERSION = '0.9.0';
+const TEMPLATE_VERSION = '0.9.1';
 const SUPPORT_URL = 'https://send.monobank.ua/jar/6ChdYHjkd9';   // «❤️ Підтримати автора»: публічна банка автора
 const APP_NAME = 'Monitoring Budgets';
 const REPO_URL = 'https://github.com/VladyYerys/monitoring-budgets';                 // відкритий код, «Що нового», питання (issues)
@@ -36,6 +36,7 @@ const DEBTS_SHEET = 'Борги';                                          // д
 const NOTIFY_SHEET = '🔔 Сповіщення';                                  // версія 32: які сповіщення Telegram надсилати
 const PF_SHEET = '📏 План і факт';                                    // версія 39: де факт регулярних розійшовся з планом
 const GOAL_SHEET = '🎯 Моя мета', GOAL_LOG = 'Щоденник мети';          // версія 59: куди йду й коли дійду; щоденний запис дати (схований)
+const WORK_SHEET = '💼 Робота', WORK_TAG = '[Робота] ';               // версія 62: друга робота окремо; тег її рядків у журналі
 
 /* ---------- журнал ---------- */
 const J_HEAD = 4, J_FIRST = 5, J_LAST = 3004;        // 3 000 рядків
@@ -73,7 +74,7 @@ const STATUSES = [STATUS_FACT, STATUS_DRAFT, STATUS_PLAN, STATUS_REG, STATUS_WAI
 function isPlan_(e) { return e === STATUS_PLAN || e === STATUS_REG || e === STATUS_WAIT; }
 function isDone_(e) { return e === STATUS_DONE; }
 const CAT_TRANSFER = '↔ Переказ (уточніть)';
-const CAT_SELF = 'Заплати собі', CAT_INVEST = 'Інвестиції';
+const CAT_SELF = 'Заплати собі', CAT_INVEST = 'Інвестиції', CAT_WORK_OUT = 'Матеріали для роботи', CAT_WORK_IN = 'Гроші за роботу';
 const CAT_PROM = 'Prom.ua', CAT_MONO = 'monomarket', CAT_NP = 'Нова Пошта';   // версія 21: окремими категоріями (підкатегорії: ваші)
 const CAT_CASH = 'Вивід готівки';                                                 // версія 21: банкомат      // версія 18: тип «Заощадження», шапка «Регулярних»
 const CAT_OWN_MOVE = 'Переказ між своїми рахунками', CAT_FOP_INCOME = 'Дохід ФОП';
