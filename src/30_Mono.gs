@@ -981,7 +981,7 @@ function importReport_(r) {
       (r.uncategorized ? ', без категорії: <b>' + r.uncategorized + '</b>' : '') + '.',
     'Ваших рядків знайдено у виписці (без дубля): <b>' + r.matched + '</b>.' + (r.other ? ' Уже були з іншого джерела: <b>' + r.other + '</b>.' : '')];
   if (r.facts) lines.push('Одразу «✅ факт» (категорію визначено): <b>' + r.facts + '</b>. Вимкнути: «' + SETTINGS_SHEET + '», B35.');
-  if (r.plans || r.partial) lines.push('Закрито планів («Регулярні»): <b>' + r.plans + '</b>' + (r.partial ? ', частково: <b>' + r.partial + '</b>' : '') +
+  if (r.plans || r.partial) lines.push('Закрито планів («' + PAY_SHEET + '»): <b>' + r.plans + '</b>' + (r.partial ? ', частково: <b>' + r.partial + '</b>' : '') +
     ': факт з банку окремим рядком з категорією плану, план лишився сірим «' + STATUS_DONE + '» (для «' + PF_SHEET + '»).' + ((r.planDone || []).length ? '<br>' + r.planDone.slice(0, 10).map(x => '✓ ' + esc_(x)).join('<br>') : ''));
   (r.planMiss || []).slice(0, 6).forEach(x => lines.push('💡 ' + esc_(x) + '.'));
   if ((r.payees || []).length) lines.push('🔁 Запам\'ятав отримувача («' + REG_SHEET + '», колонка ' + RC.bank + ' «Назва в банку»): ' + esc_(r.payees.join('; ')) +
@@ -992,23 +992,22 @@ function importReport_(r) {
   if (r.learned) lines.push('Категорія за історією (≥ 3 рази й ≥ 80 % однаково): <b>' + r.learned + '</b>.');
   if (r.refunds) lines.push('↩ Повернень за покупки: <b>' + r.refunds + '</b>: мінусом у категорії покупки (витрати категорії зменшились).');
   if (r.saves) lines.push('🫙 Свої банки й депозит: <b>' + r.saves + '</b>: накопичення, не витрата (поповнення в «' + SAVE_CAT + '» чи в план накопичень поруч, ' +
-    'зняття мінусом). Скільки де: «' + REG_SHEET + '», «💰 Накопичення».');
-  if (r.savings && (r.savings.added || []).length) lines.push('💰 Нові банки в «Накопиченнях» («' + REG_SHEET + '»): <b>' + esc_(r.savings.added.join(', ')) +
-    '</b>. Не потрібна: «' + SAV_OFF + '» у колонці «Де».');
-  if (r.savings && r.savings.dep) lines.push('💰 Депозит: рядок «' + SAV_DEP_NAME + '» у «Накопиченнях» («' + REG_SHEET + '»), скільки на ньому впишіть самі.');
+    'зняття мінусом). Скільки де: «' + PAY_SHEET + '», «Собі й накопичення».');
+  if (r.savings && (r.savings.added || []).length) lines.push('💰 Нові банки в накопиченнях («' + PAY_SHEET + '»): <b>' + esc_(r.savings.added.join(', ')) +
+    '</b>. Не потрібна: «' + SAV_OFF + '» на «' + REG_SHEET + '», колонка «Де».');
+  if (r.savings && r.savings.dep) lines.push('💰 Депозит: рядок «' + SAV_DEP_NAME + '» на «' + PAY_SHEET + '», «Собі й накопичення»: скільки на ньому, впишіть самі.');
   if (r.recat) lines.push('🏷 Старі чернетки отримали категорію за правилами: <b>' + r.recat + '</b>.');
   if (r.rate) lines.push('💳 Комісія за переказ з ліміту за видом картки: <b>' + String(Math.round(r.rate * 1000) / 10).replace('.', ',') + ' %</b> («Налаштування», B10).');
-  if (r.parts) lines.push('💳 Платежів частинами й за розстрочками: <b>' + r.parts + '</b> (рахуються в «Сплачено» на «' + REG_SHEET + '», колонка ' + RC.paid + ').');
-  if ((r.partsNew || []).length) lines.push('💳 Нова покупка частинами на «' + REG_SHEET + '»: <b>' + esc_(r.partsNew.join(', ')) +
-    '</b>. Впишіть суму покупки в «Суму всього» (колонка ' + RC.total + '): тоді будуть плани до останнього платежу, графік, прогрес і ліміт.' +
-    ((r.partsUnsure || []).length ? ' День платежу (D) узято з дати оплати, перевірте його: ' + esc_(r.partsUnsure.join(', ')) + '.' : '') +
+  if (r.parts) lines.push('💳 Платежів частинами й за розстрочками: <b>' + r.parts + '</b> (враховано в боргах на «' + PAY_SHEET + '»).');
+  if ((r.partsNew || []).length) lines.push('💳 Нова покупка частинами: <b>' + esc_(r.partsNew.join(', ')) +
+    '</b>. Впишіть на «' + PAY_SHEET + '», у «Борги й частини», скільки лишилось сплатити: тоді видно, до якого місяця платити.' +
+    ((r.partsUnsure || []).length ? ' День платежу взято з дати оплати, перевірте його: ' + esc_(r.partsUnsure.join(', ')) + '.' : '') +
     ((r.partsSwap || []).length ? ' Місце звільнили приклади з «ні»: ' + esc_(r.partsSwap.join(', ')) + '.' : ''));
   if ((r.partsLost || []).length) lines.push('⚠️ ' + partsLostText_(r.partsLost));
-  if ((r.archived || []).length) lines.push('🗄 На «' + REG_SHEET + '» бракувало місця: борги, закриті понад ' + REG_ARCH_DAYS + ' днів тому, переїхали на аркуш «' + REG_ARCH_SHEET + '»: <b>' +
-    esc_(r.archived.join(', ')) + '</b>.');
-  if ((r.partsGone || []).length) lines.push('↩ Mono повернув перший платіж, покупку частинами скасовано: <b>' + esc_(r.partsGone.join(', ')) + '</b> (рядок з «' + REG_SHEET + '» прибрано).');
-  if ((r.partsKept || []).length) lines.push('↩ Mono повернув перший платіж: <b>' + esc_(r.partsKept.join(', ')) + '</b>. Рядок з вашою «Сумою всього» лишився: покупку скасовано, поставте «ні» чи видаліть його.');
-  if ((r.partsClosed || []).length) lines.push('✓ Повністю погашено: <b>' + esc_(r.partsClosed.join(', ')) + '</b> (на «' + REG_SHEET + '» «Закрито»).');
+  if ((r.archived || []).length) lines.push('🗄 Звільнив місце: давно закрите тепер лише в «Архіві» на «' + PAY_SHEET + '»: <b>' + esc_(r.archived.join(', ')) + '</b>.');
+  if ((r.partsGone || []).length) lines.push('↩ Mono повернув перший платіж, покупку частинами скасовано: <b>' + esc_(r.partsGone.join(', ')) + '</b> (рядок прибрано).');
+  if ((r.partsKept || []).length) lines.push('↩ Mono повернув перший платіж: <b>' + esc_(r.partsKept.join(', ')) + '</b>. Рядок з вашою «Сумою всього» лишився: покупку скасовано, закрийте його на «' + PAY_SHEET + '».');
+  if ((r.partsClosed || []).length) lines.push('✓ Повністю погашено: <b>' + esc_(r.partsClosed.join(', ')) + '</b> (уже в «Архіві» на «' + PAY_SHEET + '»).');
   loanLines_(r).concat(ownInLines_(r, true)).forEach(x => lines.push(x));
   r.notes.forEach(n => lines.push('ℹ️ ' + esc_(n) + '.'));
   (r.errors || []).forEach(n => lines.push('⚠️ ' + esc_(n)));
@@ -1033,22 +1032,21 @@ function importReport_(r) {
 
 /** Версія 0.5.26 (B-46): позики на картку й погашення без назви, для яких боргу в таблиці немає (HTML, рядками). */
 function loanLines_(r) {
-  const fill = 'впишіть на «' + REG_SHEET + '» платіж (C), день (D) і скільки всього віддати з комісією (L): Mono → «Кредити»', out = [];
+  const fill = PAY_LOAN_ASK, out = [];
   // версія 0.5.27 (B-62): платіж і суму з комісією за минулими позиками таблиця ставить сама й просить звірити
   const est = x => 'платіж ' + (x.monthly > 0 ? money_(x.monthly) + (x.n ? ' × ' + x.n : '') + ', ' : '') + 'разом з комісією ' + money_(x.total) + ' (≈ за вашими минулими позиками: звірте з Mono → «Кредити»' +
-    (x.monthly > 0 ? '' : '; платіж (C) впишіть самі чи його впише перше погашення') + ')';
-  (r.loans || []).forEach(x => out.push('💳 «' + LOAN_NAME + '» ' + money0_(x.abs) + ' (' + dd_(x.key) + '): позика, у «мої» не йде. ' + (x.have ? 'Її рядок «' + esc_(x.name) + '» на «' + REG_SHEET + '» уже є.' :
+    (x.monthly > 0 ? '' : '; платіж впишіть самі чи його впише перше погашення') + ')';
+  (r.loans || []).forEach(x => out.push('💳 «' + LOAN_NAME + '» ' + money0_(x.abs) + ' (' + dd_(x.key) + '): позика, у «мої» не йде. ' + (x.have ? 'Її рядок «' + esc_(x.name) + '» на «' + PAY_SHEET + '» уже є.' :
     'Рядок боргу <b>' + esc_(x.name) + '</b>: ' + (x.total > 0 ? est(x) + '.' : fill + '. Доти прогноз її не бачить.'))));
   // версія 0.5.27 (B-61): «Кредит готівкою на N днів»
-  (r.cash || []).forEach(x => out.push('💵 «' + esc_(x.name) + '» ' + money0_(x.abs) + ' (' + dd_(x.key) + '): позика, у «мої» не йде. ' + (x.have ? 'Відкритий рядок <b>' + esc_(x.name) + '</b> на «' + REG_SHEET +
+  (r.cash || []).forEach(x => out.push('💵 «' + esc_(x.name) + '» ' + money0_(x.abs) + ' (' + dd_(x.key) + '): позика, у «мої» не йде. ' + (x.have ? 'Відкритий рядок <b>' + esc_(x.name) + '</b> на «' + PAY_SHEET +
     '» став більшим на цю суму.' : (x.again ? 'Рядок <b>' + esc_(x.name) + '</b> (попередню таку позику повернуто) тепер про цю' : 'Рядок боргу <b>' + esc_(x.name) + '</b>') + ': план на ' + dd_(x.due) + ': ' +
     money_(round2_(x.abs + x.fee)) + (x.fee > 0 ? ' (тіло й відсотки за ' + x.days +
     ' дн. за ставкою минулої позики)' : ' (лише тіло; відсотки за ' + x.days + ' дн. впише перше списання банку)') + '. Не погасите: строк сам перейде на наступні ' + x.days + ' дн.')));
   if ((r.partsFees || []).length) out.push('💵 ' + esc_(r.partsFees.join(', ')) + ': відсотки за період (' + RC.fee + ') узято з першого списання банку.');
-  if ((r.partsFill || []).length) out.push('💳 ' + esc_(r.partsFill.join(', ')) + ': платіж (C) узято з погашення; перевірте «Суму всього» (' + RC.total + '): вона має бути з комісією.');
-  (r.noDebt || []).slice(0, 4).forEach(x => out.push(x.kind === 'final' ? 'ℹ️ «Повне погашення» ' + money0_(x.abs) + ' (' + dd_(x.key) + '): такого боргу на «' + REG_SHEET + '» не було.' :
-    '⚠️ Погашення ' + money0_(x.abs) + ' (' + dd_(x.key) + ') без назви, а такого боргу на «' + REG_SHEET + '» немає, тож прогноз його не бачить. Додайте рядок з видом «' + RK.inst +
-    '»: платіж (C), день (D), скільки ще віддати (' + RC.total + ').'));
+  if ((r.partsFill || []).length) out.push('💳 ' + esc_(r.partsFill.join(', ')) + ': платіж узято з погашення; звірте на «' + PAY_SHEET + '», скільки лишилось: у Mono ця цифра з комісією.');
+  (r.noDebt || []).slice(0, 4).forEach(x => out.push(x.kind === 'final' ? 'ℹ️ «Повне погашення» ' + money0_(x.abs) + ' (' + dd_(x.key) + '): такого боргу на «' + PAY_SHEET + '» не було.' :
+    '⚠️ Погашення ' + money0_(x.abs) + ' (' + dd_(x.key) + ') без назви, а такого боргу на «' + PAY_SHEET + '» немає, тож прогноз його не бачить. Додайте: «' + PAY_ADD + '», «' + PAY_KINDS.find(k => k.id === 'loan').name + '».'));
   return out;
 }
 
@@ -1059,24 +1057,23 @@ function ownInLines_(r, long) {
   if (mine.length) out.push(long ? '↔ Зі своїх рахунків, яких немає в таблиці, у «мої»: <b>' + list + '</b> («' + CAT_FROM_OWN + '»). ' + (mine.some(x => OWN_CARD_RE.test(x.desc)) ?
     'Підключите ту картку («🚀 Підключення», крок 1): такі перекази стануть «між своїми», а покупки з неї теж порахуються.' : '') : '↔ Зі своїх рахунків у «мої»: ' + list);
   all.filter(x => x.ask).slice(0, 5).forEach(x => out.push('💡 «' + esc_(x.desc) + '» ' + money0_(x.abs) + ' (' + dd_(x.key) + '): ваші гроші чи позика? Поки що не в «моїх». Ваші: категорія «' + CAT_FROM_OWN +
-    '»; розстрочка чи позика: «' + CAT_LOAN_IN + '» і рядок боргу на «' + REG_SHEET + '».'));
+    '»; розстрочка чи позика: «' + CAT_LOAN_IN + '» і борг на «' + PAY_SHEET + '».'));
   return out;
 }
 
 /** Версія 0.5.25 (B-35): новим покупкам частинами не вистачило рядка на «Регулярних» (HTML). */
 function partsLostText_(names) {
-  return 'Нова покупка частинами без рядка: <b>' + esc_(names.join(', ')) + '</b>. На «' + REG_SHEET + '» зайняті всі ' + (REG_LAST - REG_FIRST + 1) +
-    ' рядків, тож у боргах і прогнозі її немає. Очистіть непотрібний рядок (скажімо, закритий борг), і таблиця додасть її сама.';
+  return 'Нова покупка частинами без рядка: <b>' + esc_(names.join(', ')) + '</b>. ' + payFull_() + ' Доти в боргах і прогнозі її немає.';
 }
 
 /** Рядки про покупки частинами, позики й гроші зі своїх рахунків (HTML): спільні для Telegram після імпорту й, з версії 0.5.29 (B-73), підсумку імпорту за період. */
 function partsLoanLines_(r) {
   const lines = [];
-  if ((r.partsNew || []).length) lines.push('💳 Нова покупка частинами: ' + esc_(r.partsNew.join(', ')) + ': впишіть «Суму всього» на «' + REG_SHEET + '» (' + RC.total + ')' +
-    ((r.partsUnsure || []).length ? ' і перевірте день платежу (D)' : '') + '.');
+  if ((r.partsNew || []).length) lines.push('💳 Нова покупка частинами: ' + esc_(r.partsNew.join(', ')) + ': впишіть на «' + PAY_SHEET + '», скільки лишилось сплатити' +
+    ((r.partsUnsure || []).length ? ', і перевірте день платежу' : '') + '.');
   if ((r.partsLost || []).length) lines.push('⚠️ ' + partsLostText_(r.partsLost));
   if ((r.partsGone || []).length) lines.push('↩ Покупку частинами скасовано (Mono повернув перший платіж): ' + esc_(r.partsGone.join(', ')) + '.');
-  if ((r.partsKept || []).length) lines.push('↩ Mono повернув перший платіж «' + esc_(r.partsKept.join('», «')) + '»: покупку скасовано, поставте рядку «ні».');
+  if ((r.partsKept || []).length) lines.push('↩ Mono повернув перший платіж «' + esc_(r.partsKept.join('», «')) + '»: покупку скасовано, закрийте її на «' + PAY_SHEET + '».');
   if ((r.partsClosed || []).length) lines.push('✓ Повністю погашено: ' + esc_(r.partsClosed.join(', ')));
   loanLines_(r).concat(ownInLines_(r, false)).forEach(x => lines.push(x));
   return lines;
@@ -1101,7 +1098,7 @@ function periodNotes_(rep, lines) {
 /** Рядки підсумку з приміток (HTML). */
 function periodNoteLines_(rep) {
   const n = (rep || {}).notes || [], more = (rep || {}).notesMore || 0;
-  return n.concat(more ? ['… і ще ' + more + ': деталі на аркуші «' + BANK_SHEET + '» і в «' + REG_SHEET + '».'] : []);
+  return n.concat(more ? ['… і ще ' + more + ': деталі на аркуші «' + BANK_SHEET + '» і на «' + PAY_SHEET + '».'] : []);
 }
 
 /** Повідомлення в Telegram після імпорту за розкладом. */

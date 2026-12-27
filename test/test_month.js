@@ -102,7 +102,7 @@ t('«Комісія за грейс» з\'являється сама (верс�
   reg.getRange(5 + idx(), 1, 1, 21).clearContent();
   names().forEach((x, i) => { if (!x || ex.indexOf(x) >= 0) { reg.getRange(5 + i, 1, 1, 9).setValues([['Ще правило ' + i, 'Продукти', 100, 5, 'щомісяця', '', '', '', 'ні']]); reg.getRange(5 + i, 1).setNote(''); } });
   const r3 = c.regPlansSync_(env.ss);
-  assert.ok(idx() < 0 && r3.grace === 'full' && /немає вільного рядка/.test(c.graceRowText_('full')));
+  assert.ok(idx() < 0 && r3.grace === 'full' && /Усі 50 рядків зайняті/.test(c.graceRowText_('full')));
   reg.getRange(5 + 3, 1, 1, 21).clearContent();
   assert.strictEqual(c.regPlansSync_(env.ss).grace, 'added', 'звільнили рядок: додається');
 });

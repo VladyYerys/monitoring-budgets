@@ -86,10 +86,16 @@ function makeEnv(opts = {}) {
   S.getConditionalFormatRules = function () { return this.cf.slice(); };
   S.setConditionalFormatRules = function (r) { this.cf = r.slice(); };
   S.hideColumns = function (c, n) { this.hidden.push([c, n]); };
-  S.showColumns = function (c, n) { this.hidden = this.hidden.filter(h => !(h[0] === c && h[1] === n)); this.shownCols = (this.shownCols || []).concat([[c, n]]); };
+  // показані колонки виходять зі схованих проміжків, решта проміжку лишається схованою
+  S.showColumns = function (c, n) {
+    const a = c, b = c + (n || 1) - 1, o = [];
+    this.hidden.forEach(h => { const x = h[0], y = h[0] + h[1] - 1; if (y < a || x > b) { o.push(h); return; } if (x < a) o.push([x, a - x]); if (y > b) o.push([b + 1, y - b]); });
+    this.hidden = o; this.shownCols = (this.shownCols || []).concat([[c, n]]);
+  };
   S.isColumnHiddenByUser = function (c) { return this.hidden.some(h => c >= h[0] && c < h[0] + h[1]); };
-  S.setFrozenRows = function () { }; S.setFrozenColumns = function () { }; S.setColumnWidth = function () { }; S.setRowHeight = function () { };
-  S.setColumnWidths = function () { return this; }; S.setRowHeights = function () { return this; }; S.autoResizeRows = function () { return this; };
+  S.setFrozenRows = function () { }; S.setFrozenColumns = function () { }; S.setColumnWidth = function () { };
+  S.setRowHeight = function (r, h) { (this.rowH = this.rowH || {})[r] = h; return this; }; S.getRowHeight = function (r) { return (this.rowH || {})[r] || 21; };
+  S.setColumnWidths = function () { return this; }; S.setRowHeights = function (r, n, h) { for (let i = 0; i < n; i++) this.setRowHeight(r + i, h); return this; }; S.autoResizeRows = function () { return this; };
   S.setHiddenGridlines = function (v) { this.noGrid = !!v; return this; };
   // як у Таблицях: рядки r…r+n−1 зникають, нижчі піднімаються
   S.deleteRows = function (r, n) {
@@ -102,7 +108,12 @@ function makeEnv(opts = {}) {
   S.isSheetHidden = function () { return !!this.hiddenSheet; };
   S.setName = function (n) { this.name = n; return this; };
   S.hideRows = function (r, n) { this.hiddenRows = (this.hiddenRows || []).concat([[r, n || 1]]); };
-  S.showRows = function (r, n) { const k = n || 1; this.hiddenRows = (this.hiddenRows || []).filter(h => h[0] + h[1] <= r || h[0] >= r + k); };
+  // як у Таблицях: на виду стають саме ці рядки, решта схованого проміжку лишається схованою
+  S.showRows = function (r, n) {
+    const b = r + (n || 1) - 1, o = [];
+    (this.hiddenRows || []).forEach(h => { const x = h[0], y = h[0] + h[1] - 1; if (y < r || x > b) { o.push(h); return; } if (x < r) o.push([x, r - x]); if (y > b) o.push([b + 1, y - b]); });
+    this.hiddenRows = o;
+  };
   S.isRowHiddenByUser = function (r) { return (this.hiddenRows || []).some(h => r >= h[0] && r < h[0] + h[1]); };
   // групи рядків, як у Таблицях: { r, n, collapsed }; глибина рядка: скільки груп його містять; немає групи: getRowGroup падає
   S.getRowGroupDepth = function (row) { return (this.groups || []).filter(g => row >= g.r && row < g.r + g.n).length; };
@@ -248,7 +259,10 @@ function makeEnv(opts = {}) {
   R.clearContent = function () { for (let i = 0; i < this.nr; i++) for (let j = 0; j < this.nc; j++) this.sh.cells.delete(this.sh.key(this.r + i, this.c + j)); return this; };
   R.mergeAcross = function () { for (let i = 0; i < this.nr; i++) this.sh.getRange(this.r + i, this.c, 1, this.nc).merge(); return this; };
   R.merge = function () { this.sh.merges = this.sh.merges || []; if (this.sh.merges.indexOf(this.getA1Notation()) < 0) this.sh.merges.push(this.getA1Notation()); return this; };
+  R.setNumberFormats = function (a) { a.forEach((row, i) => row.forEach((f, j) => this.sh.getRange(this.r + i, this.c + j).setNumberFormat(f))); return this; };
+  R.getNumberFormat = function () { return (this.sh.nfmt || {})[this.sh.key(this.r, this.c)] || ''; };
   R.setNumberFormat = function (f) {
+    if (this.nr * this.nc === 1) { this.sh.nfmt = this.sh.nfmt || {}; this.sh.nfmt[this.sh.key(this.r, this.c)] = f; }   // формат однієї клітинки пам'ятаємо (день біля «Доступно в Mono»)
     if (f !== '@' && !this.sh.textFmt.size) return this;                    // текстових клітинок немає: знімати нічого
     for (let i = 0; i < this.nr; i++) for (let j = 0; j < this.nc; j++) {
       const k = this.sh.key(this.r + i, this.c + j); if (f === '@') this.sh.textFmt.add(k); else this.sh.textFmt.delete(k);

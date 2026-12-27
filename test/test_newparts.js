@@ -33,10 +33,10 @@ const key = (env, d) => (d && d.getTime ? env.Utilities.formatDate(d, TZ, 'yyyy-
 /** [сума, день, «З», вид, назва в банку, увімкнено] рядка боргу. */
 const brief = (env, name) => { const r = R(env, name); return [r[2], r[3], key(env, r[5]), r[10], r[13], r[8]]; };
 const run = (env, items) => { env.state.items = env.state.items.concat(items); const r = env.ctx.importBank_(env.ss); kit.recalc(env); return r; };
-/** Усі 50 рядків ваші: приклади замінено своїми платежами. */
+/** Усі 50 рядків ваші: приклади замінено своїми платежами, які почнуться нескоро (вимкнені з версії 1.1.0 поступились би місцем: test_payments.js). */
 function fill(env, free) {
   const rows = [];
-  for (let i = 0; i < 50 - (free || 0); i++) rows.push(['Свій платіж ' + (i + 1), 'Продукти', 101 + i, 20, 'щомісяця', '', '', '', 'ні', '', '', '', '', '', '', '']);
+  for (let i = 0; i < 50 - (free || 0); i++) rows.push(['Свій платіж ' + (i + 1), 'Продукти', 101 + i, 20, 'щомісяця', D(env, '2029-01-01'), '', '', 'так', '', '', '', '', '', '', '']);
   while (rows.length < 50) rows.push(Array(16).fill(''));
   reg(env).getRange('A5:P54').setValues(rows);
   for (let r = 5; r < 55; r++) reg(env).getRange(r, 1).setNote('');
@@ -127,10 +127,10 @@ t('усі 50 рядків ваші: покупка не губиться: чек
   const log = env.ss.getSheetByName('Банк').getDataRange().getValues().map(x => String(x[9])).filter(x => /КОВАЛЕНКО/.test(x)).join(' ');
   assert.ok(/⚠️ на «Регулярних» немає вільного рядка/.test(log) && !/новий рядок/.test(log), log);
   const tg = c.importText_(env.ss, r, { at: '12:45', attempt: 0 });
-  assert.ok(/⚠️ Нова покупка частинами без рядка: <b>ФОП КОВАЛЕНКО ОЛЕНА<\/b>\. На «Регулярні» зайняті всі 50 рядків/.test(tg), tg);
+  assert.ok(/⚠️ Нова покупка частинами без рядка: <b>ФОП КОВАЛЕНКО ОЛЕНА<\/b>\. Усі 50 рядків зайняті\. Закрийте платіж, якого вже немає/.test(tg), tg);
   const m = { ss: env.ss, rows: J(env), today: '2027-03-10', lines: [], alerts: [] };
   c.regDebtsMorning_(m);
-  assert.ok(m.alerts.some(x => /немає вільного рядка для покупок частинами: <b>ФОП КОВАЛЕНКО ОЛЕНА<\/b> \(260 ₴ на місяць\)/.test(x)), m.alerts.join(' | '));
+  assert.ok(m.alerts.some(x => /Немає вільного рядка для покупок частинами: <b>ФОП КОВАЛЕНКО ОЛЕНА<\/b> \(260 ₴ на місяць\)/.test(x)), m.alerts.join(' | '));
   // платіж, поки вона чекає: та сама назва, другої не з'являється
   r = run(env, [op(env, 'd2', 'Погашення наступного платежу ФОП КОВАЛЕНКО ОЛЕНА', -260.4, '2027-03-10')]);
   eq([r.partsNew, r.partsLost, byId(env, 'd2').d.split(' · ')[0]], [[], [], '[Регулярний] ФОП КОВАЛЕНКО ОЛЕНА: 04.2027']);
@@ -141,7 +141,7 @@ t('усі 50 рядків ваші: покупка не губиться: чек
   eq(brief(env, 'ФОП КОВАЛЕНКО ОЛЕНА'), [260.4, 8, '2027-03-08', 'частинами', 'ФОП КОВАЛЕНКО ОЛЕНА', 'так']);
   assert.strictEqual(env.docProps.getProperty('parts_wait'), null);
   assert.ok(/✓ цього місяця сплачено; наступний 08\.05/.test(R(env, 'ФОП КОВАЛЕНКО ОЛЕНА')[9]), R(env, 'ФОП КОВАЛЕНКО ОЛЕНА')[9]);
-  m.alerts = []; c.regDebtsMorning_(m); assert.ok(!m.alerts.some(x => /немає вільного рядка/.test(x)));
+  m.alerts = []; c.regDebtsMorning_(m); assert.ok(!m.alerts.some(x => /емає вільного рядка/.test(x)));
 });
 
 t('покупка чекає місця, а її повністю погашено: більше не чекає й рядка не отримує', () => {
@@ -171,14 +171,14 @@ t('Mono повернув перший платіж: тим самим імпор
   reg(env).getRange(rowOf(env, 'PETHOUSE'), 12).setValue(2984);
   r = run(env, [op(env, 'g6', 'Повернення платежу PETHOUSE - monomarket', 298.4, '2027-03-10', '12:00')]);
   eq([r.partsGone, r.partsKept], [[], ['PETHOUSE']]); assert.ok(names(env).indexOf('PETHOUSE') >= 0);
-  assert.ok(/поставте «ні» чи видаліть його/.test(c.importReport_(r).join(' ')));
+  assert.ok(/покупку скасовано, закрийте його на «💳 Платежі»/.test(c.importReport_(r).join(' ')));
 });
 
 t('рядок з дострокового погашення (першого платежу банк не показав): звіт просить перевірити день; імпорт історії: покупки, старші за 62 дні, рядка не отримують', () => {
   const env = setup(), c = env.ctx;
   let r = run(env, [op(env, 'h1', 'Погашення наступного платежу HOMEMAX - monomarket', -450.3, '2027-03-10')]);
   eq([r.partsNew, r.partsUnsure], [['HOMEMAX'], ['HOMEMAX']]);
-  assert.ok(/впишіть «Суму всього» на «Регулярні» \(L\) і перевірте день платежу \(D\)\./.test(c.importText_(env.ss, r, { at: '12:45', attempt: 0 })));
+  assert.ok(/впишіть на «💳 Платежі», скільки лишилось сплатити, і перевірте день платежу\./.test(c.importText_(env.ss, r, { at: '12:45', attempt: 0 })));
   const p = c.planImport_({ items: [op(env, 'h2', 'Платіж ФОП ТЕСТЕНКО ІГОР', -222.4, '2026-12-20'), op(env, 'h3', 'Платіж ФОП ТЕСТЕНКО ІГОР', -223.4, '2027-01-20')], journal: [], logged: new Set(), rules: [], debts: [],
     dateOf: it => env.Utilities.formatDate(new Date(it.time * 1000), TZ, 'yyyy-MM-dd'), timeOf: () => '', acc: { name: 'x', kind: 'основна картка', who: '' }, types: {}, autoFact: true, today: '2027-03-10', room: 5 });
   eq(p.newDebts.map(d => [d.name, d.monthly]), [['ФОП ТЕСТЕНКО ІГОР', 223.4]]);
@@ -255,7 +255,7 @@ t('крок 52, коли місця немає: покупки чекають, �
   const env = setup(); fill(env);
   oldJournal(env, [['2027-03-08', '12:00', -412.35, RED, DRAFT, 'Платіж ФОП ТЕСТЕНКО ІГОР', 'Платіж ФОП ТЕСТЕНКО ІГОР']]);
   const text = step52(env);
-  assert.ok(/⚠️ Нова покупка частинами без рядка: ФОП ТЕСТЕНКО ІГОР\. На «Регулярні» зайняті всі 50 рядків/.test(text), text);
+  assert.ok(/⚠️ Нова покупка частинами без рядка: ФОП ТЕСТЕНКО ІГОР\. Усі 50 рядків зайняті/.test(text), text);
   assert.strictEqual(JSON.parse(env.docProps.getProperty('parts_wait'))[0].name, 'ФОП ТЕСТЕНКО ІГОР');
   const e2 = makeEnv(); e2.ss.insertSheet('Аркуш1'); e2.ctx.setupTemplate();
   assert.strictEqual(e2.docProps.getProperty('parts_v52'), '1'); assert.strictEqual(K(e2.ctx, 'STEPS').find(x => x.v === 52).done(e2.ss), true);

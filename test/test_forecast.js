@@ -70,7 +70,7 @@ t('що перенести: період у мінусі, наступний у 
   assert.strictEqual(JSON.stringify(mv.periods[0].items.map(o => o.b)), JSON.stringify([2500]), 'лише те, що вміщується');
   // нічого гнучкого: порада підказує позначку
   mv = c.periodMoves_(base, '2026-11-29', () => false, tz);
-  assert.ok(/Переносити нічого: позначте плани «Можна переносити» на аркуші «Регулярні»/.test(c.forecastAdviceText_(mv)), c.forecastAdviceText_(mv));
+  assert.ok(/Переносити нічого: дозвольте платежам «можна переносити» на «💳 Платежі»/.test(c.forecastAdviceText_(mv)), c.forecastAdviceText_(mv));
   // усе в плюсі: поради немає
   assert.strictEqual(c.forecastAdviceText_(c.periodMoves_(base.filter(o => o.c !== 'Продукти' && o.c !== 'Комуналка'), '2026-11-29', flex, tz)), '');
   // Telegram: коли увійдете в ліміт, до зарплати 15.12, що перенести

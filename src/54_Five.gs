@@ -232,7 +232,7 @@ function fiveAnswer_(ss, key, v) {
   if (kind === 'left' || kind === 'pay') {
     const x = goalSum_(v), zero = kind === 'left' && (v === 0 || String(v).trim() === '0'), sum = zero ? 0 : x.v, reg = ss.getSheetByName(REG_SHEET), rule = regListAll_(ss).find(r => r.name === id);
     if (sum === null) return { ok: false, text: 'напишіть суму числом' };
-    if (!rule) return { ok: false, text: 'такого рядка на «' + REG_SHEET + '» вже немає' };
+    if (!rule) return { ok: false, text: 'такого платежу вже немає' };
     const cell = reg.getRange(REG_FIRST + rule.i, kind === 'left' ? colNum_(RC.left) : 3), was = cell.getValue();
     cell.setValue(sum);
     if (kind === 'left') regBankEdit_({ range: cell, oldValue: was });
@@ -261,7 +261,7 @@ function fiveAnswer_(ss, key, v) {
     if (!s) return { ok: false, text: 'пропозиція вже застаріла' };
     const n = regAddRows_(ss, [Object.assign({ per: REG_PER[0] }, s)]);
     dp.setProperty('reg_edit', String(Date.now()));
-    return n ? { ok: true, date: true, text: 'на «' + REG_SHEET + '»' } : { ok: false, text: 'на «' + REG_SHEET + '» немає вільного рядка' };
+    return n ? { ok: true, date: true, text: 'тепер на «' + PAY_SHEET + '»' } : { ok: false, text: 'немає вільного рядка' };
   }
   const j = ss.getSheetByName(JOURNAL), rows = readJournal_(ss), put = (o, col, val) => j.getRange(o.row, colNum_(col)).setValue(val);
   if (kind === 'late') {
@@ -397,7 +397,7 @@ function fiveMissions_(a) {
     ...eff({ once: -d.left, drop: [d.name] }), act: { debt: d.name } };
   // підписка: найдорожча з тих, яких давно не пропонували (друга: запасна, коли місій менше трьох)
   a.subs.filter(r => rank('sub:' + r.name) < 2).sort((x, y) => rank('sub:' + x.name) - rank('sub:' + y.name) || y.per - x.per).slice(0, 2).forEach((sub, i) => {
-    all[i ? 'sub2' : 'sub'] = { id: 'sub:' + sub.name, short: 'Вимкнути «' + sub.name + '»: ' + money0_(sub.per) + ' на місяць', text: 'Вимкнути «' + sub.name + '»: ' + money0_(sub.per) + ' на місяць, ' + money0_(sub.per * 12) + ' на рік. Скасуйте в застосунку, тоді на «' + REG_SHEET + '» поставте «ні».',
+    all[i ? 'sub2' : 'sub'] = { id: 'sub:' + sub.name, short: 'Вимкнути «' + sub.name + '»: ' + money0_(sub.per) + ' на місяць', text: 'Вимкнути «' + sub.name + '»: ' + money0_(sub.per) + ' на місяць, ' + money0_(sub.per * 12) + ' на рік. Скасуйте в застосунку, тоді на «' + PAY_SHEET + '» впишіть 0.',
       ...eff({ drop: [sub.name] }), act: { sub: sub.name } };
   });
   // найбільша «чорна діра» останніх чотирьох тижнів: один тиждень без неї
@@ -562,7 +562,7 @@ function fiveDraw_(ss, sh, m, f, s, opt) {
 function fiveDrawMis_(sh, x) {
   const m = x.mis || [], cur = sh.getRange(GL.mis, 1, FV_MIS * 2 + 1, 2).getValues(), set = (r, c, v) => { if (cur[r - GL.mis][c - 1] !== v) sh.getRange(r, c).setValue(v); };
   for (let i = 0; i < FV_MIS; i++) {
-    const r = GL.mis + i * 2, y = m[i], t = y ? (i + 1) + '. ' + y.text : i ? '' : 'Місії з\'являться, щойно на «' + REG_SHEET + '» будуть ваш дохід і платежі.';
+    const r = GL.mis + i * 2, y = m[i], t = y ? (i + 1) + '. ' + y.text : i ? '' : 'Місії з\'являться, щойно на «' + PAY_SHEET + '» будуть ваш дохід і платежі.';
     set(r, 1, t); set(r + 1, 2, y ? y.eff + '.' : ''); set(r + 1, 1, !!(x.pick && x.pick.i === i));
     if (String(cur[i * 2][0]) !== t) sh.setRowHeight(r, 10 + 18 * Math.max(1, Math.ceil(t.length / 52)));
   }

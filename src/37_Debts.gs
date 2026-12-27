@@ -383,7 +383,16 @@ function regMonday_(k) { return addDays_(k, -((new Date(k + 'T12:00:00Z').getUTC
  * до кінця тижня, budNorm_, і з нею в дужках, щоб не читалось як «понад норму на»), цей тиждень.
  */
 function regBudgetText_(rule, rows, today) {
-  const ym = today.slice(0, 7), monthN = Number(lastDayOf_(ym).slice(8)), mon = regMonday_(today);
+  const monthN = Number(lastDayOf_(today.slice(0, 7)).slice(8)), s = budSpent_(rule, rows, today), spent = s.spent, wk = s.wk;
+  const b = rule.amt, nw = budNorm_(b, today), wNorm = b * 7 / monthN;
+  return '💰 бюджет: ' + (spent > b + 0.005 ? '⛔ понад на ' + money0_(spent - b) : 'лишилось ' + money0_(b - spent)) + ' з ' + money0_(b) +
+    ' (витрачено ' + money0_(spent) + (spent > nw.norm * 1.1 ? ', ▲ швидше норми (до ' + dd_(nw.to) + ': ' + money0_(nw.norm) + ')' : '') + ') · тиждень ' + money0_(wk) +
+    ' з ' + money0_(wNorm);
+}
+
+/** Чиста функція: скільки вже витрачено з бюджету цього місяця й цього тижня (факти й чернетки з банку). → { spent, wk } */
+function budSpent_(rule, rows, today) {
+  const ym = today.slice(0, 7), mon = regMonday_(today);
   let spent = 0, wk = 0;
   (rows || []).forEach(o => {
     if (o.c !== rule.cat || !o.key || o.key > today || o.kind === K_FOP || (rule.who && o.g !== rule.who)) return;
@@ -392,10 +401,7 @@ function regBudgetText_(rule, rows, today) {
     if (o.key.slice(0, 7) === ym) spent += v;
     if (o.key >= mon) wk += v;
   });
-  const b = rule.amt, nw = budNorm_(b, today), wNorm = b * 7 / monthN;
-  return '💰 бюджет: ' + (spent > b + 0.005 ? '⛔ понад на ' + money0_(spent - b) : 'лишилось ' + money0_(b - spent)) + ' з ' + money0_(b) +
-    ' (витрачено ' + money0_(spent) + (spent > nw.norm * 1.1 ? ', ▲ швидше норми (до ' + dd_(nw.to) + ': ' + money0_(nw.norm) + ')' : '') + ') · тиждень ' + money0_(wk) +
-    ' з ' + money0_(wNorm);
+  return { spent: spent, wk: wk };
 }
 
 /**
@@ -512,11 +518,13 @@ function regLimits_(ss, calc) {
 
 /**
  * Версія 1.0.1 (B-59): «Доступно в Mono» (Y5:Y6) вписуєте ви, і цифра старіє: поруч з числом видно день, коли її вписано («41 000 · 10.03»). Це лише формат: число лишається числом.
- * day: 'рррр-мм-дд'; '' : дня не знаємо («дата?»).
+ * day: 'рррр-мм-дд'; '' : дня не знаємо («дата?»). Версія 1.1.0: день ще й у властивості lim_day: його показують «💳 Платежі».
  */
+const REG_LIM_DAY = 'lim_day';
 function regLimitDay_(sh, r, day) {
-  const c = sh.getRange(r, colNum_(RL.avail)), v = c.getValue();
+  const c = sh.getRange(r, colNum_(RL.avail)), v = c.getValue(), dp = PropertiesService.getDocumentProperties(), o = jsonProp_(dp, REG_LIM_DAY) || {};
   c.setNumberFormat(v === '' || v === null ? '#,##0' : '#,##0" · ' + (day ? dd_(day) : 'дата?') + '"');
+  o[r] = day; dp.setProperty(REG_LIM_DAY, JSON.stringify(o));
 }
 /** Правка «Доступно в Mono» (mbsEdit). → true: була */
 function regLimitDayEdit_(range) {
@@ -643,33 +651,37 @@ function regRoomN_(ss) { const sh = ss.getSheetByName(REG_SHEET); return sh && r
  * Не плутати з «🗄 Борги (архів)» (DEBTS_ARCHIVE): то старий аркуш «Борги» до версії 30, в іншому вигляді; його не чіпаємо.
  * Назва перенесеного боргу лишається зайнятою (REG_ARCH_NAMES): у журналі є його платежі з цією назвою в коментарі, тож нова покупка в тому ж магазині
  * стає «МАГАЗИН (2)», як і тоді, коли закритий рядок ще був на аркуші.
+ * Версія 1.1.0: так само й решта «Архіву» вкладки «💳 Платежі»: борг, за яким сплачено все чи який вимкнено («ні»), теж через REG_ARCH_DAYS днів; звичайний платіж, бюджет чи дохід
+ * з «ні» або з минулим «До» одразу, щойно в журналі немає його планів: пізній платіж за ним рядка не шукає. Звідти їх можна повернути (plBackOld_).
  */
 const REG_ARCH_SHEET = '🗄 Закриті борги', REG_ARCH_DAYS = 30, REG_ARCH_ROOM = 3, REG_ARCH_HEAD = 3, REG_ARCH_PROP = 'reg_arch_note';
+const REG_ARCH_NOTE = '🗄 Закриті рядки, перенесені з «' + REG_SHEET + '», коли там бракувало місця. Їх видно в «Архіві» на «' + PAY_SHEET + '», звідти можна й повернути. Платежі лишились у журналі.';
 const REG_ARCH_NAMES = 'reg_arch_names', REG_ARCH_NAMES_MAX = 150;      // назви перенесених боргів: нова покупка в тому ж магазині такої самої назви не отримає
 function regArchive_(ss, today) {
   const sh = ss.getSheetByName(REG_SHEET);
   if (!sh || !regIsX_(sh)) return [];
   const rr = regRoomRead_(sh);
   if (rr.room.length >= REG_ARCH_ROOM) return [];
-  const tz = ss.getSpreadsheetTimeZone(), edge = addDays_(today || todayKey_(ss), -REG_ARCH_DAYS), w = REG_N, names = [];
-  const all = sh.getRange(REG_FIRST, 1, REG_LAST - REG_FIRST + 1, w).getValues(), closed = colNum_(RC.closed) - 1, kindCol = colNum_(RC.kind) - 1;
-  const cand = [];
+  const tz = ss.getSpreadsheetTimeZone(), now = today || todayKey_(ss), edge = addDays_(now, -REG_ARCH_DAYS), w = REG_N, names = [];
+  const all = sh.getRange(REG_FIRST, 1, REG_LAST - REG_FIRST + 1, w).getValues(), closed = colNum_(RC.closed) - 1, kindCol = colNum_(RC.kind) - 1, left = colNum_(RC.left) - 1;
+  const cand = [], off = jsonProp_(PropertiesService.getDocumentProperties(), PL_OFF_PROP) || {}, day = v => { const k = dateKey_(v, tz); return /^\d{4}-\d\d-\d\d$/.test(k) ? k : ''; };
   all.forEach((r, i) => {
-    const name = String(r[0]).trim(), k = dateKey_(r[closed], tz);
-    if (!name || REG_DEBT_KINDS.indexOf(regKind_(r[kindCol])) < 0 || !/^\d{4}-\d\d-\d\d$/.test(k) || k >= edge) return;   // «понад»: рівно REG_ARCH_DAYS днів ще зарано
-    cand.push({ i: i, name: name, closed: k, v: r });
+    const name = String(r[0]).trim(), k = day(r[closed]), debt = REG_DEBT_KINDS.indexOf(regKind_(r[kindCol])) >= 0, no = String(r[8]).trim() === MOD_NO;
+    if (!name || name === GRACE_RULE || regRank_(r.slice(0, REG_IN_N), rr.notes[i]) === 2) return;
+    // «понад»: рівно REG_ARCH_DAYS днів ще зарано; день вимкнення знає вкладка «💳 Платежі» ('' : вимкнено ще до неї, тоді вирішують платежі, нижче)
+    const old = !debt ? no || (!!day(r[6]) && day(r[6]) < now) : k ? k < edge : no ? name in off && !(off[name] >= edge) : r[left] === 0;
+    if (old) cand.push({ i: i, name: name, closed: k, v: r, debt: debt });
   });
   if (!cand.length) return [];
   // платіж чи повернення з тегом цього боргу після закриття (і за останні REG_ARCH_DAYS днів): ще не архів
   const rows = ss.getSheetByName(JOURNAL) ? readJournal_(ss) : [];
-  const live = c => rows.some(o => !o.blank && o.key && (isPlan_(o.e) || o.key >= edge) && regDebtMine_(o.d, c.name));
+  const live = c => rows.some(o => !o.blank && o.key && (isPlan_(o.e) || (c.debt && o.key >= edge)) && regDebtMine_(o.d, c.name));
   const move = cand.filter(c => !live(c));
   if (!move.length) return [];
   let a = ss.getSheetByName(REG_ARCH_SHEET);
   if (!a) {
     a = ss.insertSheet(REG_ARCH_SHEET, ss.getSheets().length);
-    a.getRange(1, 1).setValue('🗄 Закриті борги, перенесені з «' + REG_SHEET + '», коли там бракувало місця. Лише історія: скрипт цей аркуш не читає, рядки можна видаляти. ' +
-      'Платежі цих боргів лишились у журналі.');
+    a.getRange(1, 1).setValue(REG_ARCH_NOTE);
     a.getRange(REG_ARCH_HEAD, 1, 1, w + 1).setValues([['Перенесено'].concat(REG_COLS, REG_X_COLS)]).setFontWeight('bold');
     a.setFrozenRows(REG_ARCH_HEAD);
   }
@@ -699,8 +711,8 @@ function regArchNames_() {
 function regArchiveMorning_(m) {
   const names = jsonProp_(m.dp, REG_ARCH_PROP) || [];
   if (!names.length) return;
-  m.alerts.push('🗄 На «' + REG_SHEET + '» бракувало місця: борги, закриті понад ' + REG_ARCH_DAYS + ' днів тому, переїхали на аркуш «' + REG_ARCH_SHEET + '»: <b>' +
-    esc_(names.slice(0, 8).join(', ')) + (names.length > 8 ? ' і ще ' + (names.length - 8) : '') + '</b>. Їхні платежі в журналі на місці.');
+  m.alerts.push('🗄 Звільнив місце для нових платежів: давно закрите тепер лише в «Архіві» на «' + PAY_SHEET + '»: <b>' +
+    esc_(names.slice(0, 8).join(', ')) + (names.length > 8 ? ' і ще ' + (names.length - 8) : '') + '</b>. Платежі в журналі на місці.');
   if (!m.opts.test) m.dp.deleteProperty(REG_ARCH_PROP);
 }
 
@@ -988,10 +1000,10 @@ function regDebtsMorning_(m) {
     });
   }
   if (calc.loans.length) m.alerts.push('💳 ' + calc.loans.map(r => '<b>' + esc_(r.name) + '</b>' + (r.total > 0 ? ' (' + money0_(r.total) + ')' : '')).join(', ') +
-    ': впишіть на «' + REG_SHEET + '» платіж (C), день (D) і скільки всього віддати з комісією (L): Mono → «Кредити». Доти прогноз цього боргу не бачить.');   // версія 0.5.26 (B-46)
+    ': ' + PAY_LOAN_ASK + '. Доти прогноз цього боргу не бачить.');   // версія 0.5.26 (B-46)
   const wait = partsWait_();                                              // версія 0.5.25 (B-35): покупки, яким не вистачило рядка
-  if (wait.length) m.alerts.push('💳 На «' + REG_SHEET + '» немає вільного рядка для покупок частинами: ' + wait.map(w => '<b>' + esc_(w.name) + '</b> (' + (w.monthly > 0 ? money0_(w.monthly) + ' на місяць' : 'позика ' + money0_(w.total)) + ')').join(', ') +
-    '. Поки що їх немає в боргах і прогнозі. Очистіть непотрібний рядок (скажімо, закритий борг), і таблиця додасть їх сама.');
+  if (wait.length) m.alerts.push('💳 Немає вільного рядка для покупок частинами: ' + wait.map(w => '<b>' + esc_(w.name) + '</b> (' + (w.monthly > 0 ? money0_(w.monthly) + ' на місяць' : 'позика ' + money0_(w.total)) + ')').join(', ') +
+    '. Поки що їх немає в боргах і прогнозі. ' + payFull_());
   if (on) regLimits_(m.ss, calc).forEach(l => {
     if (l.over) m.alerts.push('⛔ Ліміт «' + esc_(l.name) + '»: зайнято ' + money0_(l.used) + ' з ' + money0_(l.max) + ', понад на <b>' + money0_(l.used - l.max) + '</b>.');
     else if (l.near) m.lines.push('⚠ Ліміт «' + esc_(l.name) + '»: вільно лише ' + money0_(l.free) + ' з ' + money0_(l.max) + '.');

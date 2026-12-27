@@ -1,9 +1,9 @@
-// «➕ Платіж» (0.10.0): додати, змінити, скасувати з клітинок; «Що зміниться» до запису; звірка боргів списком. Крок 63.
+// «💳 Платежі», форми «Додати» й «Змінити» (0.10.0; з 1.1.0 під списком): додати, змінити, скасувати з клітинок; «Що зміниться» до запису. Крок 63. Сам список: test_payments.js.
 const assert = require('assert'), vm = require('vm');
 const { makeEnv } = require('./gasmock'), kit = require('./perfkit');
 const K = (c, s) => vm.runInContext(s, c);
 let n = 0; const t = (name, fn) => { fn(); n++; console.log('ok', name); };
-const TZ = 'Europe/Kiev', GOAL = '🎯 Моя мета', PAY = '➕ Платіж', REGS = 'Регулярні', WAIT = '⏳ чекаємо', REG = '🔁 план регулярний', DONE = '☑ план виконано';
+const TZ = 'Europe/Kiev', GOAL = '🎯 Моя мета', PAY = '💳 Платежі', REGS = 'Регулярні', WAIT = '⏳ чекаємо', REG = '🔁 план регулярний', DONE = '☑ план виконано';
 const eq = (a, b, m) => assert.strictEqual(JSON.stringify(a), JSON.stringify(b), m), sp = s => String(s === null || s === undefined ? '' : s).replace(/\u00a0/g, ' ');
 const at = (k, hm) => Date.parse(k + 'T' + (hm || '10:00') + ':00+02:00');
 const BASE = [['Зарплата тест', 'Зарплата', 31000, 7, 'щомісяця'], ['Аванс тест', 'Зарплата', 26000, 22, 'щомісяця'], ['Оренда тест', 'Оренда житла', 14300, 3, 'щомісяця'], ['Їжа тест', 'Продукти', 17400, 1, 'щомісяця', '', '', '', 'так', '', 'бюджет на місяць']];
@@ -23,8 +23,8 @@ function setup(o) {
 const PY = env => K(env.ctx, 'PY'), P = env => env.ss.getSheetByName(PAY), R = env => env.ss.getSheetByName(REGS);
 const edit = (env, r, c, v) => { const cell = P(env).getRange(r, c); cell.setValue(v); env.ctx.mbsEdit({ range: cell, source: env.ss }); kit.recalc(env); };
 const form = (env, o) => { Object.keys(o).forEach(k => edit(env, PY(env)[k], 2, o[k])); return sp(P(env).getRange(PY(env).say, 1).getValue()); };
-const res = env => sp(P(env).getRange(PY(env).res, 1).getValue()), add = env => { edit(env, PY(env).add, 1, true); return res(env); }, undo = env => { edit(env, PY(env).undo, 1, true); return res(env); };
-const change = (env, name, act, val) => { const y = PY(env); edit(env, y.which, 2, name); edit(env, y.what, 2, act); if (val !== undefined) edit(env, y.val, 2, val); const say = sp(P(env).getRange(y.chSay, 1).getValue()); edit(env, y.go, 1, true); return [say, res(env)]; };
+const res = env => sp(P(env).getRange(PY(env).res, 1).getValue()), add = env => { edit(env, PY(env).add, 3, true); return res(env); }, undo = env => { edit(env, PY(env).undo, 3, true); return res(env); };
+const change = (env, name, act, val) => { const y = PY(env); edit(env, y.which, 2, name); edit(env, y.what, 2, act); if (val !== undefined) edit(env, y.val, 2, val); const say = sp(P(env).getRange(y.chSay, 1).getValue()); edit(env, y.go, 3, true); return [say, res(env)]; };
 /** Рядок «Регулярних»: [назва, категорія, сума, день, як часто, З, увімкнено, вид, всього, комісія, закрито] */
 const rule = (env, name) => { const v = R(env).getRange('A5:P54').getValues().find(r => r[0] === name), k = x => (Object.prototype.toString.call(x) === '[object Date]' ? env.Utilities.formatDate(x, TZ, 'yyyy-MM-dd') : x); return v ? [0, 1, 2, 3, 4, 5, 8, 10, 11, 12, 15].map(i => k(v[i])) : null; };
 const jr = (env, s) => env.ctx.readJournal_(env.ss).filter(o => !o.blank && o.d.indexOf(s) === 0).map(o => [o.key, o.b, o.c, o.e]);
@@ -34,7 +34,7 @@ t('вкладка одразу після мети; клітинки й підп
   const env = setup(); eq([env.ss.getSheets().slice(0, 3).map(s => s.getName()), P(env).isSheetHidden()], [[GOAL, PAY, 'Журнал'], false]);
   eq(labels(env), ['Назва', 'Сума на місяць', 'День місяця', 'Категорія']); edit(env, PY(env).kind, 2, 'Покупка частинами'); eq(labels(env), ['Магазин чи що це', 'Платіж на місяць', 'Скільки платежів лишилось', 'День платежу']);
   edit(env, PY(env).kind, 2, 'Бюджет на місяць'); eq(labels(env), ['Скільки на місяць', 'Категорія']); edit(env, PY(env).kind, 2, 'Разова витрата'); eq(labels(env), ['На що', 'Сума', 'Коли (дата)', 'Категорія']);
-  edit(env, PY(env).kind, 2, 'Підписка чи рахунок'); eq(form(env, { name: 'Спортзал' }), 'Ще впишіть: Сума на місяць.'); eq(form(env, { sum: '640 грн' }), 'Ще впишіть: День місяця.'); add(env); eq([rule(env, 'Спортзал'), P(env).getRange(PY(env).add, 1).getValue(), sp(P(env).getRange(PY(env).say, 1).getValue())], [null, false, 'Ще впишіть: День місяця.']);
+  edit(env, PY(env).kind, 2, 'Підписка чи рахунок'); eq(form(env, { name: 'Спортзал' }), 'Ще впишіть: Сума на місяць.'); eq(form(env, { sum: '640 грн' }), 'Ще впишіть: День місяця.'); add(env); eq([rule(env, 'Спортзал'), P(env).getRange(PY(env).add, 3).getValue(), sp(P(env).getRange(PY(env).say, 1).getValue())], [null, false, 'Ще впишіть: День місяця.']);
   assert.ok(env.ctx.PAY_KINDS === undefined && K(env.ctx, 'PAY_KINDS').every(k => K(env.ctx, 'PAY_CAT')[k.id] || k.id === 'bud'));
 });
 
@@ -43,7 +43,7 @@ t('підписка: категорія за назвою сама; перед �
   assert.ok(/^Лишається на місяць: 25 300 ₴ → 24 660 ₴\. Мета далі на \d+ (день|дні|днів): \d\d\.\d\d\.2027 → \d\d\.\d\d\.2027\.$/.test(s), s); eq(P(env).getRange(PY(env).cat, 2).getValue(), 'Спорт');
   eq(add(env), '✓ Додано: «Спортзал тест», 640 ₴, 20-го · Спорт.'); eq(rule(env, 'Спортзал тест'), ['Спортзал тест', 'Спорт', 640, 20, 'щомісяця', '', 'так', '', '', '', '']);
   eq(jr(env, '[Регулярний] Спортзал тест'), [['2027-03-20', 640, 'Спорт', REG], ['2027-04-20', 640, 'Спорт', REG]]); eq(P(env).getRange(PY(env).name, 2, 6, 1).getValues().map(r => r[0]), ['', '', '', '', '', '']);
-  eq([P(env).isRowHiddenByUser(PY(env).undo), sp(P(env).getRange(PY(env).undo, 2).getValue())], [false, '↩ Скасувати: «Спортзал тест», 640 ₴, 20-го']);
+  eq([P(env).isRowHiddenByUser(PY(env).undo), sp(P(env).getRange(PY(env).undo, 1).getValue())], [false, '↩ Скасувати: «Спортзал тест», 640 ₴, 20-го']);
   eq(undo(env), '↩ Скасовано: «Спортзал тест», 640 ₴, 20-го.'); eq([rule(env, 'Спортзал тест'), jr(env, '[Регулярний] Спортзал тест'), P(env).isRowHiddenByUser(PY(env).undo)], [null, [], true]); eq(undo(env), 'Скасовувати нічого.');
 });
 
@@ -80,7 +80,9 @@ t('категорія за назвою: слово, далі «Правила»
 t('та сама назва: «(2)»; назва прикладу шаблону: приклад поступається; місця немає: каже про це й нічого не стирає', () => {
   const env = setup(); [1, 2].forEach(() => { form(env, { kind: 'Підписка чи рахунок', name: 'Хмара тест', sum: 340, day: 18 }); add(env); }); assert.ok(rule(env, 'Хмара тест') && rule(env, 'Хмара тест (2)'));
   const ex = setup({ examples: true }), k = () => R(ex).getRange('A5:A54').getValues().filter(r => r[0]).length, before = k(); form(ex, { kind: 'Підписка чи рахунок', name: 'Netflix', sum: 410, day: 11 }); add(ex); eq([k(), rule(ex, 'Netflix').slice(2, 7), R(ex).getRange('A5:A54').getValues().filter(r => r[0] === 'Netflix').length], [before, [410, 11, 'щомісяця', '', 'так'], 1]);
-  const full = setup({ reg: Array.from({ length: 46 }, (x, i) => ['Рядок ' + (i + 1), 'Підписки', 90 + i, 5, 'щомісяця']) }); form(full, { name: 'Ще один', sum: 110, day: 5 }); eq(add(full), 'На «Регулярні» немає вільного рядка: видаліть там зайвий рядок або приклад.'); eq([rule(full, 'Ще один'), P(full).getRange(PY(full).name, 2).getValue()], [null, 'Ще один']);
+  const full = setup({ reg: Array.from({ length: 46 }, (x, i) => ['Рядок ' + (i + 1), 'Підписки', 90 + i, 5, 'щомісяця']) }); form(full, { name: 'Ще один', sum: 110, day: 5 }); eq(add(full), 'Усі 50 рядків зайняті. Закрийте платіж, якого вже немає: на «💳 Платежі» впишіть біля нього 0. Він піде в архів і звільнить місце.'); eq([rule(full, 'Ще один'), P(full).getRange(PY(full).name, 2).getValue()], [null, 'Ще один']);
+  change(full, 'Рядок 7', 'закрити'); eq(add(full), '✓ Додано: «Ще один», 110 ₴, 5-го · Підписки.'); eq([rule(full, 'Рядок 7'), full.ctx.plOld_(full.ss).map(x => [x.name, x.per])], [null, [['Рядок 7', 96]]], 'закритий поступився місцем і лежить в архіві');
+  eq(undo(full), '↩ Скасовано: «Ще один», 110 ₴, 5-го.');
 });
 
 t('змінити наявний: нова сума, лише цього разу, день, пропустити, закрити; спершу видно наслідок; платіж банку не пропускається; «Скасувати» повертає', () => {
@@ -94,15 +96,6 @@ t('змінити наявний: нова сума, лише цього раз�
   eq([change(env, 'Оренда тест', 'нова сума')[0], change(env, 'Оренда тест', 'новий день', 45)[0], change(env, 'Їжа тест', 'нова сума', 15900)[1], rule(env, 'Їжа тест')[2]], ['Впишіть нову суму.', 'Впишіть день місяця, від 1 до 31.', '✓ «Їжа тест»: 17 400 ₴ → 15 900 ₴ на місяць.', 15900]);
 });
 
-t('звірка боргів: усі відкриті одним списком, «мені винні» й закриті ні; цифра йде в «Лишилось» звіркою; не число: каже; список не рухається, доки вписуєте', () => {
-  const env = setup({ reg: [['Телефон', 'Кредит / розстрочка', 2300, 25, 'щомісяця', '2026-12-25', '', '', 'так', '', 'частинами', 13800, 0], ['Каса', 'Кредит / розстрочка', 1100, 12, 'щомісяця', '2026-12-12', '', '', 'так', '', 'розстрочка', '', 130], ['Старий', 'Кредит / розстрочка', 900, 12, 'щомісяця', '2026-10-12', '', '', 'так', '', 'частинами', 2700, 0, '', '', '2027-02-12'], ['Олег', 'Мені повернули борг', 1300, 16, 'щомісяця', '', '', '', 'так', '', 'позика: мені винні', 3900, 0]] });
-  const y = PY(env), list = () => P(env).getRange(y.debt, 1, 30, 2).getValues().filter((r, i) => !P(env).isRowHiddenByUser(y.debt + i)).map(r => [sp(r[0]).replace(/\n/g, ' / '), r[1]]);
-  eq(list(), [['Телефон / 2 300 ₴ · 25-го', 13800], ['Каса / 1 230 ₴ · 12-го', '']]); edit(env, y.debt + 1, 2, '6 600'); eq([list()[1], R(env).getRange('R5:R54').getValues()[5][0], JSON.parse(env.docProps.getProperty('reg_bank')).Каса.v], [['✓ Каса / звірено', '6 600'], 6600, 6600]);
-  edit(env, y.debt, 2, 'багато'); eq(list()[0][0], '⚠️ Телефон / напишіть суму числом'); env.ctx.regPlansSync_(env.ss); eq(list()[1][0], '✓ Каса / звірено', 'ще вписуєте');
-  kit.freeze(env, at('2027-03-10', '10:20')); env.ctx.regPlansSync_(env.ss); kit.recalc(env); eq(list(), [['Телефон / 2 300 ₴ · 25-го', 13800], ['Каса / 1 230 ₴ · 12-го · звірено 10.03', 6600]]); assert.ok(env.triggers.some(x => x.getHandlerFunction() === 'mbsSoon'));
-  eq([setup()].map(e => [PY(e).dHead, PY(e).note].map(r => P(e).isRowHiddenByUser(r))), [[true, true]], 'боргів немає: розділу не видно');
-});
-
 t('картки не вистачить: каже день і скільки; з лімітом чи так уже бракує: мовчить', () => {
   const env = setup(), c = env.ctx, days = env.ss.getSheetByName('Дні'), F = K(c, 'DAYS_FIRST'); ['2027-03-20', '2027-04-06', '2027-04-07'].forEach((k, i) => { days.put(F + i, 1, env.D(k), '=A'); days.put(F + i, 12, [3000, 700, 9000][i], '=L'); });
   eq([c.payGap_(env.ss, 640, '2027-03-15'), c.payGap_(env.ss, 1900, '2027-03-15'), c.payGap_(env.ss, 1900, '2027-04-07')], [null, { k: '2027-04-06', need: 1200 }, null]);
@@ -110,12 +103,12 @@ t('картки не вистачить: каже день і скільки; з
   const main = env.ss.getSheetByName('Головне'), i = main.getRange('A1:A60').getValues().findIndex(r => r[0] === 'Кредитний ліміт'); main.put(1 + i, 2, 5000, '=B'); eq(c.payGap_(env.ss, 1900, '2027-03-15'), null);
 });
 
-t('крок 63 на таблиці з 0.9.1: вкладка після мети, блок запасу, вписане й журнал на місці; вдруге нічого', () => {
-  const env = setup({ reg: [['Телефон', 'Кредит / розстрочка', 2300, 25, 'щомісяця', '2026-12-25', '', '', 'так', '', 'частинами', 13800, 0]] }), c = env.ctx, g = env.ss.getSheetByName(GOAL), L = K(c, 'GL');
-  env.ss.deleteSheet(P(env)); const v = g.getRange(L.work, 1, 40, 2).getValues(); g.getRange(L.resHead, 1, 70, 2).clearDataValidations(); g.getRange(L.resHead, 1, 70, 2).setValues(Array.from({ length: 70 }, (x, i) => v[i] || ['', '']));   // будова 0.9.1: без запасу
+t('крок 63 на таблиці з 0.9.1: блок запасу, вписане й журнал на місці; вдруге нічого (вкладку з формою ставить крок 66: test_payments.js)', () => {
+  const env = setup(), c = env.ctx, g = env.ss.getSheetByName(GOAL), L = K(c, 'GL');
+  const v = g.getRange(L.work, 1, 40, 2).getValues(); g.getRange(L.resHead, 1, 70, 2).clearDataValidations(); g.getRange(L.resHead, 1, 70, 2).setValues(Array.from({ length: 70 }, (x, i) => v[i] || ['', '']));   // будова 0.9.1: без запасу
   env.docProps.setProperty('schema_v', '62'); const j0 = env.ctx.readJournal_(env.ss).filter(o => !o.blank).map(o => o.d + o.b).join(), r = c.schemaRun_(env.ss); eq([r.rep.err, r.rep.steps.filter(x => x.lines[0] !== 'уже було').map(x => x.v)], ['', [63]]);
-  eq([env.ss.getSheets().slice(0, 3).map(s => s.getName()), g.getRange(L.name, 2).getValue(), g.getRange(L.sum, 2).getValue(), g.getRange(L.resHead, 1).getValue(), g.getRange(L.work, 2).getValue(), env.ctx.readJournal_(env.ss).filter(o => !o.blank).map(o => o.d + o.b).join() === j0], [[GOAL, PAY, 'Журнал'], 'Море', 180000, '🛟 Запас на непередбачене', '💼 Є друга робота чи замовлення: вести окремо', true]);
-  assert.ok(/Унизу 1 відкритий борг одним списком/.test(r.rep.steps.find(x => x.v === 63).lines[0]) && !P(env).isRowHiddenByUser(PY(env).debt)); eq(c.schemaRun_(env.ss).ran, false);
+  eq([g.getRange(L.name, 2).getValue(), g.getRange(L.sum, 2).getValue(), g.getRange(L.resHead, 1).getValue(), g.getRange(L.work, 2).getValue(), env.ctx.readJournal_(env.ss).filter(o => !o.blank).map(o => o.d + o.b).join() === j0], ['Море', 180000, '🛟 Запас на непередбачене', '💼 Є друга робота чи замовлення: вести окремо', true]);
+  eq(c.schemaRun_(env.ss).ran, false);
 });
 
 console.log(n + ' tests passed');

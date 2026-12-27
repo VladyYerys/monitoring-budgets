@@ -82,7 +82,7 @@ function mbsEdit(e) {
   if (isRegLimitEdit_(e.range)) { journalTouch_(); try { regLimitConfirm_(e.range.getSheet().getParent()); } catch (x) { /* «так» лишилось: спробуйте ще раз */ } return; }
   const name = e.range.getSheet().getName();
   if (name === GOAL_SHEET) { try { goalEdit_(e); } catch (x) { /* порахує mbsTick (goal_due) */ } return; }   // версія 0.7.0: мету змінено: дата одразу
-  if (name === PAY_SHEET) { try { payEdit_(e); } catch (x) { /* плани оновить mbsTick (reg_edit) */ } return; }   // версія 0.10.0: форма «➕ Платіж»
+  if (name === PAY_SHEET) { try { payEdit_(e); } catch (x) { payFail_(e.range.getSheet()); } return; }   // версія 1.1.0: «💳 Платежі»: жовті клітинки, галочки й форми
   if (name === WORK_SHEET) { try { workEdit_(e); } catch (x) { /* порахує mbsTick (reg_edit) */ } return; }   // версія 0.9.1: завдання другої роботи
   if (name === REG_SHEET) { try { regLimitDayEdit_(e.range); } catch (x) { /* лише день біля числа */ } }   // версія 1.0.1 (B-59)
   if (name === REG_SHEET && e.range.getLastRow() >= REG_FIRST) { soonPlan_(SORT_SOON_MS); return; }

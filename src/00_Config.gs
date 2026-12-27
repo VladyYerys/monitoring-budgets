@@ -8,7 +8,9 @@
  */
 
 const TEMPLATE_MARK = 'monitoring-budgets-template';   // мітка шаблону: її шукає CI перед заливкою (ci/guard.js)
-const TEMPLATE_VERSION = '1.0.2';
+const TEMPLATE_VERSION = '1.1.0';
+/** Модулі, які автор ще пробує сам (own у MODS, 42_Modules.gs). У файлі коду для людей (tools/bundle.js) тут false: у них таких модулів немає. */
+const TRIAL_MODS = true;
 const SUPPORT_URL = 'https://send.monobank.ua/jar/6ChdYHjkd9';   // «❤️ Підтримати автора»: публічна банка автора
 const APP_NAME = 'Monitoring Budgets';
 const REPO_URL = 'https://github.com/VladyYerys/monitoring-budgets';                 // відкритий код, «Що нового», питання (issues)
@@ -37,7 +39,7 @@ const NOTIFY_SHEET = '🔔 Сповіщення';                               
 const PF_SHEET = '📏 План і факт';                                    // версія 39: де факт регулярних розійшовся з планом
 const GOAL_SHEET = '🎯 Моя мета', GOAL_LOG = 'Щоденник мети';          // версія 59: куди йду й коли дійду; щоденний запис дати (схований)
 const WORK_SHEET = '💼 Робота', WORK_TAG = '[Робота] ';               // версія 62: друга робота окремо; тег її рядків у журналі
-const PAY_SHEET = '➕ Платіж';                                        // версія 63: додати чи змінити платіж з телефона
+const PAY_SHEET = '💳 Платежі', PAY_SHEET_OLD = '➕ Платіж';           // версія 66: усі платежі групами й архів (59_Payments.gs); версії 63–65: лише форма
 
 /* ---------- журнал ---------- */
 const J_HEAD = 4, J_FIRST = 5, J_LAST = 3004;        // 3 000 рядків

@@ -323,8 +323,8 @@ function buildPlanFact_(ss) {
   const sh = ensureSize_(sheetOf_(ss, PF_SHEET), 120, PF_W);
   sh.getRange(1, 1).setValue('📏 План і факт: регулярні платежі й надходження').setFontWeight('bold').setFontSize(14);
   sh.getRange(2, 1).setValue('Кожен виконаний план («☑ план виконано» в журналі) проти факту. Різниця: факт мінус план (плюс: заплатили чи отримали більше). ' +
-    'Дні: мінус раніше за план, плюс пізніше. Прострочено: план без факту понад 5 днів. Порада: яку суму чи день поставити на «' + REG_SHEET + '». ' +
-    'Оновлюється сам разом з «' + REG_SHEET + '».').setFontColor('#5f6368').setWrap(false);
+    'Дні: мінус раніше за план, плюс пізніше. Прострочено: план без факту понад 5 днів. Порада: яку суму чи день поставити на «' + PAY_SHEET + '». ' +
+    'Оновлюється сам разом з «' + PAY_SHEET + '».').setFontColor('#5f6368').setWrap(false);
   sh.setFrozenRows(3);
   [[1, 190], [2, 110], [3, 110], [4, 110], [5, 110], [6, 95], [7, 95], [8, 80], [9, 80], [10, 330]].forEach(x => { try { sh.setColumnWidth(x[0], x[1]); } catch (e) { /* ширина */ } });
   return sh;
@@ -404,7 +404,7 @@ function planFactText_(ss, ym) {
   }
   if (missed.length) lines.push('⚠️ Прострочено (план без факту): ' + missed.length + ': ' + esc_(missed.slice(0, 4).map(o => planName_(o)).join(', ')) + (missed.length > 4 ? ', …' : ''));
   const adv = pfStats_(rows, today, types, pfLive_(ss)).rules.filter(r => r.advice && r.advice !== '✓ точно').slice(0, 3);
-  if (adv.length) lines.push('Порада для «' + REG_SHEET + '»:\n' + adv.map(r => '• «' + esc_(r.name) + '»: ' + esc_(r.advice)).join('\n'));
+  if (adv.length) lines.push('Порада для «' + PAY_SHEET + '»:\n' + adv.map(r => '• «' + esc_(r.name) + '»: ' + esc_(r.advice)).join('\n'));
   lines.push('Деталі: аркуш «' + PF_SHEET + '».');
   return lines.join('\n');
 }

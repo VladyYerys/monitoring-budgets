@@ -147,12 +147,12 @@ t('нова таблиця робить усі кроки за раз: звіт 
   const env = makeEnv({ noSnapshot: true }), dp = env.docProps, was = dp.setProperties; let big = 0;
   dp.setProperties = o => { if (Object.keys(o).some(k => Buffer.byteLength(String(o[k])) > 9216)) { big++; throw new Error('Argument too large: value'); } return was(o); };
   kit.freeze(env, at('2027-03-10')); env.ss.insertSheet('Аркуш1'); env.ctx.setupTemplate();
-  eq([big, dp.getProperty('schema_v'), dp.getProperty('mbs_version'), JSON.parse(dp.getProperty('schema_last')).steps.length > 50, dp.getProperty('schema_fail')], [1, '65', K(env.ctx, 'TEMPLATE_VERSION'), true, null]);
+  eq([big, dp.getProperty('schema_v'), dp.getProperty('mbs_version'), JSON.parse(dp.getProperty('schema_last')).steps.length > 50, dp.getProperty('schema_fail')], [1, String(env.ctx.schemaLast_()), K(env.ctx, 'TEMPLATE_VERSION'), true, null]);
 });
 
 t('крок 65 на таблиці з 1.0.0: формула «не сходиться», позначка «дата?» біля давньої цифри, напис «Історії»; удруге нічого', () => {
   const env = setup(), c = env.ctx, sh = R(env), h = env.ss.getSheetByName('Історія місяців'), old = sh.getRange('AB5').getFormula().replace('«Доступно» (Y) давнє? Впишіть свіже. Або загальний', 'загальний'); sh.getRange('AB5').setFormula(old); sh.getRange('AB6').setFormula(old.replace(/5/g, '6')); sh.getRange('Y5').setValue(39000); h.getRange(2, 1).setValue('старий напис');
-  env.docProps.setProperty('schema_v', '64'); const r = c.schemaRun_(env.ss); eq([r.rep.err, r.rep.steps.map(x => x.v)], ['', [65]]); assert.ok(/давнє\?/.test(sh.getRange('AB5').getFormula()) && /давнє\?/.test(sh.getRange('AB6').getFormula()) && sh.getRange('Y5').getValue() === 39000 && /попередній/.test(h.getRange(2, 1).getValue())); eq(c.schemaRun_(env.ss).ran, false);
+  env.docProps.setProperty('schema_v', '64'); const r = c.schemaRun_(env.ss); eq([r.rep.err, r.rep.steps.filter(x => x.lines[0] !== 'уже було').map(x => x.v)], ['', [65]]); assert.ok(/давнє\?/.test(sh.getRange('AB5').getFormula()) && /давнє\?/.test(sh.getRange('AB6').getFormula()) && sh.getRange('Y5').getValue() === 39000 && /попередній/.test(h.getRange(2, 1).getValue())); eq(c.schemaRun_(env.ss).ran, false);
 });
 
 console.log(n + ' tests passed');

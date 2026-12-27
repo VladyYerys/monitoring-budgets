@@ -110,7 +110,7 @@ t('ставка з минулої позики: нова одразу з від�
   assert.ok(/план на 21\.03: 2 667,60 ₴ \(тіло й відсотки за 13 дн\. за ставкою минулої позики\)\. Не погасите: строк сам перейде на наступні 13 дн\./.test(x.html), x.html);
   assert.ok(Math.abs(env.ctx.cashRate_(J(env), CASH) - 0.002) < 1e-9);
   const y = imp(env, [[CASH, 900, '2027-03-09']]);
-  eq(brief(env, CASH).slice(0, 6), [3500, 21, '2027-03-08', 'кредит', 3500, 67.6]); eq(y.rep.cash[0].have, true); assert.ok(/Відкритий рядок <b>Кредит готівкою на 13 днів<\/b> на «Регулярні» став більшим/.test(y.tg), y.tg);
+  eq(brief(env, CASH).slice(0, 6), [3500, 21, '2027-03-08', 'кредит', 3500, 67.6]); eq(y.rep.cash[0].have, true); assert.ok(/Відкритий рядок <b>Кредит готівкою на 13 днів<\/b> на «💳 Платежі» став більшим/.test(y.tg), y.tg);
   eq(names(env).filter(z => z.indexOf('Кредит готівкою') === 0), [CASH]);
   // «Повне погашення» без назви (це про «Розстрочку на картку») рядок кредиту готівкою не закриває, хоч сума та сама
   const z = imp(env, [[FULL, -3500, '2027-03-09', '15:00']]);
@@ -181,7 +181,7 @@ t('B-62: платіж і сума з комісією нової позики з
   assert.ok(/≈ платіж і сума за вашими минулими позиками: звірте з Mono → «Кредити»$/.test(R(env, CARD)[9]), R(env, CARD)[9]);
   eq(plans(env, CARD).map(y => [y[0], y[1]]), [['2027-04-08', 2332]]); eq(R(env, CARD).slice(16, 19), [0, 6996, 3]);
   [x.html, x.tg].forEach(s => assert.ok(/💳 «Розстрочка на картку» 6 600 ₴ \(08\.03\): позика, у «мої» не йде\. Рядок боргу <b>Розстрочка на картку<\/b>: платіж 2 332,00 ₴ × 3, разом з комісією 6 996,00 ₴ \(≈ за вашими минулими позиками: звірте з Mono → «Кредити»\)/.test(s), s));
-  eq(morning(env).alerts.filter(a => /впишіть на «Регулярні» платіж/.test(a)), [], 'платіж є: «впишіть» не просимо');
+  eq(morning(env).alerts.filter(a => /впишіть на «💳 Платежі»/.test(a)), [], 'платіж є: «впишіть» не просимо');
   // перше погашення рівно на цю суму: приблизне підтвердилось
   const p = imp(env, [[NEXT, -2332, '2027-03-09']]);
   assert.ok(by(env, p.ids[0]).d.indexOf('[Регулярний] ' + CARD + ': ') === 0); eq(note(env, CARD), ''); eq(p.rep.partsFill, []); assert.ok(R(env, CARD)[9].indexOf('≈') < 0, R(env, CARD)[9]);
@@ -196,7 +196,7 @@ t('B-62: платіж і сума з комісією нової позики з
   // історії немає чи вона різна: як у 0.5.26 (платіж порожній), але борг уже в підсумку: «Лишилось» = позика
   const e4 = setup(), y = imp(e4, [[CARD, 6600, '2027-03-08']]);
   eq(brief(e4, CARD).slice(0, 5), ['', 8, '2027-04-08', 'розстрочка', 6600]); eq(note(e4, CARD), ''); eq(R(e4, CARD).slice(16, 20), [0, 6600, '', '⚠️ впишіть платіж (C): без нього в прогнозі цього боргу немає']);
-  assert.ok(/впишіть на «Регулярні» платіж \(C\)/.test(y.tg), y.tg);
+  assert.ok(/впишіть на «💳 Платежі», у «Борги й частини», платіж на місяць/.test(y.tg), y.tg);
   eq(e4.ctx.regDebts_(e4.ss).filter(d => d.name === CARD).map(d => [d.left, d.monthly]), [[6600, 0]]); eq(e4.ctx.regLimits_(e4.ss).find(l => l.name === 'Mono: частинами й розстрочка').used, 6600);
   eq(e4.ctx.loanTerms_([]), null);
 });
@@ -231,14 +231,14 @@ t('B-67: «впишіть платіж» і «немає вільного ряд
   imp(env, [[CARD, 6600, '2027-03-08']]);
   c.modSet_(env.ss, 'debts', false);
   let m = morning(env);
-  assert.ok(/💳 <b>Розстрочка на картку<\/b> \(6 600 ₴\): впишіть на «Регулярні» платіж \(C\)/.test(m.alerts.join('\n')), m.alerts.join('\n')); eq(m.lines, [], 'підсумку «🤝 Борги» без модуля немає');
+  assert.ok(/💳 <b>Розстрочка на картку<\/b> \(6 600 ₴\): впишіть на «💳 Платежі», у «Борги й частини», платіж на місяць, а потім скільки лишилось/.test(m.alerts.join('\n')), m.alerts.join('\n')); eq(m.lines, [], 'підсумку «🤝 Борги» без модуля немає');
   c.modSet_(env.ss, 'debts', true); m = morning(env);
   assert.ok(/🤝 Борги: я винен 6 600 ₴/.test(m.lines.join('\n')), m.lines.join('\n'));
   const full = setup();
   reg(full).getRange('A5:P54').setValues(Array.from({ length: 50 }, (y, i) => ['Свій ' + i, 'Продукти', 100 + i, 20, 'щомісяця', '', '', '', 'ні', '', '', '', '', '', '', '']));
   for (let r = 5; r < 55; r++) reg(full).getRange(r, 1).setNote('');
   imp(full, [[CASH, 2600, '2027-03-08']]); full.ctx.modSet_(full.ss, 'debts', false);
-  assert.ok(/💳 На «Регулярні» немає вільного рядка для покупок частинами: <b>Кредит готівкою на 13 днів<\/b>/.test(morning(full).alerts.join('\n')), morning(full).alerts.join('\n'));
+  assert.ok(/💳 Немає вільного рядка для покупок частинами: <b>Кредит готівкою на 13 днів<\/b>/.test(morning(full).alerts.join('\n')), morning(full).alerts.join('\n'));
   reg(full).getRange('A20:V20').clearContent(); full.ctx.regPlansSync_(full.ss);
   eq(brief(full, CASH), [2600, 21, '2027-03-08', 'кредит', 2600, '', CASH, LIM, ''], 'звільнили рядок: позика готівкою з\'явилась з видом, сумою й лімітом');
 });

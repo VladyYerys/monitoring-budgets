@@ -115,4 +115,19 @@ t('крок 61 на таблиці з 0.8.0: формули M і K, список
   const none = setup(); none.docProps.setProperty('schema_v', '60'); old80(none); eq(none.ctx.schemaRun_(none.ss).rep.steps.find(x => x.v === 61).lines[0], 'Таких рядків зараз немає.');
 });
 
+t('оновились одразу на кілька версій: «🩺 Стан таблиці» показує всі кроки, і той, що міняє прогноз, теж; обірвалось посередині: звіт про вже зроблене не губиться', () => {
+  const env = setup(), c = env.ctx, dp = env.docProps, box = () => { c.tableStatus(); return sp(env.calls.dialogs.pop().html); };
+  put(env, [['2027-03-20', 3700, 'Інші надходження', 'замовлення', 'план']]); old80(env); dp.setProperty('schema_v', '60'); dp.deleteProperty('wait_own'); kit.live(env);
+  // шість наступних кроків: кожен щось робить і довго про це розповідає; четвертий уперше обривається
+  c.__cut = true; K(c, "STEPS.filter(s => s.v > 61).forEach((s, i) => { let d = false; s.done = () => d; s.auto = () => { if (i === 3 && __cut) { __seen = PropertiesService.getDocumentProperties().getProperty('schema_rep'); __cut = false; throw new Error('обрив'); } d = true; return Array.from({ length: 5 }, (x, k) => 'крок ' + s.v + ', рядок ' + (k + 1) + ': ' + 'довге пояснення '.repeat(9)); }; }); while (STEPS.length && STEPS[STEPS.length - 1].v < 67) { const v = STEPS[STEPS.length - 1].v + 1; let d = false; STEPS.push({ v: v, title: 'крок ' + v, done: () => d, auto: () => { d = true; return ['крок ' + v]; } }); }");
+  c.__seen = null; const a = c.schemaRun_(env.ss); assert.ok(/обрив/.test(a.rep.err), a.rep.err);
+  const seen = JSON.parse(c.__seen || '{}'); eq([seen.part, (seen.steps || []).map(s => s.v), /замовлення 3 700/.test(sp(c.__seen))], [1, [61, 62, 63, 64], true], 'звіт лежить у властивості ще до кінця оновлення');
+  assert.ok(/Останнє оновлення [^<]*: 60 → 64</.test(box()) && /Тепер «⏳ чекаємо»: 1 рядок/.test(box()));
+  dp.deleteProperty('schema_fail'); const b = c.schemaRun_(env.ss); eq([b.rep.err, b.rep.steps.filter(s => s.lines[0] !== 'уже було').map(s => s.v)], ['', [65, 66, 67]]);
+  const html = box(), rep = JSON.parse(dp.getProperty('schema_rep')); eq([rep.steps.map(s => s.v), rep.part], [[61, 62, 63, 64, 65, 66, 67], undefined]);
+  assert.ok(/Останнє оновлення [^<]*: 60 → 67</.test(html) && /Тепер «⏳ чекаємо»: 1 рядок на 3 700 ₴: замовлення 3 700 ₴ \(20\.03\)/.test(html), html.slice(0, 2500)); assert.ok(Buffer.byteLength(dp.getProperty('schema_rep')) < 9000);
+  // наступне, звичайне оновлення старого звіту не тягне
+  K(c, "(() => { let d = false; STEPS.push({ v: 68, title: 'крок 68', done: () => d, auto: () => { d = true; return ['лише це']; } }); })()"); c.schemaRun_(env.ss); eq(JSON.parse(dp.getProperty('schema_rep')).steps.map(s => s.v), [68]);
+});
+
 console.log(n + ' tests passed');

@@ -290,7 +290,7 @@ t('📅 budget month from salary to salary (version 31): the salary day comes fr
   const env = setup(), c = env.ctx, r = env.ss.getSheetByName('Регулярні'), set = env.ss.getSheetByName('Налаштування');
   const B = () => JSON.stringify(set.getRange('B5:D5').getValues()[0].filter((x, i) => i !== 1));
   assert.strictEqual(B(), JSON.stringify([25, '']), 'приклад «Зарплата» з «ні»: день як був');
-  assert.ok(/зарплати на «Регулярні» немає/.test(set.getRange('C5').getValue()));
+  assert.ok(/зарплати на «💳 Платежі» немає/.test(set.getRange('C5').getValue()));
   const at = name => 5 + r.getRange('A5:A54').getValues().findIndex(x => x[0] === name);
   r.getRange('C' + at('Зарплата') + ':D' + at('Зарплата')).setValues([[38000, 28]]); r.getRange('I' + at('Зарплата')).setValue('так');
   const free = 5 + r.getRange('A5:A54').getValues().findIndex(x => !x[0]);

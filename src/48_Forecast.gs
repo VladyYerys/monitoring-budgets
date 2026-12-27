@@ -114,7 +114,7 @@ function periodMoves_(rows, today, flex, tz) {
 function forecastAdviceText_(mv) {
   const p = mv.periods[0];
   if (!p) return '';
-  if (!p.items.length) return '↔ Переносити нічого: позначте плани «' + REG_FLEX.head.replace('↔ ', '') + '» на аркуші «' + REG_SHEET + '»';
+  if (!p.items.length) return '↔ Переносити нічого: дозвольте платежам «' + PAY_DO.flex + '» на «' + PAY_SHEET + '»';
   return '↔ Перенеси на ' + dd_(p.to) + ': ' + p.items.slice(0, 3).map(o => planName_(o) + ' ' + money0_(o.b).replace(' ₴', '')).join(', ') +
     (p.items.length > 3 ? ' … ще ' + (p.items.length - 3) : '') + (p.sum < p.need - 0.5 ? ' (усе одно бракує ' + money0_(p.need - p.sum) + ')' : '');
 }

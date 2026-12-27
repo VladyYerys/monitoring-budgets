@@ -128,14 +128,14 @@ t('B-16: синій план: ваші сума, дата й дописаний 
   assert.strictEqual(plans().length, 1, 'без нового рядка');
   assert.ok(p.key === nx + '-25' && p.b === 9100 && p.d === key + ' · уточнити суму' && p.e === '🔁 план регулярний', JSON.stringify([p.key, p.b, p.d, p.e]));
   assert.ok(s.kept === 1 && s.added === 0 && s.removed === 0, JSON.stringify(s));
-  assert.strictEqual(p.bank[1], '✎ ваші сума й дата на цей місяць; на «Регулярних» 9 400 ₴, 27.' + nx.slice(5) + ': змініть там, щоб діяло щомісяця');
+  assert.strictEqual(p.bank[1], '✎ ваші сума й дата на цей місяць; на «💳 Платежі» 9 400 ₴, 27.' + nx.slice(5) + ': змініть там, щоб діяло щомісяця');
   assert.ok(String(j.getRange(p.row, 11).getFormula()).indexOf('"✎"') >= 0, '«Прогноз» (K) показує «✎»');
   const s2 = c.regPlansSync_(env.ss);
   assert.ok(s2.updated === 0 && s2.added === 0 && s2.removed === 0 && plans()[0].b === 9100, 'вдруге: так само');
   // лише сума
   j.getRange(p.row, 1).setValue(D(env, nx + '-27'));
   c.regPlansSync_(env.ss);
-  assert.strictEqual(plans()[0].bank[1], '✎ ваша сума на цей місяць; на «Регулярних» 9 400 ₴: змініть там, щоб діяло щомісяця');
+  assert.strictEqual(plans()[0].bank[1], '✎ ваша сума на цей місяць; на «💳 Платежі» 9 400 ₴: змініть там, щоб діяло щомісяця');
   // змінили правило: план знову за ним (ваш коментар лишається), «✎» немає
   r.getRange('C' + at()).setValue(9700);
   c.regPlansSync_(env.ss);

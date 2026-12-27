@@ -159,8 +159,8 @@ details{margin:8px 0}summary{cursor:pointer;color:#5f6368}
         '</b><br><span class="hint">' + h(m.what) + '</span></span></label>'; }).join('');
     [1, 2, 3, 4, 5].forEach(function (k) { var e = el('s' + k), open = e.className.indexOf('open') >= 0; e.className = 'step' + (done[k - 1] ? ' done' : '') + (open ? ' open' : ''); });
     el('card').value = b.credit ? '1' : '0'; el('sched').checked = b.schedule;
-    el('bdayst').innerHTML = 'Бюджетний місяць: від зарплати до зарплати' + (b.bdayFrom ? ', ' + b.bday + '-го («' + h(b.bdayFrom) + '» на «Регулярних»).' :
-      '. Додайте зарплату на кроці 3 («Регулярні»), і таблиця візьме її день сама (поки ' + b.bday + '-го).');
+    el('bdayst').innerHTML = 'Бюджетний місяць: від зарплати до зарплати' + (b.bdayFrom ? ', ' + b.bday + '-го («' + h(b.bdayFrom) + '» на «Платежах»).' :
+      '. Додайте зарплату на кроці 3, і таблиця візьме її день сама (поки ' + b.bday + '-го).');
     el('sched').disabled = !(b.mono.length || b.privat.length);
     el('fopq').className = b.fopAcc ? '' : 'hide';
     el('fopst').innerHTML = b.fops.length ? '✓ ' + h(b.fops.join(', ')) : 'Вкажіть групу: податки й строки порахуються на аркуші «ФОП».';
@@ -177,7 +177,7 @@ details{margin:8px 0}summary{cursor:pointer;color:#5f6368}
     el('ntv').checked = s.nt.voice; el('ntvw').textContent = s.nt.voiceWhat;
     if (s.tg.link && !poll) { tg = s.tg.link; showTg(); startPoll(); }
     el('rc').innerHTML = catOptions('');
-    el('rlist').innerHTML = s.reg.items.length ? '<p class="t">На аркуші «Регулярні»</p>' + s.reg.items.map(function (r) {
+    el('rlist').innerHTML = s.reg.items.length ? '<p class="t">На вкладці «💳 Платежі»</p>' + s.reg.items.map(function (r) {
       return '<div class="item">' + h(r.name) + '<div class="sub">' + money(r.amount) + ' · ' + r.day + '-го · ' + h(r.per) + (r.on ? '' : ' · вимкнено') +
         (r.state ? '<br>' + h(r.state) : '') + '</div></div>'; }).join('') : '';
     el('demoBtn').textContent = s.demo ? 'Прибрати демо' : 'Демо-місяць';

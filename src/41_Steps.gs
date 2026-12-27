@@ -177,13 +177,16 @@ const STEPS = [
     auto: ss => stepWait61_(ss), done: ss => waitOk61_(ss) },
   { v: 62, title: '💼 Є друга робота чи замовлення? Поставте галочку внизу «' + GOAL_SHEET + '», і з\'явиться вкладка «' + WORK_SHEET + '»: хто, скільки й коли винен, межа на матеріали, скільки вона дає чистими',
     auto: ss => stepWork62_(ss), done: ss => workOk62_(ss) },
-  { v: 63, title: '➕ Нова вкладка «' + PAY_SHEET + '»: додати чи змінити платіж з телефона, і перед записом видно, що станеться з датою мети. На «' + GOAL_SHEET + '» новий блок «🛟 Запас»: сюрприз оплачує запас, а не мета',
+  { v: 63, title: '🛟 На «' + GOAL_SHEET + '» новий блок «Запас»: сюрприз оплачує запас, а не мета. Нова форма платежу: і до запису видно, що станеться з датою мети',
     auto: ss => stepPay63_(ss), done: ss => payOk63_(ss) },
   { v: 64, title: '🎯 Ще до трьох цілей поруч з головною на «' + GOAL_SHEET + '»: у кожної своя частка вільних грошей і своя дата. «П\'ять хвилин» тепер питають, кому віддати гроші закритого платежу, ' +
     'чим незвичайний наступний місяць і скільки на свята',
     auto: ss => stepGoals64_(ss), done: ss => goalsOk64_(ss) },
   { v: 65, title: '🔎 Цифри, яким можна вірити: «Історія місяців» сама враховує пізні правки, «☑ план виконано» без факту знову стає планом, біля «Доступно в Mono» видно, коли її вписано',
     auto: ss => stepTails65_(ss), done: ss => tailsOk65_(ss) },
+  { v: 66, title: '💳 «' + PAY_SHEET + '» замість полотна цифр: найближчі платежі, борги, рахунки, бюджети й дохід групами, закрите в архіві. Суму можна змінити просто в списку, з телефона теж. ' +
+    'Вкладка «' + REG_SHEET + '» тепер схована й працює, як і раніше',
+    auto: ss => stepPayments66_(ss), done: ss => paymentsOk66_(ss) },
 ];
 /** Остання версія таблиці в цьому коді. */
 function schemaLast_() { return STEPS[STEPS.length - 1].v; }
@@ -1579,6 +1582,8 @@ function sheetsVisibility_(ss, all) {
   const on = all === undefined ? modOn_('service') : all;
   VISIBLE_SHEETS.forEach(n => sheetShow_(ss, n, true));
   SERVICE_SHEETS.forEach(n => sheetShow_(ss, n, on));
+  sheetShow_(ss, REG_SHEET, regShown_(ss, on));                         // версія 66: двигун «💳 Платежів»; на виду, лише коли просили
+  if (ss.getSheetByName(PAY_SHEET)) sheetShow_(ss, PAY_SHEET_OLD, false);
   if (!modOn_('goal')) sheetShow_(ss, GOAL_SHEET, false);
   if (!modOn_('work')) sheetShow_(ss, WORK_SHEET, false);
   sheetShow_(ss, FOP_SHEET, on && modOn_('fop'));
@@ -1737,23 +1742,17 @@ function stepWork62_(ss) {
     'Завдання це чотири клітинки: що, матеріали, заробіток, коли заплатять. Відповідь одразу: чи в межі й що станеться з датою мети. Гроші за нього стоять «' + STATUS_WAIT + '», доки не прийдуть.'];
 }
 
-/* ---------- версія 63 (0.10.0): «➕ Платіж» і запас ---------- */
+/* ---------- версія 63 (0.10.0): запас ---------- */
 
-function payOk63_(ss) { const sh = ss.getSheetByName(GOAL_SHEET); return payLaid_(ss.getSheetByName(PAY_SHEET)) && (!sh || goalRowOf_(sh, RES_HEAD) > 0); }   // нинішню будову ставлять наступні кроки
+function payOk63_(ss) { const sh = ss.getSheetByName(GOAL_SHEET); return !sh || goalRowOf_(sh, RES_HEAD) > 0; }   // вкладку з формою ставить крок 66, нинішню будову «Моєї мети» наступні кроки
 
-/** Вкладка «➕ Платіж» після мети й роботи; блок «Запас» на «🎯 Моя мета» (вписане лишається). «Регулярних» і журналу не чіпає. */
+/** Блок «Запас» на «🎯 Моя мета» (вписане лишається). «Регулярних» і журналу не чіпає. */
 function stepPay63_(ss) {
-  const had = !!ss.getSheetByName(PAY_SHEET);
-  buildPay_(ss);
-  if (!had) { try { sheetAt_(ss, PAY_SHEET, [GOAL_SHEET, WORK_SHEET].filter(n => !!ss.getSheetByName(n)).length + 1); } catch (e) { /* порядок вкладок не критичний */ } }
   if (ss.getSheetByName(GOAL_SHEET) && !goalLaid_(ss.getSheetByName(GOAL_SHEET))) buildGoal_(ss);
   try { sheetsVisibility_(ss); } catch (e) { /* видимість наведе наступне оновлення */ }
   try { if (modOn_('backup') && PropertiesService.getDocumentProperties().getProperty('prot') === 'on') applyProtection_(ss); } catch (e) { /* захист не критичний */ }
-  let n = 0;
-  if (ss.getSheetByName(REG_SHEET)) try { const c = regCalc_(ss, null, todayKey_(ss)); payDraw_(ss, c.rules, c.w.state); n = payDebts_(c.rules, c.w.state).length; } catch (e) { /* список боргів: наступна синхронізація */ }
   try { goalSync_(ss, null, { force: true }); } catch (e) { PropertiesService.getDocumentProperties().setProperty('goal_due', '1'); }
-  return ['«' + PAY_SHEET + '»: оберіть, що додаєте, далі три-чотири клітинки. Є «скасувати». Там же змінити, пропустити чи закрити наявний платіж.' + (n ? ' Унизу ' + n + ' ' + plural_(n, 'відкритий борг', 'відкриті борги', 'відкритих боргів') + ' одним списком: впишіть «Залишилось сплатити» з банку.' : ''),
-    'Запас: на «' + GOAL_SHEET + '» під метою оберіть окрему банку й скільки туди йде щомісяця. Непланова покупка: увечері один тихий рядок, що її оплатить. Не вписали: нічого не змінюється.'];
+  return ['Запас: на «' + GOAL_SHEET + '» під метою оберіть окрему банку й скільки туди йде щомісяця. Непланова покупка: увечері один тихий рядок, що її оплатить. Не вписали: нічого не змінюється.'];
 }
 
 /* ---------- версія 64 (1.0.0): усі цілі разом ---------- */
@@ -1789,6 +1788,54 @@ function stepTails65_(ss) {
   out.push('1-го числа таблиця звіряє з журналом ще й попередній місяць «Історії», тож підсумок порівнює зі свіжими цифрами.');
   out.push('План, закритий фактом, якого вже немає (видалили чи дали іншу категорію), знову стане планом: «П\'ять хвилин» спитають, чи сплачено.');
   return out;
+}
+
+/* ---------- версія 66 (1.1.0): «💳 Платежі» замість полотна цифр ---------- */
+
+function paymentsOk66_(ss) { const old = ss.getSheetByName(PAY_SHEET_OLD); return payLaid_(ss.getSheetByName(PAY_SHEET)) && (!old || old.isSheetHidden()); }
+
+/**
+ * «➕ Платіж» стає «💳 Платежі» (вписане у форму лишається), «Регулярні» ховаються й працюють, як раніше. Рядків, журналу й планів не чіпає.
+ * Є обидві вкладки (код повертали на старішу версію): стару ховаємо, не видаляємо.
+ */
+function stepPayments66_(ss) {
+  const dp = PropertiesService.getDocumentProperties(), old = ss.getSheetByName(PAY_SHEET_OLD), reg = ss.getSheetByName(REG_SHEET), had = !!ss.getSheetByName(PAY_SHEET), out = [];
+  if (old && !had) old.setName(PAY_SHEET);
+  if (reg && regIsX_(reg)) try { limDaysRead_(ss, reg, dp); } catch (e) { /* біля «Доступно» буде «дата?» */ }
+  buildPay_(ss);
+  if (!old && !had) { try { sheetAt_(ss, PAY_SHEET, [GOAL_SHEET, WORK_SHEET].filter(n => !!ss.getSheetByName(n)).length + 1); } catch (e) { /* порядок вкладок не критичний */ } }
+  if (ss.getSheetByName(REG_ARCH_SHEET)) ss.getSheetByName(REG_ARCH_SHEET).getRange(1, 1).setValue(REG_ARCH_NOTE);
+  payTexts_(ss);
+  try { sheetsVisibility_(ss); } catch (e) { /* видимість наведе наступне оновлення */ }
+  try { if (modOn_('backup') && dp.getProperty('prot') === 'on') applyProtection_(ss); } catch (e) { /* захист не критичний */ }
+  if (reg && ss.getSheetByName(JOURNAL)) try {
+    const x = plData_(ss);
+    payDraw_(ss);
+    out.push(PL_GROUPS.filter(g => x.g[g[0]].n > 0).map(g => g[1] + ': ' + x.g[g[0]].n).join(' · '));
+  } catch (e) { /* список: наступна синхронізація планів */ dp.setProperty('reg_edit', String(Date.now())); }
+  return ['«' + PAY_SHEET + '»: угорі, скільки ще платити до кінця місяця, і три найближчі платежі з галочкою «сплачено». Нижче групи: торкніться галочки, і група розгорнеться. Жовте можна міняти просто тут.'].concat(out.filter(Boolean),
+    ['Сплачене, закрите й вимкнене саме йде в «Архів»; повернути: галочка. «' + REG_SHEET + '» сховано: показати можна останньою галочкою на вкладці. Жоден ваш рядок не змінено.']);
+}
+
+/** Підписи, які пише лише будова аркуша й які досі посилались на «Регулярні»: нинішнім текстом. Вписаного не чіпає. */
+function payTexts_(ss) {
+  const soft = (name, f) => { try { const sh = ss.getSheetByName(name); if (sh) f(sh); } catch (e) { /* підпис не критичний */ } };
+  soft(JOURNAL, sh => sh.getRange(J_HEAD, colNum_(JC.forecast)).setNote(K_NOTE));
+  soft(PF_SHEET, () => buildPlanFact_(ss));                               // лише заголовок
+  soft(GOAL_SHEET, sh => { if (!goalLaid_(sh)) return; sh.getRange(GL.jar, 1).setNote(GOAL_NOTES.jar); sh.getRange(GL.note, 1).setValue(GOAL_NOTE); RES_KEYS.forEach(k => { if (RES_NOTES[k]) sh.getRange(GL[k], 1).setNote(RES_NOTES[k]); }); });
+  soft(NOTIFY_SHEET, sh => {
+    const c = sh.getRange(NT_FIRST, 1, NT.length, NT_ID_COL).getValues();
+    c.forEach((r, i) => { const x = NT.find(y => y.id === String(r[NT_ID_COL - 1])); if (x && String(r[2]) !== x.what) sh.getRange(NT_FIRST + i, 3).setValue(x.what); });
+  });
+  soft(SETTINGS_SHEET, () => modWhatFix_(ss));
+}
+
+/** Дні, коли вписано «Доступно в Mono», з формату клітинки («41 000 · 10.03»): версія 1.0.1 тримала їх лише там. Рік: останній такий день, що вже був. */
+function limDaysRead_(ss, reg, dp) {
+  if (dp.getProperty(REG_LIM_DAY)) return;
+  const today = todayKey_(ss), o = {};
+  [REG_LIM_FIRST, REG_LIM_FIRST + 1].forEach(r => { const m = /(\d\d)\.(\d\d)/.exec(String(reg.getRange(r, colNum_(RL.avail)).getNumberFormat())), k = m ? today.slice(0, 4) + '-' + m[2] + '-' + m[1] : ''; o[r] = !k ? '' : k <= today ? k : (Number(k.slice(0, 4)) - 1) + k.slice(4); });
+  dp.setProperty(REG_LIM_DAY, JSON.stringify(o));
 }
 
 /** Аркуші в зручному порядку; порожній стартовий аркуш прибрати. */
@@ -1876,6 +1923,11 @@ function schemaRun_(ss, opt) {
     const fresh = copyAdopt_(ss, dp);                                  // свіжа копія шаблону: старі кроки вже зроблено, а копії на Диск не треба (є те, з чого копіювали)
     const from = Number(dp.getProperty('schema_v') || 0), hadData = !!ss.getSheetByName(JOURNAL);
     const rep = { t: Date.now(), from: from, to: from, steps: [], backup: null, err: '' };
+    const cut = jsonProp_(dp, SCHEMA_REP_PROP), was = cut && cut.part && cut.to === from && Date.now() - cut.t < 24 * 3600 * 1000 ? cut : null;   // версія 1.1.0: минулий запуск обірвався посередині
+    const repPut = part => {                                             // звіт для «🩺 Стану таблиці», після кожного кроку: Google обриває запуск на шостій хвилині
+      if (!hadData || fresh) return;
+      try { dp.setProperty(SCHEMA_REP_PROP, schemaRep_(Object.assign({}, rep, was ? { from: was.from, steps: was.steps.concat(rep.steps) } : {}), part)); } catch (e) { /* без звіту в «Стані таблиці» */ }
+    };
     let ran = false;
     for (const s of STEPS) {
       let done = false;
@@ -1891,12 +1943,13 @@ function schemaRun_(ss, opt) {
         catch (e) { rep.err = 'крок ' + s.v + ' «' + s.title + '»: ' + String(e && e.message || e); break; }
       }
       if (s.v > rep.to) { rep.to = s.v; dp.setProperty('schema_v', String(s.v)); }
+      if (!done) repPut(true);
     }
     if (ran && !hadData) { try { tidySheets_(ss); } catch (e) { /* порядок аркушів не критичний */ } }     // лише перше збирання
     try { copyStamp_(ss, rep.to); } catch (e) { /* копія пройде кроки сама, як раніше */ }
     const keep = steps => dp.setProperties(Object.assign({ schema_last: JSON.stringify(Object.assign({}, rep, { steps: steps })) }, rep.err ? {} : { mbs_version: TEMPLATE_VERSION }));   // помилка: спробуємо ще раз за 6 год
     try { keep(rep.steps); } catch (e) { keep(rep.steps.map(s => ({ v: s.v, lines: [] }))); }                  // версія 1.0.1: багато кроків за раз, а Google обіцяє лише 9 КБ на значення
-    if (ran && hadData && !fresh) { try { dp.setProperty(SCHEMA_REP_PROP, schemaRep_(rep)); } catch (e) { /* без звіту в «Стані таблиці» */ } }
+    if (ran) repPut(!!rep.err);
     if (rep.err) dp.setProperty('schema_fail', JSON.stringify({ t: rep.t, to: schemaLast_(), msg: rep.err }));
     else dp.deleteProperty('schema_fail');
     if ((ran && hadData && !fresh) || rep.err) {
@@ -1908,13 +1961,14 @@ function schemaRun_(ss, opt) {
 
 /**
  * Чиста функція (версія 0.7.0): що зробило останнє оновлення, для «🩺 Стану таблиці»: режими «Картинка» і «Тиша» такого звіту в Telegram не надсилають.
- * До чотирьох останніх кроків, з кожного до п'яти рядків; довгий звіт коротшає: властивість Google вміщає 9 КБ.
+ * До восьми останніх кроків (оновились одразу на кілька версій: видно всі), з кожного до п'яти рядків; довгий звіт коротшає: властивість
+ * Google вміщає 9 КБ. part: оновлення ще не завершено, наступний запуск допише сюди свої кроки.
  */
 const SCHEMA_REP_PROP = 'schema_rep';
-function schemaRep_(rep) {
-  const did = rep.steps.filter(s => s.lines.length && s.lines[0] !== 'уже було').slice(-4);
-  const cut = n => JSON.stringify({ t: rep.t, from: rep.from, to: rep.to, steps: did.map(s => ({ v: s.v, lines: s.lines.slice(0, 5).map(x => String(x).slice(0, n)) })) }), all = cut(320);
-  return all.length > 4300 ? cut(120) : all;
+function schemaRep_(rep, part) {
+  const did = rep.steps.filter(s => s.lines.length && s.lines[0] !== 'уже було').slice(-8);
+  const cut = k => JSON.stringify(Object.assign({ t: rep.t, from: rep.from, to: rep.to, steps: did.map(s => ({ v: s.v, lines: s.lines.slice(0, k).map(x => String(x).slice(0, 320)) })) }, part ? { part: 1 } : {}));
+  return [5, 3, 2].map(cut).find(x => x.length <= 4300) || cut(1);
 }
 /** Ті самі рядки для вікна (HTML): [] : оновлень ще не було. */
 function schemaRepLines_(ss) {

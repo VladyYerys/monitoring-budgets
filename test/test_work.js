@@ -56,7 +56,7 @@ const answer = (env, re, v) => { const q = asks(env).find(x => re.test(x.text));
 t('модуль типово «ні»: вкладки немає; галочка на «🎯 Моя мета» вмикає його з телефона: вкладка друга, дві категорії, модуль «так»; зняли: вкладку сховано, завдання на місці', () => {
   const env = setup({ on: false }), L = K(env.ctx, 'GL'), g = env.ss.getSheetByName(GOAL), mod = () => env.ss.getSheetByName('Налаштування').getRange('A44:B60').getValues().find(r => r[0] === '💼 Друга робота')[1];
   eq([W(env), mod(), g.getRange(L.work, 1, 1, 2).getValues()[0]], [null, 'ні', [false, '💼 Є друга робота чи замовлення: вести окремо']]);
-  edit(env, GOAL, L.work, 1, true); eq([env.ss.getSheets().slice(0, 3).map(s => s.getName()), mod(), W(env).isSheetHidden()], [[GOAL, WORK, '➕ Платіж'], 'так', false]);
+  edit(env, GOAL, L.work, 1, true); eq([env.ss.getSheets().slice(0, 3).map(s => s.getName()), mod(), W(env).isSheetHidden()], [[GOAL, WORK, '💳 Платежі'], 'так', false]);
   const d = env.ss.getSheetByName('Довідник').getRange('A5:E84').getValues(); eq([d.find(r => r[0] === OUT), d.find(r => r[0] === IN)], [[OUT, 'Витрати', '💼 Робота', '', ''], [IN, 'Надходження', '💵 Надходження', '', 'надходження']]);
   add(env, 'Сайт тест', 2300, 4600, '31.03'); edit(env, GOAL, L.work, 1, false); eq([W(env).isSheetHidden(), mod(), list(env).length, g.getRange(L.work, 2).getValue()], [true, 'ні', 1, '💼 Є друга робота чи замовлення: вести окремо']);
   edit(env, GOAL, L.work, 1, true); eq([W(env).isSheetHidden(), sp(g.getRange(L.work, 2).getValue())], [false, '💼 Друга робота: вкладка «💼 Робота», чекаємо 6 900 ₴']); eq(top(setup())[1], 'Додайте перше завдання');

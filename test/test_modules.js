@@ -137,8 +137,8 @@ t('everything off: a plain journal with «Місяці», «Дні» and charts;
   c.mbsTick();                                                            // правку пропущено: застосує розклад
   assert.ok(K(c, 'MODS').every(m => c.modOn_(m.id) === false));
   assert.strictEqual(JSON.stringify(env.triggers.map(x => x.getHandlerFunction()).sort()), JSON.stringify(['mbsChange', 'mbsEdit', 'mbsTick']));
-  ['Журнал', 'Регулярні', 'Charts', 'charts_mob', '🔔 Сповіщення'].forEach(n => assert.strictEqual(env.ss.getSheetByName(n).isSheetHidden(), false, n));
-  ['⚡ Швидке підключення', 'Місяці', 'Дні', 'Довідник', 'Налаштування', 'Головне'].forEach(n => assert.strictEqual(env.ss.getSheetByName(n).isSheetHidden(), true, n + ': працює схованим'));
+  ['💳 Платежі', 'Журнал', 'Charts', 'charts_mob', '🔔 Сповіщення'].forEach(n => assert.strictEqual(env.ss.getSheetByName(n).isSheetHidden(), false, n));
+  ['Регулярні', '⚡ Швидке підключення', 'Місяці', 'Дні', 'Довідник', 'Налаштування', 'Головне'].forEach(n => assert.strictEqual(env.ss.getSheetByName(n).isSheetHidden(), true, n + ': працює схованим'));
   assert.ok(env.ss.getSheetByName('Charts').charts.length >= 6 && env.ss.getSheetByName('charts_mob').charts.length >= 4);
   const r = c.buildMorning_(env.ss, {});
   assert.ok(!/Нічна копія/.test(r.text), 'самоперевірка не скаржиться на вимкнені копії');

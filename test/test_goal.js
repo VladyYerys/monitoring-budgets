@@ -309,7 +309,7 @@ t('крок 59 на таблиці з 0.6.0: вкладка перша, рядо
   // режими «Картинка» і «Тиша» звіту про оновлення не надсилають: що зробив крок, видно в «🩺 Стані таблиці», і «Оновити зараз» його не стирає
   c.schemaUpdateNow(); c.tableStatus(); const box = env.calls.dialogs.pop().html; assert.ok(/Останнє оновлення \d\d\.\d\d \d\d:\d\d: 58 → /.test(box) && box.indexOf(': 58 → ' + c.schemaLast_() + '<') > 0 && /бракує цифри в рядках: «Телефон»/.test(box), box.slice(0, 1500));
   const fresh = setup({ reg: PAY }); fresh.ctx.tableStatus(); assert.ok(!/Останнє оновлення/.test(fresh.calls.dialogs.pop().html), 'нова таблиця: оновлень ще не було');
-  const long = c.schemaRep_({ t: 0, from: 1, to: 9, steps: [1, 2, 3, 4, 5].map(v => ({ v: v, lines: Array.from({ length: 9 }, () => 'є'.repeat(400)) })).concat([{ v: 6, lines: ['уже було'] }]) }); assert.ok(Buffer.byteLength(long) < 9000 && JSON.parse(long).steps.map(x => x.v).join() === '2,3,4,5', String(Buffer.byteLength(long)));
+  const long = c.schemaRep_({ t: 0, from: 1, to: 9, steps: [1, 2, 3, 4, 5].map(v => ({ v: v, lines: Array.from({ length: 9 }, () => 'є'.repeat(400)) })).concat([{ v: 6, lines: ['уже було'] }]) }); assert.ok(Buffer.byteLength(long) < 9000 && JSON.parse(long).steps.map(x => x.v).join() === '1,2,3,4,5', String(Buffer.byteLength(long)));
 });
 
 t('«📦 Перенести дані»: мета, щоденник, «Накопичення» (депозит, вписаний руками) і «Налаштування» B37, B38 переїздять у нову копію', () => {

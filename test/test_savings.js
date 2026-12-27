@@ -168,7 +168,7 @@ t('імпорт Mono: банки з Mono стають своїми й рядка
   assert.ok(/^=SUMIFS\(Y17:Y30,X17:X30,"<>не вести"\)$/.test(reg.getRange('Y31').getFormula()), reg.getRange('Y31').getFormula());
   const txt = c.importReport_(r).join('\n');
   assert.ok(/🫙 Свої банки й депозит: <b>2<\/b>/.test(txt), txt);
-  assert.ok(/💰 Нові банки в «Накопиченнях» .+На відпустку 🌴, На ремонт/.test(txt), txt);
+  assert.ok(/💰 Нові банки в накопиченнях \(«💳 Платежі»\): <b>На відпустку 🌴, На ремонт/.test(txt), txt);
   assert.ok(/💰 Депозит: рядок «Депозит»/.test(txt), txt);
   // «не вести», закрита банка, залишок оновлюється
   reg.getRange('X17').setValue('не вести');

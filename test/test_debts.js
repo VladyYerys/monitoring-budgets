@@ -231,7 +231,7 @@ t('💳 bank: the first payment adds a row on «Регулярні» (name and b
   assert.strictEqual(JSON.stringify([j.c, j.e, j.b]), JSON.stringify(['Кредит / розстрочка', '✅ факт', 450.3]));
   assert.ok(j.d.indexOf('[Регулярний] MEBLIMAX: ' + k.slice(5, 7) + '.' + k.slice(0, 4) + ' · Платіж MEBLIMAX - monomarket') === 0, j.d);
   assert.strictEqual(r.parts, 1); assert.strictEqual(JSON.stringify(r.partsNew), JSON.stringify(['MEBLIMAX']));
-  assert.ok(c.importReport_(r).some(l => /Нова покупка частинами на «Регулярні»: <b>MEBLIMAX<\/b>/.test(l) && /Суму всього/.test(l)));
+  assert.ok(c.importReport_(r).some(l => /Нова покупка частинами: <b>MEBLIMAX<\/b>/.test(l) && /скільки лишилось сплатити/.test(l)));
   c.importBank_(env.ss);
   assert.strictEqual(sh.getRange('A5:A54').getValues().filter(x => x[0] === 'MEBLIMAX').length, 1, 'удруге не задвоюється');
 });

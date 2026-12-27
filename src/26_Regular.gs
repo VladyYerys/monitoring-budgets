@@ -1052,10 +1052,9 @@ function regBdaySync_(ss, rules) {
   const all = regSalaries_(ss, rules), s = all[0] || null, cur = set.getRange('B5:E5').getValues()[0];
   // E5 (версія 34): категорія зарплати, якщо всі зарплати (від суми D5) однієї категорії; новий період «моїх» відкриває лише вона
   const min = s ? Math.round(s.amt * REG_SALARY_SHARE) : 0, cats = all.filter(r => r.amt >= min).map(r => r.cat).filter((c, i, a) => a.indexOf(c) === i);
-  const want = s ? [s.day, 'сам з «' + REG_SHEET + '»: «' + s.name + '» ' + s.day + '-го (прийшла до ' + REG_EARLY + ' днів раніше: теж рахується); D5: від цієї суми ' +
+  const want = s ? [s.day, 'сам з «' + PAY_SHEET + '»: «' + s.name + '» ' + s.day + '-го (прийшла до ' + REG_EARLY + ' днів раніше: теж рахується); D5: від цієї суми ' +
     'надходження вважається зарплатою, E5: її категорія; кожна зарплата починає новий період «моїх»', min, cats.length === 1 ? cats[0] : ''] :
-    [cur[0] === '' || cur[0] === null ? 25 : cur[0], 'зарплати на «' + REG_SHEET + '» немає: день тут вручну (або додайте зарплату на «' +
-    REG_SHEET + '» з «так», і день стане сам)', '', ''];
+    [cur[0] === '' || cur[0] === null ? 25 : cur[0], 'зарплати на «' + PAY_SHEET + '» немає: день тут вручну (або додайте її там, «Дохід щомісяця», і день стане сам)', '', ''];
   if (String(cur[0]) === String(want[0]) && String(cur[1]) === want[1] && String(cur[2]) === String(want[2]) && String(cur[3]) === String(want[3])) return false;
   set.getRange('B5:E5').setValues([want]);
   set.getRange('C5').setFontColor('#5f6368').setWrap(false);
@@ -1139,9 +1138,11 @@ function regPlansSyncDo_(ss, sh) {
   // версія 0.7.0: дата мети (53_Goal.gs): з тими самими правилами й планами; журнал читаємо знову, лише якщо його щойно міняли
   try { goalSync_(ss, { rules: rules, w: w, rows: cur || (cur = readJournal_(ss)), today: today, types: types, loans: raw.filter((x, i) => x30 && !rules.some(y => y.i === i) && !!regLoanBlankCells_(x)).map(x => String(x[0]).trim()) }); } catch (e) { /* мета: наступного разу */ }
   try { if (!modOn_('goal')) workDraw_(ss, cur || (cur = readJournal_(ss)), today, null, null); } catch (e) { /* «💼 Робота»: наступного разу */ }
-  try { payDraw_(ss, rules, w.state); } catch (e) { /* «➕ Платіж»: наступного разу */ }
+  try { payDraw_(ss, { rules: rules, state: w.state, rows: cur || (cur = readJournal_(ss)), today: today, types: types }); } catch (e) { /* «💳 Платежі»: наступного разу */ }
   perfLap_('reg.goal');
   PropertiesService.getDocumentProperties().setProperties({ reg_day: today, reg_t: String(Date.now()) });
+  // версія 1.1.0: покупка чекає місця, а закрите щойно його звільнило: рядок їй дасть найближчий запуск (regWaitSync_)
+  try { if (partsWait_().length && regArchive_(ss, today).length) PropertiesService.getDocumentProperties().setProperty('reg_edit', String(Date.now() + 60000)); } catch (e) { /* наступного разу */ }
   r.grace = grace;
   return r;
 }
@@ -1402,7 +1403,7 @@ function planOwnHint_(o, keep) {
   const p = String(s).split('|'), d0 = p[0], a0 = Number(p[1]);
   const sum = Math.abs(Number(o.b) - a0) >= 0.005, day = o.key !== d0;
   if (!sum && !day) return '';
-  return PLAN_OWN + (sum && day ? 'ваші сума й дата' : sum ? 'ваша сума' : 'ваша дата') + ' на цей місяць; на «Регулярних» ' +
+  return PLAN_OWN + (sum && day ? 'ваші сума й дата' : sum ? 'ваша сума' : 'ваша дата') + ' на цей місяць; на «' + PAY_SHEET + '» ' +
     [sum ? money0_(a0) : '', day ? dd_(d0) : ''].filter(Boolean).join(', ') + ': змініть там, щоб діяло щомісяця';
 }
 
@@ -1467,9 +1468,9 @@ function graceRuleSync_(ss) {
 
 /** Текст для звіту: що сталося з рядком «Комісія за грейс». Нічого: ''. */
 function graceRowText_(st) {
-  if (st === 'full') return '⚠️ «' + GRACE_RULE + '»: на «' + REG_SHEET + '» немає вільного рядка (усі ' + (REG_LAST - REG_FIRST + 1) + ' зайняті). Видаліть непотрібний, і рядок додасться сам.';
-  if (String(st).indexOf('added') === 0) return '«' + REG_SHEET + '»: додано рядок «' + GRACE_RULE + '»' + (st.length > 5 ? ' (замість прикладу «' + st.slice(6) + '»)' : '') +
-    ': суму й «З» ставить скрипт, план у журналі на строк грейсу. Не потрібен: «ні».';
+  if (st === 'full') return '⚠️ «' + GRACE_RULE + '»: ' + payFull_();
+  if (String(st).indexOf('added') === 0) return '«' + PAY_SHEET + '»: додано рядок «' + GRACE_RULE + '»' + (st.length > 5 ? ' (замість прикладу «' + st.slice(6) + '»)' : '') +
+    ': суму й «З» ставить скрипт, план у журналі на строк грейсу. Не потрібен: «' + PAY_CH + '», «' + PAY_DO.close + '».';
   return '';
 }
 
@@ -1488,10 +1489,10 @@ function graceRuleAdd_(ss) {
 
 /** Меню: оновити плани зараз. */
 function regularNow() {
-  if (!menuOk_('🔁 Регулярні')) return;
+  if (!menuOk_('🔁 Платежі')) return;
   const ss = SpreadsheetApp.getActive();
-  if (!ss.getSheetByName(REG_SHEET)) { try { schemaRun_(ss); } catch (e) { show_('🔁 Регулярні', ['⚠️ ' + esc_(e.message)]); return; } }
+  if (!ss.getSheetByName(REG_SHEET)) { try { schemaRun_(ss); } catch (e) { show_('🔁 Платежі', ['⚠️ ' + esc_(e.message)]); return; } }
   const r = regPlansSync_(ss);
-  show_('🔁 Регулярні', ['Плани в журналі: +' + r.added + ', оновлено ' + r.updated + ', прибрано ' + r.removed + '.', 'Стан кожного правила: колонка J на «' + REG_SHEET + '».',
+  show_('🔁 Платежі', ['Плани в журналі: +' + r.added + ', оновлено ' + r.updated + ', прибрано ' + r.removed + '.', 'Що, коли й скільки: «' + PAY_SHEET + '».',
     esc_(graceRowText_(r.grace))].filter(Boolean));
 }
